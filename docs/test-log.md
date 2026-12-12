@@ -71,3 +71,10 @@ Fehler beim Schreiben, Rückgabe beim Ausschalten und beim Beenden.
 
 Noch nicht auf Hardware gelaufen: LED-Schreiben (`internal/led`). Die Tests prüfen die Frames (Prüfsumme), Bestätigung und Wiederholung, den Wechsel des Frames,
 die Status- und Manuell-Looks, den Nachtmodus über Mitternacht und dass bei ausgeschaltetem Schalter nichts geschrieben wird.
+
+## Entwicklungsstand nach 1.0.0 (LEDs)
+
+Gerät: DXP2800, Proxmox Backup Server 4.2.15, Build von `next` (LED-Übersicht, Nachtmodus, Laufwerksstatus mit „Identifizieren“).
+Gemeldet vom Maintainer: „mit den LEDs klappt alles“. Er hat die LED-Steuerung eingeschaltet und Farben, Effekte und die Seiten bedient.
+Nicht einzeln festgehalten: welche Farben und Effekte genau, ob „Identifizieren“ die richtigen Schächte 1 und 2 blinken ließ, der Nachtmodus und das Ausschalten.
+Offen und noch nicht getestet: die Farbe der Netzwerk-LED nach Geschwindigkeit, der Lüfterregler, ein Sensor an der Netzwerkkarte.

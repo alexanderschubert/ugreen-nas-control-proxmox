@@ -8,14 +8,15 @@ const ico = (name) => `<span class="unc-ico">${U.icon(name)}</span>`;
 const VIEWS = [
   ['Cockpit', [['overview', 'Übersicht', 'home', 'Gehäuse, Kühlung und Temperaturen auf einen Blick.'], ['case', 'Gehäuse', 'box', 'Die Laufwerke im Einzelnen, die Rückseite und der Innenraum.'], ['sensors', 'Sensoren', 'thermo', 'Temperaturen, Platten und der Lüfterchip.']]],
   ['Lüfter', [['fans', 'Lüfter', 'curve', 'Modus, Kurve und die Lüftersteuerung dieses Dienstes.']]],
-  ['LEDs', [['leds', 'LEDs', 'bulb', 'Farben, Effekte, Laufwerksstatus und Nachtmodus der Front-LEDs.']]],
+  ['LEDs', [['leds', 'LED-Übersicht', 'bulb', 'Farben, Effekte und Laufwerksstatus der Front-LEDs.'], ['night', 'Nachtmodus', 'clock', 'Die LEDs zu festen Zeiten dimmen oder ausschalten.']]],
   ['System', [['about', 'Über', 'info', 'Was der Dienst erkannt hat.']]],
 ];
 const MODES = [['bios', 'BIOS', 'bios', 'Feste Werte, keine Regelung'], ['quiet', 'Leise', 'leaf', 'Zurückhaltend, ab 20 %'], ['standard', 'Standard', 'gauge', 'Ausgewogen, ab 25 %'],
   ['performance', 'Leistung', 'flame', 'Kühler, lauter, ab 35 %'], ['full', 'Volle Drehzahl', 'max', 'Immer 100 %'], ['custom', 'Eigene Kurve', 'pen', 'Deine eigenen Kurven']];
 const PRESETS = { quiet: [[40, 20], [50, 30], [60, 55], [70, 100]], standard: [[40, 25], [50, 40], [60, 65], [70, 100]], performance: [[40, 35], [50, 55], [60, 80], [70, 100]], full: [[0, 100], [100, 100]] };
-const LEDS = [['power', 'Power'], ['netdev', 'Netzwerk'], ['disk1', 'Schacht 1'], ['disk2', 'Schacht 2']];
-const EFFECTS = [['static', 'Statisch'], ['breath', 'Atmen'], ['blink', 'Blinken'], ['off', 'Aus']];
+const LEDS = [['power', 'Power-LED'], ['netdev', 'Netzwerk-LED'], ['disk1', 'Schacht 1'], ['disk2', 'Schacht 2']];
+const EFFECTS = [['static', 'Statisch', 'bulb', 'Einfarbig'], ['breath', 'Atmen', 'activity', 'Sanft auf- und abblenden'], ['blink', 'Blinken', 'bell', 'Gleichmäßig an und aus'], ['off', 'Aus', 'power', 'LEDs ausschalten']];
+const LED_DEFAULT = { power: '#ffffff', netdev: '#2f7fd1', disk1: '#2e9d4f', disk2: '#2e9d4f' };
 // Models whose rear and inside drawings are known.
 const PLATFORMS = { pbs: ['PBS', 'Proxmox Backup Server', 'PBS'], pve: ['PVE', 'Proxmox Virtual Environment', 'PVE'], proxmox: ['Proxmox', 'Proxmox VE und Backup Server', 'PX'] };
 const DRAWINGS = { DXP2800: { rear: (hw) => U.rear2800Html(hw, 'LAN 2.5G'), inside: (hw) => U.inside2800gtHtml(hw) } };
@@ -100,14 +101,39 @@ function buildViews() {
        <article class="unc-card">${U.cardHead('Front-LEDs', { ico: 'bulb' })}
          ${U.switchRow({ id: 'led-on', title: 'Front-LEDs mit diesem Dienst steuern', hint: '', hintId: 'led-state' })}
          <p class="unc-note" id="led-na" hidden>Für dieses Gerät gibt es keine LED-Steuerung.</p>
-         <div class="looks" id="looks"></div></article>
-       <article class="unc-card" id="led-settings">${U.cardHead('Modus und Farben', { ico: 'drives' })}
-         <div class="unc-effects" id="led-modes"></div>
-         <div class="ctl-row">${range('led-bright', 1, 100, 80, '%')}<span>Helligkeit</span></div>
-         <div id="led-manual"></div>
-         ${U.switchRow({ id: 'night-on', title: 'Nachtmodus', hint: 'Dimmt oder löscht die LEDs im Zeitfenster.' })}
-         <div class="ctl-row">Von <input class="num" id="night-from" type="number" min="0" max="23" aria-label="Von Stunde"> Uhr, bis <input class="num" id="night-to" type="number" min="0" max="23" aria-label="Bis Stunde"> Uhr, Helligkeit <input class="num" id="night-b" type="number" min="0" max="100" aria-label="Helligkeit in der Nacht"> %</div>
-         <div class="ctl-row">${U.btn({ label: 'Speichern', ico: 'check', tone: 'primary', attrs: 'id="save-led"' })}<span id="msg-led" role="status"></span></div></article>
+         <p class="unc-muted">Beim Ausschalten behalten die LEDs ihren letzten Zustand, bis der Strom getrennt wird.</p></article>
+       <div id="led-body">
+         <article class="unc-card"><h2 id="led-mode-title">Modus</h2>
+           <select id="led-mode" aria-labelledby="led-mode-title"><option value="status">Laufwerksstatus anzeigen</option><option value="manual">Manuell</option></select>
+           <p class="unc-muted" id="led-mode-hint"></p></article>
+         <article class="unc-card"><h2>System-LEDs</h2>
+           <div id="led-sys"></div>
+           <div class="led-row led-bright"><span class="led-name">Helligkeit</span>${range('led-bright', 1, 100, 80, '%')}</div>
+           <p class="unc-muted led-small">Die Helligkeit gilt für alle LEDs.</p>
+           <h3 id="fx-sys-title"></h3>
+           <div class="unc-effects" id="fx-sys"></div></article>
+         <article class="unc-card"><h2>Laufwerks-LEDs</h2>
+           <p class="unc-note" id="led-drive-note"></p>
+           <div id="led-drives"></div>
+           <details class="led-bays"><summary>Einzelne Schächte</summary><div id="led-bays"></div></details>
+           <div id="fx-drv-wrap"><h3>Effekt</h3><div class="unc-effects" id="fx-drv"></div></div></article>
+         <article class="unc-card"><h2>Vorschau</h2>
+           <div class="unc-hero led-preview" id="led-hero"></div>
+           <p class="unc-muted" id="led-night-note" hidden></p>
+           <div class="ctl-row">${U.btn({ label: 'Speichern', ico: 'check', tone: 'primary', attrs: 'id="save-led"' })}${U.btn({ label: 'Auf Standard zurücksetzen', ico: 'reset', attrs: 'id="reset-led"' })}<span id="msg-led" role="status"></span></div></article>
+       </div>
+     </section>`,
+    `<section class="unc-view" data-view="night">
+       <article class="unc-card">${U.cardHead('Nachtmodus', { ico: 'clock' })}
+         <p class="unc-muted">Dimmt oder löscht die LEDs jeden Tag zur gleichen Zeit, auch über Mitternacht, zum Beispiel von 22:00 bis 07:00. Im Statusmodus folgen die Laufwerks- und die Netzwerk-LED.</p>
+         ${U.switchRow({ id: 'night-on', title: 'Nachtmodus einschalten', hint: '', hintId: 'night-state' })}
+         <div class="led-night">
+           <label for="night-from">Beginn</label><select id="night-from"></select>
+           <label for="night-to">Ende</label><select id="night-to"></select>
+           <label for="night-action">Verhalten</label><select id="night-action"><option value="dim">Dimmen</option><option value="off">Ausschalten</option></select>
+           <label for="night-b" id="night-b-label">Helligkeit in der Nacht</label><div>${range('night-b', 1, 100, 10, '%')}</div>
+         </div>
+         <div class="ctl-row">${U.btn({ label: 'Speichern', ico: 'check', tone: 'primary', attrs: 'id="save-night"' })}<span id="msg-night" role="status"></span></div></article>
      </section>`,
     `<section class="unc-view" data-view="about">
        ${card('Dein Gerät', 'info', '<div id="about-dev"></div>')}
@@ -126,7 +152,10 @@ function curveOf(c) {
 
 function paintLeds() {
   const looks = status && status.led && status.led.enabled ? status.led.looks : null;
-  if (!looks) return;
+  if (looks) paintLedsOn($('hero'), looks);
+}
+
+function paintLedsOn(hero, looks) {
   const apply = (el, look) => {
     if (!el || !look) return;
     el.classList.remove('fx-breath', 'fx-blink');
@@ -137,7 +166,6 @@ function paintLeds() {
     if (effect === 'breath') el.classList.add('fx-breath');
     if (effect === 'blink') el.classList.add('fx-blink');
   };
-  const hero = $('hero');
   apply(hero.querySelector('.unc-pled.power'), looks.power);
   apply(hero.querySelector('.unc-pled.lan'), looks.netdev);
   hero.querySelectorAll('.unc-nbay .bar').forEach((bar, i) => apply(bar, looks['disk' + (i + 1)]));
@@ -255,29 +283,91 @@ function updateFans(s) {
   if (!dirty.fan) { if (!built.fan || JSON.stringify(cfg) !== built.fan) { built.fan = JSON.stringify(cfg); buildFanForm(); } else renderChart(s); } else renderChart(s);
 }
 
+const hexOk = (v) => /^#[0-9a-fA-F]{6}$/.test(v);
+const ledOf = (k) => cfg.led.manual[k] || (cfg.led.manual[k] = { color: LED_DEFAULT[k], effect: 'static' });
+const bayNames = () => LEDS.filter(([k]) => k.startsWith('disk'));
+
+function colorRow(label, keys, icon) {
+  const first = ledOf(keys[0]);
+  return `<div class="led-row"><span class="led-name"><span class="led-dot" style="--c:${first.color}"></span>${icon || ''}${label}</span>
+    <span class="led-color"><input type="color" data-colors="${keys.join(',')}" value="${first.color}" aria-label="Farbe ${esc(label)}"><input type="text" class="led-hex" data-hex="${keys.join(',')}" value="${first.color.toUpperCase()}" maxlength="7" spellcheck="false" aria-label="Farbwert ${esc(label)}"></span>
+    <button type="button" class="unc-btn is-icon" data-reset="${keys.join(',')}" title="Auf Standard zurücksetzen" aria-label="${esc(label)} auf Standard zurücksetzen"><span class="unc-ico">${U.icon('reset')}</span></button></div>`;
+}
+
+function effectTiles(keys, id) {
+  const cur = ledOf(keys[0]).effect;
+  const same = keys.every((k) => ledOf(k).effect === cur);
+  $(id).innerHTML = EFFECTS.map(([e, n, i, sub]) => `<button type="button" class="unc-effect ${same && cur === e ? 'active' : ''}" data-fx="${e}" data-keys="${keys.join(',')}" aria-pressed="${same && cur === e}">${U.icon(i)}<strong>${n}</strong><small>${sub}</small></button>`).join('');
+}
+
 function buildLedForm() {
-  const l = cfg.led, st = status.led;
-  $('led-modes').innerHTML = [['status', 'Status', 'drives', 'Schächte zeigen den Plattenzustand'], ['manual', 'Manuell', 'pen', 'Farbe und Effekt pro LED']]
-    .map(([k, n, i, sub]) => `<button type="button" class="unc-effect ${l.mode === k ? 'active' : ''}" data-ledmode="${k}">${U.icon(i)}<strong>${n}</strong><small>${sub}</small></button>`).join('');
-  const lb = $('led-bright'); lb.value = l.brightness; bindRange(lb, 'led', (v) => (l.brightness = v));
-  const box = $('led-manual');
-  box.innerHTML = l.mode === 'manual' ? LEDS.map(([k, n]) => {
-    const m = l.manual[k] || (l.manual[k] = { color: '#ffffff', effect: 'static' });
-    return `<div class="manual-row"><b>${n}</b><input type="color" data-led="${k}" value="${m.color}" aria-label="Farbe ${n}">${EFFECTS.map(([e, en]) => `<button type="button" class="chip-btn" data-led="${k}" data-effect="${e}" aria-pressed="${m.effect === e}">${en}</button>`).join('')}</div>`;
-  }).join('') : '<p class="unc-muted">Status: Power weiß, Netzwerk blau (Link) oder rot, Schächte grün, gelb ab 45 °C, rot ab der Platten-Grenze, gedimmt im Standby, aus ohne Platte. Die Schachtzuordnung folgt der Reihenfolge der SATA-Anschlüsse und ist noch nicht auf dem Gerät bestätigt.</p>';
-  $('night-on').checked = l.night.enabled; $('night-from').value = l.night.from; $('night-to').value = l.night.to; $('night-b').value = l.night.brightness;
+  const l = cfg.led, manual = l.mode === 'manual';
+  $('led-mode').value = l.mode;
+  $('led-mode-hint').textContent = manual ? 'Jede LED zeigt genau das, was du unten einstellst.' : 'Laufwerks- und Netzwerk-LED zeigen den Status. Farbe der Normalzustände und Helligkeit stellst du weiter selbst ein; Warnungen behalten ihre Farben.';
+  $('led-sys').innerHTML = colorRow('Power-LED', ['power']) + colorRow('Netzwerk-LED', ['netdev']);
+  const lb = $('led-bright'); lb.value = l.brightness; bindRange(lb, 'led', (v) => { l.brightness = v; paintPreview(); });
+  effectTiles(manual ? ['power', 'netdev'] : ['power'], 'fx-sys');
+  $('fx-sys-title').textContent = manual ? 'Effekt für Power- und Netzwerk-LED' : 'Effekt für die Power-LED';
+  const bays = bayNames().map(([k]) => k);
+  $('led-drives').innerHTML = colorRow('Alle Schächte', bays, `<span class="unc-ico">${U.icon('drives')}</span>`);
+  $('led-bays').innerHTML = bayNames().map(([k, n]) => colorRow(n, [k])).join('');
+  $('led-drive-note').innerHTML = manual ? 'Die Laufwerks-LEDs sind von Hand eingestellt. <button type="button" class="led-link" data-mode-go="status">Laufwerksstatus anzeigen</button>'
+    : 'Die Laufwerks-LEDs folgen dem Laufwerksstatus: grün, gelb ab 45 °C, rot ab der Platten-Grenze, gedimmt im Standby, aus ohne Platte. Hier stellst du die Farbe des Normalzustands ein. <button type="button" class="led-link" data-mode-go="manual">Manuell einstellen</button>';
+  $('fx-drv-wrap').hidden = !manual;
+  if (manual) effectTiles(bays, 'fx-drv');
+  const n = l.night;
+  $('night-on').checked = n.enabled;
+  const hours = Array.from({ length: 24 }, (_, h) => `<option value="${h}">${String(h).padStart(2, '0')}:00</option>`).join('');
+  $('night-from').innerHTML = hours; $('night-to').innerHTML = hours;
+  $('night-from').value = n.from; $('night-to').value = n.to;
+  $('night-action').value = n.brightness === 0 ? 'off' : 'dim';
+  const nb = $('night-b'); nb.value = n.brightness || 10; bindRange(nb, 'led', (v) => (n.brightness = v));
+  $('night-b').closest('.unc-range').hidden = $('night-b-label').hidden = n.brightness === 0;
+  paintPreview();
+}
+
+// What the LEDs would show with the settings on the page, the same rules as the service (internal/led).
+function previewLooks() {
+  const l = cfg.led, manual = l.mode === 'manual', out = {};
+  const hw = status.hardware || { bays: [], net: [] };
+  const link = (hw.net || []).length ? (hw.net || []).some((n) => n.link) : null;
+  for (const [k] of LEDS) {
+    const m = ledOf(k);
+    if (manual) { out[k] = m.effect === 'off' ? 'off' : m.color + ' ' + m.effect; continue; }
+    if (k === 'power') { out[k] = m.effect === 'off' ? 'off' : m.color + ' ' + (m.effect === 'breath' || m.effect === 'blink' ? m.effect : 'static'); continue; }
+    if (k === 'netdev') { out[k] = link === false ? '#d9352b static' : m.color + ' static'; continue; }
+    const bay = (hw.bays || []).find((b) => 'disk' + b.bay === k);
+    const hot = (status.config && status.config.limits && status.config.limits.disk) || 55;
+    out[k] = !bay || !bay.present ? 'off' : bay.temp != null && bay.temp >= hot ? '#d9352b static' : bay.temp != null && bay.temp >= 45 ? '#e0a000 static' : m.color + ' static';
+  }
+  return out;
+}
+
+function paintPreview() {
+  if (!status || !cfg) return;
+  const hw = status.hardware;
+  const el = $('led-hero');
+  if (hw && hw.bays.length) {
+    const key = JSON.stringify(hw);
+    if (built.ledhero !== key) { built.ledhero = key; el.innerHTML = U.frontHtml(hw); }
+    paintLedsOn(el, previewLooks());
+  } else { el.innerHTML = '<p class="unc-empty">Für dieses Gerät gibt es keine Gehäuseansicht.</p>'; built.ledhero = ''; }
+  const note = $('led-night-note'), n = cfg.led.night;
+  note.hidden = !n.enabled;
+  note.textContent = n.enabled ? `Nachtmodus: von ${String(n.from).padStart(2, '0')}:00 bis ${String(n.to).padStart(2, '0')}:00 ${n.brightness === 0 ? 'aus' : 'auf ' + n.brightness + ' % gedimmt'}. Die Vorschau zeigt den Tag.` : '';
 }
 
 function updateLeds(s) {
   const st = s.led;
   $('led-on').closest('.unc-switch-row').hidden = !st;
   $('led-na').hidden = !!st;
-  $('led-settings').hidden = !st;
-  if (!st) { $('looks').innerHTML = ''; return; }
+  $('led-body').hidden = !st;
+  if (!st) return;
   $('led-on').checked = !!s.config.led.enabled;
   $('led-state').textContent = st.error ? 'Fehler: ' + st.error : st.enabled ? (st.night ? 'An, Nachtmodus aktiv' : 'An') : 'Aus: die LEDs behalten ihren letzten Zustand';
-  $('looks').innerHTML = LEDS.map(([k, n]) => { const look = (st.looks && st.looks[k]) || '–'; return `<div class="look"><i style="background:${look.startsWith('#') ? look.split(' ')[0] : 'transparent'}"></i><small>${n}<br>${esc(look)}</small></div>`; }).join('');
+  $('night-state').textContent = cfg.led.night.enabled ? (st.night ? 'Es ist Nacht, die LEDs sind gedimmt oder aus.' : 'Tag: die LEDs zeigen ihren normalen Zustand.') : 'Aus: die LEDs bleiben rund um die Uhr gleich.';
   if (!dirty.led && built.led !== JSON.stringify(cfg.led)) { built.led = JSON.stringify(cfg.led); buildLedForm(); }
+  else paintPreview();
 }
 
 function updateAbout(s) {
@@ -305,11 +395,29 @@ function bindEvents() {
     if (!r.ok) { e.target.checked = !want; $('ctl-state').textContent = r.body.error; return; }
     cfg.control = want;
   };
-  $('led-modes').onclick = (e) => { const b = e.target.closest('[data-ledmode]'); if (!b) return; cfg.led.mode = b.dataset.ledmode; dirty.led = true; built.led = ''; buildLedForm(); };
-  $('led-manual').oninput = (e) => { if (e.target.dataset.led) { cfg.led.manual[e.target.dataset.led].color = e.target.value; dirty.led = true; } };
-  $('led-manual').onclick = (e) => { const b = e.target.closest('[data-effect]'); if (!b) return; cfg.led.manual[b.dataset.led].effect = b.dataset.effect; dirty.led = true; buildLedForm(); };
-  $('night-on').onchange = (e) => { cfg.led.night.enabled = e.target.checked; dirty.led = true; };
-  for (const [id, key] of [['night-from', 'from'], ['night-to', 'to'], ['night-b', 'brightness']]) $(id).oninput = (e) => { cfg.led.night[key] = +e.target.value; dirty.led = true; };
+  const touch = () => { dirty.led = true; paintPreview(); };
+  const setColor = (keys, v) => { for (const k of keys) ledOf(k).color = v.toLowerCase(); touch(); };
+  $('led-mode').onchange = (e) => { cfg.led.mode = e.target.value; dirty.led = true; built.led = ''; buildLedForm(); };
+  $('led-body').addEventListener('input', (e) => {
+    const t = e.target, row = t.closest('.led-row');
+    if (t.dataset.colors) { const keys = t.dataset.colors.split(','); setColor(keys, t.value); row.querySelector('.led-hex').value = t.value.toUpperCase(); row.querySelector('.led-dot').style.setProperty('--c', t.value); }
+    if (t.dataset.hex) { const keys = t.dataset.hex.split(','); t.classList.toggle('bad', !hexOk(t.value)); if (hexOk(t.value)) { setColor(keys, t.value); row.querySelector('input[type=color]').value = t.value.toLowerCase(); row.querySelector('.led-dot').style.setProperty('--c', t.value); } }
+  });
+  $('led-body').addEventListener('click', (e) => {
+    const r = e.target.closest('[data-reset]'), f = e.target.closest('[data-fx]'), g = e.target.closest('[data-mode-go]');
+    if (r) { const keys = r.dataset.reset.split(','); for (const k of keys) { ledOf(k).color = LED_DEFAULT[k]; } dirty.led = true; built.led = ''; buildLedForm(); }
+    if (f) { for (const k of f.dataset.keys.split(',')) ledOf(k).effect = f.dataset.fx; dirty.led = true; built.led = ''; buildLedForm(); }
+    if (g) { cfg.led.mode = g.dataset.modeGo; dirty.led = true; built.led = ''; buildLedForm(); }
+  });
+  $('reset-led').onclick = () => {
+    if (!confirm('Alle LEDs auf die Standardfarben, 80 % Helligkeit und „Statisch“ zurücksetzen?')) return;
+    for (const [k] of LEDS) cfg.led.manual[k] = { color: LED_DEFAULT[k], effect: 'static' };
+    cfg.led.brightness = 80; dirty.led = true; built.led = ''; buildLedForm();
+  };
+  $('night-on').onchange = (e) => { cfg.led.night.enabled = e.target.checked; touch(); };
+  $('night-from').onchange = (e) => { cfg.led.night.from = +e.target.value; touch(); };
+  $('night-to').onchange = (e) => { cfg.led.night.to = +e.target.value; touch(); };
+  $('night-action').onchange = (e) => { cfg.led.night.brightness = e.target.value === 'off' ? 0 : (cfg.led.night.brightness || 10); dirty.led = true; built.led = ''; buildLedForm(); };
   $('led-on').onchange = async (e) => {
     const want = e.target.checked;
     if (want && !confirm('Der Dienst schreibt dann die LED-Farben in den LED-Controller. Beim Ausschalten behalten die LEDs ihren letzten Zustand. Einschalten?')) { e.target.checked = false; return; }
@@ -317,7 +425,9 @@ function bindEvents() {
     if (!r.ok) { e.target.checked = !want; $('led-state').textContent = r.body.error; return; }
     cfg.led.enabled = want;
   };
-  $('save-led').onclick = async () => { const r = await post(cfg); $('msg-led').textContent = r.ok ? 'Gespeichert' : r.body.error; if (r.ok) { cfg = r.body; dirty.led = false; built.led = ''; } };
+  const saveLed = (msg) => async () => { const r = await post(cfg); $(msg).textContent = r.ok ? 'Gespeichert' : r.body.error; if (r.ok) { cfg = r.body; dirty.led = false; built.led = ''; } };
+  $('save-led').onclick = saveLed('msg-led');
+  $('save-night').onclick = saveLed('msg-night');
 }
 
 // ---------- poll ----------

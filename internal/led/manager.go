@@ -140,13 +140,29 @@ func Looks(names []string, s Settings, in Inputs) (map[string]Look, bool) {
 	return out, night
 }
 
+// own is the colour the user chose for an LED (the manual setting), or the default when none is valid. In status mode it is the
+// colour of the normal state: power, a network link that is up, a bay that is fine. Warnings keep their own colours.
+func own(s Settings, name string, r, g, b byte) (byte, byte, byte) {
+	if c := s.Manual[name].Color; len(c) == 7 && c[0] == '#' {
+		if v, err := strconv.ParseUint(c[1:], 16, 32); err == nil {
+			return byte(v >> 16), byte(v >> 8), byte(v)
+		}
+	}
+	return r, g, b
+}
+
 // statusLook: power white, network blue with a link and red without, bays green, amber when warm, red when hot, dim in
-// standby and off when empty. Brightness 255 here means "the configured brightness"; standby is dimmed to a sixth.
+// standby and off when empty. The colours of the normal states are the ones set for the LED, the effect only counts for the power LED.
+// Brightness 255 here means "the configured brightness"; standby is dimmed to a sixth.
 func statusLook(name string, s Settings, in Inputs, bays []Bay) Look {
 	full := Look{Effect: "static", Brightness: 255}
 	switch {
 	case name == "power":
-		full.R, full.G, full.B = 255, 255, 255
+		full.R, full.G, full.B = own(s, name, 255, 255, 255)
+		switch e := s.Manual[name].Effect; e {
+		case "breath", "blink", "off":
+			full.Effect = e
+		}
 		return full
 	case name == "netdev":
 		switch l := in.NetLink(); {
@@ -154,7 +170,7 @@ func statusLook(name string, s Settings, in Inputs, bays []Bay) Look {
 			full.R, full.G, full.B = 255, 255, 255
 			full.Brightness = 40
 		case *l:
-			full.R, full.G, full.B = 0x2f, 0x7f, 0xd1
+			full.R, full.G, full.B = own(s, name, 0x2f, 0x7f, 0xd1)
 		default:
 			full.R, full.G, full.B = 0xd9, 0x35, 0x2b
 		}
@@ -165,15 +181,17 @@ func statusLook(name string, s Settings, in Inputs, bays []Bay) Look {
 			return Look{Effect: "off"}
 		}
 		b := bays[n-1]
+		ok := func() { full.R, full.G, full.B = own(s, name, 0x2e, 0x9d, 0x4f) }
 		switch {
 		case b.Standby:
-			full.R, full.G, full.B, full.Brightness = 0x2e, 0x9d, 0x4f, 40
+			ok()
+			full.Brightness = 40
 		case b.TempC != nil && *b.TempC >= s.HotC:
 			full.R, full.G, full.B = 0xd9, 0x35, 0x2b
 		case b.TempC != nil && *b.TempC >= s.WarmC:
 			full.R, full.G, full.B = 0xe0, 0xa0, 0x00
 		default:
-			full.R, full.G, full.B = 0x2e, 0x9d, 0x4f
+			ok()
 		}
 		return full
 	}

@@ -9,6 +9,7 @@ One line per file.
 | [controller.md](controller.md) | the fan controller: rules, switching it on, what is missing |
 | [fan-test.md](fan-test.md) | the one-shot fan test and its restore |
 | [leds.md](leds.md) | LED control: frames, modes, what is not confirmed |
+| [gui.md](gui.md) | the page inside the Backup Server web interface: entry, login, removal |
 | [architecture.md](architecture.md) | how the parts talk, decisions |
 | [spike-checklist.md](spike-checklist.md) | the first test on a PVE or PBS node |
 | [test-log.md](test-log.md) | results on real devices |

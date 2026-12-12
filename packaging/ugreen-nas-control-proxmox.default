@@ -1,0 +1,2 @@
+# Arguments of the service (see ugreen-nas-proxmox -h). Written by -gui-install and -gui-remove.
+UGREEN_ARGS="-listen 127.0.0.1:8444 -config /etc/ugreen-nas-control/config.json -monitor"

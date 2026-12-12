@@ -28,6 +28,10 @@ make demo
 
 Dann `http://127.0.0.1:8444` öffnen. Die Zahlen sind erfunden und bewegen sich leicht.
 
+## In der PBS-Oberfläche
+
+`ugreen-nas-proxmox -gui-install` legt die Seite als Eintrag „UGREEN NAS Control“ in die Backup-Server-Oberfläche, mit der Proxmox-Anmeldung davor. Noch nicht auf einem Backup Server bestätigt: [docs/gui.md](docs/gui.md).
+
 ## Bauen und testen
 
 ```bash

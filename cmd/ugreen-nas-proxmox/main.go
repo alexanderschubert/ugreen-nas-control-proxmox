@@ -129,7 +129,44 @@ func main() {
 	pct := flag.Int("pct", 40, "speed in percent for -fan-test (not below 25)")
 	secs := flag.Int("seconds", 20, "duration of -fan-test (5..120)")
 	cpuLimit := flag.Float64("cpu-limit", 75, "-fan-test aborts at this CPU temperature")
+	tlsCert := flag.String("tls-cert", "", "certificate file: serve HTTPS (needed for the page inside the Proxmox web interface)")
+	tlsKey := flag.String("tls-key", "", "private key file for -tls-cert")
+	authKind := flag.String("auth", "none", "login: none, pbs or pve (the Proxmox ticket cookie is checked against the local API)")
+	authAPI := flag.String("auth-api", "", "the local Proxmox API for -auth (default https://127.0.0.1:8007 for pbs, :8006 for pve)")
+	admins := flag.String("admin", "root@pam", "comma separated users that may change settings with -auth")
+	insecure := flag.Bool("insecure-no-auth", false, "allow a listen address other than localhost without a login (do not)")
+	guiInst := flag.Bool("gui-install", false, "add the page to the Proxmox Backup Server web interface and switch the service to HTTPS with the Proxmox login")
+	guiRem := flag.Bool("gui-remove", false, "take the page out of the web interface again")
+	guiRef := flag.Bool("gui-refresh", false, "put the web interface entry back after a package update (run by the apt hook)")
 	flag.Parse()
+
+	switch {
+	case *guiInst:
+		os.Exit(guiInstall())
+	case *guiRem:
+		os.Exit(guiRemove())
+	case *guiRef:
+		os.Exit(guiRefresh())
+	}
+
+	var authCfg *server.Auth
+	switch *authKind {
+	case "none":
+	case "pbs", "pve":
+		api := *authAPI
+		if api == "" {
+			api = map[string]string{"pbs": "https://127.0.0.1:8007", "pve": "https://127.0.0.1:8006"}[*authKind]
+		}
+		authCfg = &server.Auth{Kind: *authKind, API: api, Admins: strings.Split(*admins, ",")}
+		if err := authCfg.SelfTest(); err != nil {
+			log.Fatalf("login check: %v", err) // fail closed: never serve a login that lets everyone in
+		}
+	default:
+		log.Fatalf("-auth must be none, pbs or pve")
+	}
+	if authCfg == nil && !*insecure && !loopback(*listen) {
+		log.Fatalf("-listen %s is not localhost and there is no -auth: the page can change fan and LED settings. Use -auth, or -insecure-no-auth if you know what you do", *listen)
+	}
 
 	if *test || *restoreOnly {
 		os.Exit(runFanTool(*test, *yes, *header, *pct, *secs, *cpuLimit))
@@ -197,16 +234,26 @@ func main() {
 	if *allow != "" {
 		hosts = strings.Split(*allow, ",")
 	}
-	srv := &http.Server{Addr: *listen, Handler: server.Handler(src, store, *demo, web.Files, hosts...)}
+	srv := &http.Server{Addr: *listen, Handler: server.Handler(src, store, web.Files, server.Options{Demo: *demo, AllowedHosts: hosts, Auth: authCfg})}
 	go func() {
 		<-ctx.Done()
 		sh, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 		defer cancel()
 		srv.Shutdown(sh)
 	}()
-	log.Printf("listening on http://%s (demo=%v, monitor=%v)", *listen, *demo, *monitor)
-	if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
-		log.Print(err)
+	scheme := "http"
+	if *tlsCert != "" {
+		scheme = "https"
+	}
+	log.Printf("listening on %s://%s (demo=%v, monitor=%v, auth=%s)", scheme, *listen, *demo, *monitor, *authKind)
+	var serveErr error
+	if *tlsCert != "" {
+		serveErr = srv.ListenAndServeTLS(*tlsCert, *tlsKey)
+	} else {
+		serveErr = srv.ListenAndServe()
+	}
+	if serveErr != nil && serveErr != http.ErrServerClosed {
+		log.Print(serveErr)
 	}
 	stop()
 	if ctrlDone != nil {
@@ -306,4 +353,13 @@ func startLEDs(ctx context.Context, r sensors.Reader, rl real, names []string, s
 		}
 	}()
 	return mgr, nil
+}
+
+func loopback(addr string) bool {
+	host := addr
+	if i := strings.LastIndex(addr, ":"); i >= 0 {
+		host = addr[:i]
+	}
+	host = strings.Trim(host, "[]")
+	return host == "127.0.0.1" || host == "localhost" || host == "::1"
 }

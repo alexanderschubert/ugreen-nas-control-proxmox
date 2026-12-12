@@ -4,6 +4,7 @@ import (
 	"encoding/binary"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -123,5 +124,114 @@ func TestPlatform(t *testing.T) {
 	os.RemoveAll(filepath.Join(root, "proxmox-backup"))
 	if r.Platform() != "pve" {
 		t.Errorf("virtual environment: %q", r.Platform())
+	}
+}
+
+func TestNICTempAndCPUInfo(t *testing.T) {
+	root := t.TempDir()
+	w := func(rel, s string) {
+		p := filepath.Join(root, rel)
+		os.MkdirAll(filepath.Dir(p), 0o755)
+		os.WriteFile(p, []byte(s), 0o644)
+	}
+	w("sys/class/net/eno1/device/x", "")
+	w("sys/class/net/eno1/carrier", "1\n")
+	w("sys/class/net/eno1/speed", "2500\n")
+	w("sys/class/net/eno2/device/x", "")
+	w("sys/class/hwmon/hwmon3/name", "atlantic\n")
+	w("sys/class/hwmon/hwmon3/device/net/eno1/x", "")
+	w("sys/class/hwmon/hwmon3/temp1_input", "46500\n")
+	w("sys/class/hwmon/hwmon3/temp2_input", "-128000\n") // not wired
+	w("sys/class/hwmon/hwmon4/name", "coretemp\n")
+	w("sys/class/hwmon/hwmon4/temp1_input", "50000\n") // a CPU is no network card
+	w("proc/cpuinfo", "processor\t: 0\nmodel name\t: Intel(R) N100\n\nprocessor\t: 1\nmodel name\t: Intel(R) N100\n")
+	r := Reader{Sys: filepath.Join(root, "sys"), Proc: filepath.Join(root, "proc")}
+	ports := r.NetPorts()
+	if len(ports) != 2 || ports[0].TempC == nil || *ports[0].TempC != 46.5 || ports[1].TempC != nil {
+		t.Errorf("only the port whose chip has a sensor shows a temperature: %+v", ports)
+	}
+	if name, n := r.CPUInfo(); name != "Intel(R) N100" || n != 2 {
+		t.Errorf("cpu %q threads %d", name, n)
+	}
+	if name, n := (Reader{Proc: filepath.Join(root, "none")}).CPUInfo(); name != "" || n != 0 {
+		t.Errorf("no cpuinfo, no numbers: %q %d", name, n)
+	}
+}
+
+func TestBayIsTheAtaPort(t *testing.T) {
+	disks := []Disk{{Dev: "sdb", Model: "ST8000"}}
+	h := BuildHardware("DXP2800", disks, map[string]int{"sdb": 2}, 2, nil, nil)
+	if h.Bays[0].Present || !h.Bays[1].Present || h.Bays[1].Device != "sdb" || h.Bays[1].AtaPort != 2 {
+		t.Errorf("a disk alone on ata2 is bay 2: %+v", h.Bays)
+	}
+	if h := BuildHardware("X", disks, map[string]int{"sdb": 4}, 0, nil, nil); len(h.Bays) != 4 || !h.Bays[3].Present {
+		t.Errorf("without a bay count the highest port counts: %+v", h.Bays)
+	}
+}
+
+func TestSysInfo(t *testing.T) {
+	root := t.TempDir()
+	w := func(rel, s string) {
+		p := filepath.Join(root, rel)
+		os.MkdirAll(filepath.Dir(p), 0o755)
+		os.WriteFile(p, []byte(s), 0o644)
+	}
+	w("etc/os-release", "NAME=\"Debian GNU/Linux\"\nPRETTY_NAME=\"Debian GNU/Linux 13 (trixie)\"\n")
+	w("proc/sys/kernel/osrelease", "7.0.14-11-pve\n")
+	w("proc/uptime", "3600.55 7000.1\n")
+	w("sys/class/dmi/id/bios_version", "EM_DXP2800_V1.0.26\n")
+	w("sys/class/dmi/id/bios_date", "01/02/2025\n")
+	var asked []string
+	r := Reader{Etc: filepath.Join(root, "etc"), Proc: filepath.Join(root, "proc"), Sys: filepath.Join(root, "sys"),
+		Run: func(n string, a ...string) ([]byte, error) {
+			asked = append(asked, n+" "+strings.Join(a, " "))
+			return []byte("4.2.15\n"), nil
+		}}
+	si := r.SysInfo("pbs")
+	if si.OS != "Debian GNU/Linux 13 (trixie)" || si.Kernel != "7.0.14-11-pve" || si.UptimeS != 3600 || si.BIOS != "EM_DXP2800_V1.0.26" || si.BIOSDate != "01/02/2025" || si.ProductVersion != "4.2.15" {
+		t.Errorf("%+v", si)
+	}
+	if len(asked) != 1 || !strings.Contains(asked[0], "proxmox-backup-server") {
+		t.Errorf("the PBS version comes from the package proxmox-backup-server: %v", asked)
+	}
+	if si := r.SysInfo(""); si.ProductVersion != "" || len(asked) != 1 {
+		t.Errorf("no product, no question: %+v", si)
+	}
+}
+
+func TestFillTemps(t *testing.T) {
+	root := t.TempDir()
+	w := func(rel, s string) {
+		p := filepath.Join(root, rel)
+		os.MkdirAll(filepath.Dir(p), 0o755)
+		os.WriteFile(p, []byte(s), 0o644)
+	}
+	w("sys/class/hwmon/hwmon0/name", "coretemp\n")
+	w("sys/class/hwmon/hwmon0/temp1_input", "57000\n")
+	w("sys/class/hwmon/hwmon1/name", "acpitz\n")
+	w("sys/class/hwmon/hwmon1/temp1_input", "29000\n")
+	w("sys/class/hwmon/hwmon2/name", "i915\n")
+	w("sys/class/hwmon/hwmon2/temp1_input", "51000\n")
+	// two SSDs: the hwmon device is the controller (nvme0), the disk is nvme0n1
+	for _, n := range []string{"nvme0", "nvme1"} {
+		os.MkdirAll(filepath.Join(root, "sys/devices/pci0000:00", n), 0o755)
+	}
+	for i, n := range []string{"nvme0", "nvme1"} {
+		h := filepath.Join(root, "sys/class/hwmon", "hwmon"+string(rune('3'+i)))
+		os.MkdirAll(h, 0o755)
+		os.WriteFile(filepath.Join(h, "name"), []byte("nvme\n"), 0o644)
+		os.Symlink(filepath.Join(root, "sys/devices/pci0000:00", n), filepath.Join(h, "device"))
+		os.WriteFile(filepath.Join(h, "temp1_input"), []byte("44000\n"), 0o644)
+		os.WriteFile(filepath.Join(h, "temp1_label"), []byte("Composite\n"), 0o644)
+	}
+	w("sys/class/hwmon/hwmon4/temp2_input", "65000\n")
+	w("sys/class/hwmon/hwmon4/temp2_label", "Sensor 1\n")
+	h := Hardware{NVMe: []NVMe{{ID: "nvme0n1"}, {ID: "nvme1n1"}}}
+	(Reader{Sys: filepath.Join(root, "sys")}).FillTemps(&h)
+	if h.CPUChip != "coretemp" || h.BoardC == nil || *h.BoardC != 29 || h.GPUC == nil || *h.GPUC != 51 || h.GPUChip != "i915" {
+		t.Errorf("chips and board: %+v", h)
+	}
+	if len(h.NVMe[0].Readings) != 1 || h.NVMe[0].Readings[0].Label != "Composite" || len(h.NVMe[1].Readings) != 2 || h.NVMe[1].Readings[1].Label != "Sensor 1" || h.NVMe[1].Readings[1].C != 65 {
+		t.Errorf("each SSD gets the readings of its own controller: %+v", h.NVMe)
 	}
 }

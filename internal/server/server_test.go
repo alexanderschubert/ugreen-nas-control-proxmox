@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/config"
+	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/history"
 )
 
 func newServer(t *testing.T) (*httptest.Server, *config.Store) {
@@ -294,5 +295,122 @@ func TestPlusInTicketSurvives(t *testing.T) {
 	a := &Auth{Kind: "pbs", API: pbs.URL}
 	if _, ok, why := a.verify("PBSAuthCookie", "PBS%3Aroot@pam%3A6575AB%3A%3Aab+cd/ef%3D%3D"); !ok {
 		t.Errorf("a + in the signature must survive the renewal: %q", why)
+	}
+}
+
+func TestIdentifyRoute(t *testing.T) {
+	ts, _ := newServer(t)
+	defer ts.Close()
+	post := func(body string) int {
+		resp, err := http.Post(ts.URL+"/api/led/identify", "application/json", strings.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return resp.StatusCode
+	}
+	if c := post(`{"led":"disk1","on":true}`); c != 200 {
+		t.Errorf("identify gave %d", c)
+	}
+	resp, _ := http.Get(ts.URL + "/api/status")
+	var s Status
+	json.NewDecoder(resp.Body).Decode(&s)
+	if s.LEDState == nil || s.LEDState.Identify["disk1"] == 0 {
+		t.Errorf("status shows no running identify: %+v", s.LEDState)
+	}
+	if c := post(`{"led":"disk1","on":false}`); c != 200 {
+		t.Errorf("stop gave %d", c)
+	}
+	for _, bad := range []string{`{"led":"power","on":true}`, `{"led":"disk1","on":true,"x":1}`, `nonsense`} {
+		if c := post(bad); c != 400 {
+			t.Errorf("%s gave %d", bad, c)
+		}
+	}
+}
+
+func TestHistoryRoute(t *testing.T) {
+	rec := history.New(Capacity)
+	DemoHistory(rec, time.Now())
+	store, _ := config.Open("")
+	static := fstest.MapFS{"index.html": {Data: []byte("x")}}
+	ts := httptest.NewServer(Handler(Demo{Start: time.Now()}, store, static, Options{Demo: true, History: rec}))
+	defer ts.Close()
+	get := func(q string) history.Result {
+		resp, err := http.Get(ts.URL + "/api/history" + q)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var r history.Result
+		json.NewDecoder(resp.Body).Decode(&r)
+		return r
+	}
+	h1, h24 := get("?range=1h"), get("?range=24h")
+	if len(h1.Samples) == 0 || len(h1.Samples) > 360 || len(h24.Samples) == 0 || len(h24.Samples) > 360 {
+		t.Errorf("both ranges give up to 360 points: %d %d", len(h1.Samples), len(h24.Samples))
+	}
+	if h24.Samples[0].T >= h1.Samples[0].T {
+		t.Errorf("24 hours reach further back than one hour")
+	}
+	if h24.Since == 0 {
+		t.Error("the recording start is reported")
+	}
+	// without a recorder the route answers with an empty list, not an error
+	ts2, _ := newServer(t)
+	defer ts2.Close()
+	resp, _ := http.Get(ts2.URL + "/api/history")
+	var r history.Result
+	json.NewDecoder(resp.Body).Decode(&r)
+	if resp.StatusCode != 200 || r.Samples == nil || len(r.Samples) != 0 {
+		t.Errorf("no recorder: %d %+v", resp.StatusCode, r)
+	}
+}
+
+func TestSampleFollowsTheDecision(t *testing.T) {
+	s := Sample(Demo{Start: time.Now()}, config.Default(), time.Now())
+	if s.CPU == nil || s.Disk == nil || s.Target == nil || s.Driver == "" {
+		t.Errorf("a sample of the demo has temperatures, a target and a driver: %+v", s)
+	}
+}
+
+func TestUpdateRoutes(t *testing.T) {
+	ts, _ := newServer(t)
+	defer ts.Close()
+	// no updater: the state says so and a switch is refused
+	resp, _ := http.Get(ts.URL + "/api/update")
+	var st map[string]any
+	json.NewDecoder(resp.Body).Decode(&st)
+	if resp.StatusCode != 200 || st["enabled"] == true {
+		t.Errorf("without an updater: %d %v", resp.StatusCode, st)
+	}
+	resp, _ = http.Post(ts.URL+"/api/update", "application/json", strings.NewReader(`{"action":"switch","channel":"next"}`))
+	if resp.StatusCode != 400 {
+		t.Errorf("no updater, no switch: %d", resp.StatusCode)
+	}
+
+	store, _ := config.Open("")
+	static := fstest.MapFS{"index.html": {Data: []byte("x")}}
+	ts2 := httptest.NewServer(Handler(Demo{Start: time.Now()}, store, static, Options{Demo: true, Updater: NewDemoUpdater()}))
+	defer ts2.Close()
+	post := func(body string) (int, map[string]any) {
+		resp, err := http.Post(ts2.URL+"/api/update", "application/json", strings.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var m map[string]any
+		json.NewDecoder(resp.Body).Decode(&m)
+		return resp.StatusCode, m
+	}
+	if c, m := post(`{"action":"check"}`); c != 200 || m["version"] != "1.0.0" || m["channel"] != "stable" || m["update_available"] != true {
+		t.Errorf("check: %d %v", c, m)
+	}
+	for _, bad := range []string{`{"action":"switch","channel":"beta"}`, `{"action":"install"}`, `{"action":"switch","channel":"next","x":1}`, `nonsense`} {
+		if c, _ := post(bad); c != 400 {
+			t.Errorf("%s gave %d", bad, c)
+		}
+	}
+	if c, m := post(`{"action":"switch","channel":"next"}`); c != 200 || m["busy"] != "downloading" {
+		t.Errorf("switch: %d %v", c, m)
+	}
+	if c, _ := post(`{"action":"switch","channel":"stable"}`); c != 400 {
+		t.Errorf("a second switch while one runs: %d", c)
 	}
 }

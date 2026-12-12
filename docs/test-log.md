@@ -71,3 +71,29 @@ Fehler beim Schreiben, Rückgabe beim Ausschalten und beim Beenden.
 
 Noch nicht auf Hardware gelaufen: LED-Schreiben (`internal/led`). Die Tests prüfen die Frames (Prüfsumme), Bestätigung und Wiederholung, den Wechsel des Frames,
 die Status- und Manuell-Looks, den Nachtmodus über Mitternacht und dass bei ausgeschaltetem Schalter nichts geschrieben wird.
+
+## Entwicklungsstand nach 1.0.0 (LEDs)
+
+Gerät: DXP2800, Proxmox Backup Server 4.2.15, Build von `next` (LED-Übersicht, Nachtmodus, Laufwerksstatus mit „Identifizieren“).
+Gemeldet vom Maintainer: „mit den LEDs klappt alles“. Er hat die LED-Steuerung eingeschaltet und Farben, Effekte und die Seiten bedient.
+Nicht einzeln festgehalten: welche Farben und Effekte genau, ob „Identifizieren“ die richtigen Schächte 1 und 2 blinken ließ, der Nachtmodus und das Ausschalten.
+Offen und noch nicht getestet: die Farbe der Netzwerk-LED nach Geschwindigkeit, der Lüfterregler, ein Sensor an der Netzwerkkarte.
+
+## Testkanal und Aktualisierung (DXP2800, Proxmox Backup Server 4.2.15)
+
+Erstes Paket von Hand aus dem Prerelease `next` (`dpkg -i`, Version `1.0.0+next.2`, über ein lokales `1.1.0~dev4`). Die Karte „Aktualisierung und Kanal“ auf „Über“ zeigte
+Version, Kanal „Testkanal (next)“, die neueste stabile Version (1.0.0) und den neuesten Testkanal-Build ohne Fehler: GitHub ist vom Server aus erreichbar.
+
+Aktualisierung aus der Oberfläche von `1.0.0+next.2` auf `1.0.0+next.3` (Knopf „Auf 1.0.0+next.3 aktualisieren“): der Dienst läuft danach in der neuen Version, die Seite
+ist weiter im PBS eingehängt (Baum, Knopf oben rechts, Karte). Nicht festgehalten: ob die Seite von selbst neu geladen hat und die Meldungen während des Ablaufs.
+
+Beobachtung nach diesem Neustart: „Über“ zeigte für den LED-Controller die Kennung `0x0000` und „keine LED-Steuerung für dieses Gerät“, nach einem Neustart des Dienstes von Hand wieder
+`0xc5b2 (passt)` und die LEDs `power`, `netdev`, `disk1`, `disk2`. Die Kennung wird nur beim Start gelesen; die Wiederholung beim Start kommt mit `fix(leds)` (PR 40).
+
+Die Zeilen von „Über“ stimmten mit dem Gerät überein: BIOS `EM_DXP2800_V1.0.26` vom 11.12.2024, Proxmox Backup Server 4.2.15-1 auf Debian 13, Kernel 7.0.14-11-pve, 8 GB DDR5, Lüfterchip IT8613E bei 0x0a30, I2C-Busse
+i2c-0 bis i2c-13.
+
+Noch nicht getestet: Wechsel zurück zu stable, Schachtzuordnung mit „Identifizieren“, Netzwerk-LED nach Geschwindigkeit, Sensoren, Lüfterregler, Nachtmodus mit Badge.
+
+Aktualisierung von `1.0.0+next.6` auf `1.0.0+next.7` mit der Fortschrittsanzeige (vier Schritte, Abschlussmeldung): laut Maintainer funktioniert die Aktualisierung. Nicht einzeln festgehalten:
+der Balken beim Herunterladen, das Warten beim Neustart, das Neuladen der Seite und ob die LED-Kennung danach ohne Neustart von Hand wieder `0xc5b2` zeigte (Fix aus PR 40).

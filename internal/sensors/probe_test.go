@@ -4,6 +4,7 @@ import (
 	"errors"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 type fakeIO struct {
@@ -87,5 +88,33 @@ func TestProbeLED(t *testing.T) {
 	}
 	if p := (Reader{Sys: filepath.Join(t.TempDir(), "none")}).ProbeLED(); p.Error == "" {
 		t.Error("missing adapter must be an error")
+	}
+}
+
+func TestRetryLED(t *testing.T) {
+	n := 0
+	var slept []time.Duration
+	asks := func() LEDProbe {
+		n++
+		if n < 3 {
+			return LEDProbe{Bus: "i2c-0", ChipID: "0x0000"}
+		}
+		return LEDProbe{Bus: "i2c-0", ChipID: "0xc5b2", Match: true}
+	}
+	logf := func(string, ...any) {}
+	got := RetryLED(LEDProbe{Bus: "i2c-0", ChipID: "0x0000"}, asks, func(d time.Duration) { slept = append(slept, d) }, time.Second, 8, logf)
+	if !got.Match || n != 3 || len(slept) != 3 {
+		t.Errorf("asked until the identity came back: %+v after %d asks, slept %v", got, n, slept)
+	}
+	n = 0
+	got = RetryLED(LEDProbe{Bus: "i2c-0", ChipID: "0x0000"}, func() LEDProbe { n++; return LEDProbe{Bus: "i2c-0", ChipID: "0x0000"} }, func(time.Duration) {}, time.Second, 4, logf)
+	if got.Match || n != 4 {
+		t.Errorf("gives up after the tries: %+v %d", got, n)
+	}
+	n = 0
+	RetryLED(LEDProbe{Match: true, Bus: "i2c-0"}, func() LEDProbe { n++; return LEDProbe{} }, func(time.Duration) {}, time.Second, 4, logf)
+	RetryLED(LEDProbe{Error: "no SMBus I801 adapter found"}, func() LEDProbe { n++; return LEDProbe{} }, func(time.Duration) {}, time.Second, 4, logf)
+	if n != 0 {
+		t.Error("no asking again when it matches or when there is no adapter to ask")
 	}
 }

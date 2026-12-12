@@ -19,6 +19,7 @@ type Bay struct {
 type Inputs interface {
 	Bays() []Bay // index 0 is bay 1
 	NetLink() *bool
+	NetSpeed() int // Mbit/s of the fastest port that has a link, 0 when unknown
 	Now() time.Time
 }
 
@@ -36,6 +37,34 @@ type Night struct {
 	Brightness int  `json:"brightness"` // percent 0..100
 }
 
+// SpeedSteps are the link speeds in Mbit/s that can have a colour; a speed in between takes the next lower one.
+var SpeedSteps = []int{10, 100, 1000, 2500, 5000, 10000}
+
+// SpeedDefaults are the colours of the steps: amber for 1 Gbit/s, green for 2.5 Gbit/s, so a slower negotiation stands out.
+var SpeedDefaults = map[int]string{10: "#ff3b30", 100: "#ffffff", 1000: "#ffa000", 2500: "#00c853", 5000: "#00c8c8", 10000: "#ffffff"}
+
+// SpeedColors colours the network LED by the negotiated link speed, so a cable that only negotiated 1 instead of 2.5 Gbit/s shows.
+// Colors is keyed by the speed in Mbit/s as text ("1000"); a missing or invalid entry takes the default.
+type SpeedColors struct {
+	Enabled bool              `json:"enabled"`
+	Colors  map[string]string `json:"colors"`
+}
+
+// colorFor is the colour of a link speed: the step at or below it, 10 Mbit/s for anything slower.
+func (sc SpeedColors) colorFor(mbit int) (byte, byte, byte) {
+	step := SpeedSteps[0]
+	for _, s := range SpeedSteps {
+		if mbit >= s {
+			step = s
+		}
+	}
+	c := sc.Colors[strconv.Itoa(step)]
+	if len(c) != 7 || c[0] != '#' {
+		c = SpeedDefaults[step]
+	}
+	return hex(c)
+}
+
 // Settings are what the page sets, read before every tick.
 type Settings struct {
 	Enabled    bool
@@ -43,8 +72,10 @@ type Settings struct {
 	Brightness int    // percent 1..100
 	Manual     map[string]ManualLook
 	Night      Night
-	WarmC      float64 // a bay at or above this temperature shows amber
-	HotC       float64 // red
+	WarmC      float64  // a bay at or above this temperature shows amber
+	HotC       float64  // red
+	Identify   []string // bays whose LED blinks white at full brightness, whatever the mode or the night mode says
+	Speed      SpeedColors
 }
 
 // Status is what the page shows.
@@ -53,7 +84,9 @@ type Status struct {
 	Mode    string            `json:"mode"`
 	Night   bool              `json:"night"`
 	Looks   map[string]string `json:"looks"` // LED name to "#rrggbb effect"
-	Error   string            `json:"error,omitempty"`
+	// Identify is the bays that blink white right now and the seconds that are left.
+	Identify map[string]int `json:"identify,omitempty"`
+	Error    string         `json:"error,omitempty"`
 }
 
 // Manager decides what each LED shows and writes only what changed. When the switch is off it writes nothing: the LEDs
@@ -65,6 +98,34 @@ type Manager struct {
 	last  map[string]Look
 	st    Status
 	lock  func() (func(), error)
+	ident map[string]time.Time // bay to the moment its identify blink ends
+	now   func() time.Time
+}
+
+// IdentifyFor is how long a bay blinks after "Identify".
+const IdentifyFor = 30 * time.Second
+
+// Identify makes the LED of a bay blink white (on) or hands it back (off), so the person at the NAS can tell which bay it is.
+// It works only while the LED control is on and only for bays.
+func (m *Manager) Identify(name string, on bool) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	known := false
+	for _, n := range m.names {
+		known = known || n == name
+	}
+	if !known || !strings.HasPrefix(name, "disk") {
+		return fmt.Errorf("%q is not a bay LED", name)
+	}
+	if !on {
+		delete(m.ident, name)
+		return nil
+	}
+	if !m.st.Enabled {
+		return fmt.Errorf("LED control is off: switch it on first")
+	}
+	m.ident[name] = m.now().Add(IdentifyFor)
+	return nil
 }
 
 // NewManager builds a manager for the LEDs names (power, netdev, disk1, ...). lock may be nil.
@@ -72,7 +133,7 @@ func NewManager(ctl *Controller, names []string, lock func() (func(), error)) *M
 	if lock == nil {
 		lock = func() (func(), error) { return func() {}, nil }
 	}
-	return &Manager{ctl: ctl, names: names, last: map[string]Look{}, lock: lock, st: Status{Looks: map[string]string{}}}
+	return &Manager{ctl: ctl, names: names, last: map[string]Look{}, lock: lock, st: Status{Looks: map[string]string{}}, ident: map[string]time.Time{}, now: time.Now}
 }
 
 // Status is a copy of the last tick.
@@ -83,6 +144,12 @@ func (m *Manager) Status() Status {
 	st.Looks = map[string]string{}
 	for k, v := range m.st.Looks {
 		st.Looks[k] = v
+	}
+	st.Identify = map[string]int{}
+	for k, until := range m.ident {
+		if left := int((until.Sub(m.now()) + time.Second - 1) / time.Second); left > 0 {
+			st.Identify[k] = left
+		}
 	}
 	return st
 }
@@ -135,18 +202,39 @@ func Looks(names []string, s Settings, in Inputs) (map[string]Look, bool) {
 		if pct == 0 {
 			l.Effect = "off"
 		}
+		for _, id := range s.Identify {
+			if id == n {
+				l = Look{R: 255, G: 255, B: 255, Effect: "blink", Brightness: 255}
+			}
+		}
 		out[n] = l
 	}
 	return out, night
 }
 
+// own is the colour the user chose for an LED (the manual setting), or the default when none is valid. In status mode it is the
+// colour of the normal state: power, a network link that is up, a bay that is fine. Warnings keep their own colours.
+func own(s Settings, name string, r, g, b byte) (byte, byte, byte) {
+	if c := s.Manual[name].Color; len(c) == 7 && c[0] == '#' {
+		if v, err := strconv.ParseUint(c[1:], 16, 32); err == nil {
+			return byte(v >> 16), byte(v >> 8), byte(v)
+		}
+	}
+	return r, g, b
+}
+
 // statusLook: power white, network blue with a link and red without, bays green, amber when warm, red when hot, dim in
-// standby and off when empty. Brightness 255 here means "the configured brightness"; standby is dimmed to a sixth.
+// standby and off when empty. The colours of the normal states are the ones set for the LED, the effect only counts for the power LED.
+// Brightness 255 here means "the configured brightness"; standby is dimmed to a sixth.
 func statusLook(name string, s Settings, in Inputs, bays []Bay) Look {
 	full := Look{Effect: "static", Brightness: 255}
 	switch {
 	case name == "power":
-		full.R, full.G, full.B = 255, 255, 255
+		full.R, full.G, full.B = own(s, name, 255, 255, 255)
+		switch e := s.Manual[name].Effect; e {
+		case "breath", "blink", "off":
+			full.Effect = e
+		}
 		return full
 	case name == "netdev":
 		switch l := in.NetLink(); {
@@ -154,7 +242,11 @@ func statusLook(name string, s Settings, in Inputs, bays []Bay) Look {
 			full.R, full.G, full.B = 255, 255, 255
 			full.Brightness = 40
 		case *l:
-			full.R, full.G, full.B = 0x2f, 0x7f, 0xd1
+			if sp := in.NetSpeed(); s.Speed.Enabled && sp > 0 {
+				full.R, full.G, full.B = s.Speed.colorFor(sp)
+			} else {
+				full.R, full.G, full.B = own(s, name, 0x2f, 0x7f, 0xd1)
+			}
 		default:
 			full.R, full.G, full.B = 0xd9, 0x35, 0x2b
 		}
@@ -165,15 +257,17 @@ func statusLook(name string, s Settings, in Inputs, bays []Bay) Look {
 			return Look{Effect: "off"}
 		}
 		b := bays[n-1]
+		ok := func() { full.R, full.G, full.B = own(s, name, 0x2e, 0x9d, 0x4f) }
 		switch {
 		case b.Standby:
-			full.R, full.G, full.B, full.Brightness = 0x2e, 0x9d, 0x4f, 40
+			ok()
+			full.Brightness = 40
 		case b.TempC != nil && *b.TempC >= s.HotC:
 			full.R, full.G, full.B = 0xd9, 0x35, 0x2b
 		case b.TempC != nil && *b.TempC >= s.WarmC:
 			full.R, full.G, full.B = 0xe0, 0xa0, 0x00
 		default:
-			full.R, full.G, full.B = 0x2e, 0x9d, 0x4f
+			ok()
 		}
 		return full
 	}
@@ -194,7 +288,17 @@ func (m *Manager) Step(s Settings, in Inputs) {
 	m.st.Enabled, m.st.Mode, m.st.Error = s.Enabled, s.Mode, ""
 	if !s.Enabled {
 		m.last = map[string]Look{} // after switching on again everything is written afresh
+		m.st.Night = false         // with the control off the night mode does nothing
+		m.ident = map[string]time.Time{}
 		return
+	}
+	s.Identify = nil
+	for n, until := range m.ident {
+		if m.now().Before(until) {
+			s.Identify = append(s.Identify, n)
+		} else {
+			delete(m.ident, n) // over: the next write puts the normal look back
+		}
 	}
 	want, night := Looks(m.names, s, in)
 	m.st.Night = night

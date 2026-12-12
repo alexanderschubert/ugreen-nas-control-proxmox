@@ -25,11 +25,13 @@ UGREEN builds its boxes with their own fan controllers and LED chips. Proxmox do
 
 - **Case view.** Your box as it is: bays with drive temperatures and LED colours, rear ports, M.2, RAM. The same drawings as the plugin.
 - **Fan curves.** Presets or your own curve, measured rpm, full speed when too hot, the chip's automatic mode back if the service stops. Off until you switch it on. [More on fans →](docs/controller.md) · [One-shot fan test →](docs/fan-test.md)
-- **LEDs that say something.** Colour, effects and brightness per LED: status mode, manual colours, night mode. Off until you switch it on. [More on LEDs →](docs/leds.md)
+- **LEDs that say something.** Colours and effects per LED: status mode, manual colours, the network LED by link speed, night mode with a badge, a drive status page with an Identify button for the bays. Off until you switch it on. [More on LEDs →](docs/leds.md)
 - **Inside the Proxmox web interface.** On the Backup Server the page appears as "UGREEN NAS Control" in the tree, as a button in the header and as a tile on the dashboard, behind the Proxmox login; only `root@pam` may change settings. [More on the web interface →](docs/gui.md)
-- **Sensors.** CPU and disk temperatures (sleeping disks stay asleep), the fan chip, the LED controller, light and dark. [Web page →](docs/web-ui.md)
+- **Sensors and history.** CPU, board, graphics, SSD, network card and disk temperatures (sleeping disks stay asleep), the fan chip, the LED controller, the last 24 hours of fan speed and temperatures, light and dark that follow the system. [Web page →](docs/web-ui.md)
+- **Updates from the page.** The About page shows the version and switches between the stable releases and the test channel `next` and back, with a progress display. [Updates →](docs/updates.md)
+- **Feedback.** A page that says what works on your device and opens a pre-filled GitHub issue.
 
-Not ported yet: history, safety limits page, hardware watchdog, MQTT, front panel, languages. The list and the plan are in [docs/porting-plan.md](docs/porting-plan.md).
+Not ported yet: the hardware watchdog, MQTT, the front panel, alerts and the shutdown signal on the power LED, the temperature unit, languages. The list and the plan are in [docs/porting-plan.md](docs/porting-plan.md).
 
 ## Your model. Your status.
 
@@ -37,10 +39,10 @@ Runs on x86 UGREEN NAS with Proxmox Backup Server 4 or Proxmox VE 9 (Debian 13).
 
 | Model | Read | Fan test | Web page | Fan controller | LEDs |
 |---|---|---|---|---|---|
-| DXP2800 | ● PBS 4.2 | ● PBS 4.2 | ● PBS 4.2 | ○ simulated chip only | ○ simulated chip only |
+| DXP2800 | ● PBS 4.2 | ● PBS 4.2 | ● PBS 4.2 | ○ simulated chip only | ◐ PBS 4.2, details open |
 | other UGREEN models | ○ expected to read | not supported | ○ expected | not supported | not supported |
 
-● verified on a device · ○ not yet. Other models read their values but write nothing until a model is added and tested.
+● verified on a device · ◐ used on a device and reported to work, single steps not recorded ([test log](docs/test-log.md)) · ○ not yet. Other models read their values but write nothing until a model is added and tested.
 
 Your model is missing? Open an [issue](https://github.com/alexanderschubert/ugreen-nas-control-proxmox/issues/new/choose) with the output of `ugreen-nas-proxmox -probe-once`.
 
@@ -75,7 +77,7 @@ systemctl enable --now ugreen-nas-control-proxmox
 
 The page is on `https://<host>:8444` behind the Proxmox login.
 
-Update: install the new package; settings are kept. Next build (latest head of `next`, not for production): the `deb` artifact of the latest `next` run under Actions. [Branches and releases →](docs/releasing.md)
+Update: on the About page of the service ("Aktualisierung und Kanal"), or install the new package by hand; settings are kept. The test channel (latest head of `next`, not for production) is the prerelease `next`. [Branches and releases →](docs/releasing.md)
 
 Try it without hardware or root: `make demo`, then open `http://127.0.0.1:8444`. The numbers are made up.
 

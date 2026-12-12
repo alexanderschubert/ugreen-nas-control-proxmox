@@ -1,3 +1,29 @@
+## 1.1.0 - 2026-12-12
+
+### Features
+- About: the page follows the plugin (your device with the status per function, system details with BIOS, kernel, uptime and the Proxmox version, and a project card with links, channel, credits).
+- Updates: the About page shows the installed version and channel and switches between the stable releases and the test channel "next" (and back), with a check against the SHA-256 sum; only the logged-in root@pam can do it, `-update off` switches it off.
+- LEDs: a Drive status page with the disk in each bay, its temperature and LED look, and an Identify button that makes the LED of a bay blink white for 30 seconds.
+- Fans: a History page shows the last hour or 24 hours of fan speed, rpm and temperatures and which input drove the curve; the service keeps the samples in memory only.
+- Fans: the fan page follows the plugin (fan tiles, mode tiles, curve chart with draggable points, point table, lowest speed, a save bar) and a Safety page holds the emergency limits for CPU and disks with the headroom.
+- Feedback: a page to say what works on your device (LEDs, fans, case view, sensors), collect a scrubbed summary of the check and open a pre-filled GitHub issue; nothing is sent until you submit it there.
+- LEDs: the LED page follows the plugin's LED overview (mode, colour fields with hex input, effect tiles, individual bays, preview with the case) with a separate night mode page; in status mode the chosen colours count for the normal states.
+- LEDs: on a wide window the LED overview puts the preview beside the settings, as in the plugin.
+- LEDs: the network LED can take a colour for the negotiated link speed (10 Mbit/s to 10 Gbit/s), so a cable that only negotiated a lower speed shows; the page lists the current link speed.
+- Night mode: while it is active a badge "Nachtmodus bis 07:00" shows beside the page title and the LED pill on the overview says so; the state also ends when the LED control is switched off.
+- Overview and case: the SSDs with their temperature and a warning sign under the case, a link to the drive details and the LED state, links to the inside and the rear from the cards, and buttons from the case page to the bay LEDs and the fan settings.
+- Overview: a card "Processor and memory" with the CPU name and threads, the RAM size and type and the modules, as in the plugin; the network card shows the temperature of the network card's chip where the driver has a sensor.
+- Sensors: the page follows the plugin (chips for the fan controller, the LED controller and the model; cards for processor and mainboard, NVMe SSDs with all their sensors, drives, network cards with PHY and MAC temperature and memory modules) and reads the board, graphics and SSD sensors.
+- Web page: light or dark follows the system setting and changes with it; the button cycles Auto, Light and Dark, and the dashboard tile follows the same choice.
+- Updates: the update shows its four steps (download with a percentage, check, install, restart), says when the service restarts and shows "Aktualisierung abgeschlossen" with the new version once it runs.
+- Dashboard tile: while the night mode is active the header shows "Nachtmodus bis 07:00" and a link pill leads to the night mode page.
+
+### Fixes
+- Bays: a bay is the disk on the ATA port of the same number, as in the plugin, so a disk alone in bay 2 no longer counts as bay 1 (wrong drive card, LED and Identify on the wrong bay); the drive status page shows the ATA port.
+- Updates: "Back to stable" is not the highlighted button and says so when the stable release is older than the installed test build, so nobody goes back to a version without the newer pages by accident.
+- LEDs: the service asks the LED controller again for up to 16 seconds when its identity does not come back right after a start (0x0000), so the LED control is not left off until the next restart.
+- Updates: the page no longer reports a failed update when the target version is unknown or the running version is newer than the target, and a real failure names the expected and the installed version.
+
 ## 1.0.0 - 2026-12-12
 
 ### Features

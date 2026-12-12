@@ -1,7 +1,9 @@
 package server
 
 import (
+	"fmt"
 	"math"
+	"sync"
 	"time"
 
 	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/control"
@@ -63,25 +65,51 @@ func (d Demo) Control() *control.Status {
 	return &control.Status{Enabled: true, Active: true, TargetPct: &t, AppliedPct: &a, Reason: "curve follows the CPU"}
 }
 
+var demoIdent sync.Map // bay LED to the moment its identify blink ends
+
 func (d Demo) LED() *led.Status {
-	return &led.Status{Enabled: true, Mode: "status", Looks: map[string]string{
-		"power": "#ffffff static", "netdev": "#2f7fd1 static", "disk1": "#2e9d4f static", "disk2": "#e0a000 static"}}
+	st := &led.Status{Enabled: true, Mode: "status", Looks: map[string]string{
+		"power": "#ffffff static", "netdev": "#2f7fd1 static", "disk1": "#2e9d4f static", "disk2": "#e0a000 static"}, Identify: map[string]int{}}
+	demoIdent.Range(func(k, v any) bool {
+		if left := int((time.Until(v.(time.Time)) + time.Second - 1) / time.Second); left > 0 {
+			st.Identify[k.(string)] = left
+			st.Looks[k.(string)] = "#ffffff blink"
+		}
+		return true
+	})
+	return st
+}
+
+func (d Demo) Identify(name string, on bool) error {
+	if name != "disk1" && name != "disk2" {
+		return fmt.Errorf("%q is not a bay LED", name)
+	}
+	if on {
+		demoIdent.Store(name, time.Now().Add(led.IdentifyFor))
+	} else {
+		demoIdent.Delete(name)
+	}
+	return nil
 }
 
 func (d Demo) Hardware() *sensors.Hardware {
 	t := func(v float64) *float64 { return &v }
-	return &sensors.Hardware{Model: "DXP2800",
+	return &sensors.Hardware{Model: "DXP2800", CPU: "Intel(R) N100", Threads: 4, CPUChip: "coretemp", BoardC: t(29), GPUC: t(51), GPUChip: "i915",
 		Bays: []sensors.Bay{
-			{Bay: 1, Present: true, Device: "sda", Model: "ST8000VN004", SizeBytes: 8e12, HDD: true, ID: "sda", Temp: t(36)},
-			{Bay: 2, Present: true, Device: "sdb", Model: "ST8000VN004", SizeBytes: 8e12, HDD: true, ID: "sdb", Standby: true},
+			{Bay: 1, AtaPort: 1, Present: true, Device: "sda", Model: "ST8000VN004", SizeBytes: 8e12, HDD: true, ID: "sda", Temp: t(36)},
+			{Bay: 2, AtaPort: 2, Present: true, Device: "sdb", Model: "ST8000VN004", SizeBytes: 8e12, HDD: true, ID: "sdb", Standby: true},
 		},
-		Net: []sensors.NetPort{{Name: "eno1", Link: true, SpeedMbit: 2500}},
+		Net: []sensors.NetPort{{Name: "eno1", Link: true, SpeedMbit: 2500, TempC: t(67), Temps: []sensors.TempReading{{Label: "PHY", C: 67}, {Label: "MAC", C: 66}}}},
 		NVMe: []sensors.NVMe{
-			{ID: "nvme0n1", Model: "Samsung SSD 990 PRO 2TB", Slot: "m2-1", SizeBytes: 2e12, Temp: t(44)},
-			{ID: "nvme1n1", Model: "WD Red SN700 1000GB", Slot: "m2-2", SizeBytes: 1e12, Temp: t(38)},
+			{ID: "nvme0n1", Model: "Samsung SSD 990 PRO 2TB", Slot: "m2-1", SizeBytes: 2e12, Temp: t(44), Readings: []sensors.TempReading{{Label: "Composite", C: 44}}},
+			{ID: "nvme1n1", Model: "WD Red SN700 1000GB", Slot: "m2-2", SizeBytes: 1e12, Temp: t(38), Readings: []sensors.TempReading{{Label: "Composite", C: 38}, {Label: "Sensor 1", C: 65}, {Label: "Sensor 2", C: 41}}},
 		},
-		Memory: []sensors.Dimm{{SizeMB: 32768, Type: "DDR5", SpeedMT: 4800, ConfiguredMT: 4800, Manufacturer: "Micron"}},
+		Memory: []sensors.Dimm{{SizeMB: 32768, Type: "DDR5", SpeedMT: 4800, ConfiguredMT: 4800, Manufacturer: "Micron", PartNumber: "CT32G56C46S5"}},
 	}
 }
 
 func (d Demo) Platform() string { return "pbs" }
+
+func (d Demo) Info() sensors.SysInfo {
+	return sensors.SysInfo{OS: "Debian GNU/Linux 13 (trixie)", Kernel: "7.0.14-11-pve", BIOS: "EM_DXP2800_V1.0.26", BIOSDate: "01/02/2025", UptimeS: int64(time.Since(d.Start).Seconds()) + 4*86400 + 15*3600, ProductVersion: "4.2.15"}
+}

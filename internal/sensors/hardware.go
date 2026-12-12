@@ -14,11 +14,15 @@ type NetPort struct {
 	Name      string `json:"name"`
 	Link      bool   `json:"link"`
 	SpeedMbit int    `json:"speed_mbit"`
+	// TempC is the highest temperature of the network card's chip, Temps all of them (PHY, MAC); nil where the driver has no sensor.
+	TempC *float64      `json:"temp_c,omitempty"`
+	Temps []TempReading `json:"temps,omitempty"`
 }
 
 // NetPorts lists the physical network ports (virtual interfaces such as bridges and taps have no device link), sorted by name.
 func (r Reader) NetPorts() []NetPort {
 	out := []NetPort{}
+	temps := r.nicReadings()
 	ifs, _ := filepath.Glob(filepath.Join(r.Sys, "class/net/*"))
 	sort.Strings(ifs)
 	for _, i := range ifs {
@@ -26,6 +30,9 @@ func (r Reader) NetPorts() []NetPort {
 			continue
 		}
 		p := NetPort{Name: filepath.Base(i)}
+		if rs, ok := temps[p.Name]; ok {
+			p.Temps, p.TempC = rs, maxOf(rs)
+		}
 		p.Link = read(filepath.Join(i, "carrier")) == "1"
 		if v, err := strconv.Atoi(read(filepath.Join(i, "speed"))); err == nil && v > 0 && p.Link {
 			p.SpeedMbit = v
@@ -42,6 +49,7 @@ type Dimm struct {
 	SpeedMT      int    `json:"speed_mt"`
 	ConfiguredMT int    `json:"configured_mt"`
 	Manufacturer string `json:"manufacturer"`
+	PartNumber   string `json:"part_number,omitempty"`
 }
 
 var memoryTypes = map[byte]string{0x18: "DDR3", 0x1A: "DDR4", 0x1B: "LPDDR", 0x1C: "LPDDR2", 0x1D: "LPDDR3", 0x1E: "LPDDR4", 0x22: "DDR5", 0x23: "LPDDR5"}
@@ -87,6 +95,9 @@ func parseDimm(b []byte) (Dimm, bool) {
 		d.ConfiguredMT = int(binary.LittleEndian.Uint16(b[32:34]))
 	}
 	d.Manufacturer = smbiosString(b, n, int(b[23]))
+	if n > 0x1a {
+		d.PartNumber = smbiosString(b, n, int(b[0x1a]))
+	}
 	return d, true
 }
 
@@ -114,6 +125,8 @@ type Bay struct {
 	ID        string   `json:"id,omitempty"`
 	Temp      *float64 `json:"temp"`
 	Standby   bool     `json:"standby"`
+	// AtaPort is the number N of the ATA port ataN the disk sits on, which is the bay.
+	AtaPort int `json:"ata_port,omitempty"`
 }
 
 // NVMe is an SSD in an M.2 slot. Slots are assigned in the order of the device names (m2-1, m2-2): an assumption until
@@ -126,22 +139,33 @@ type NVMe struct {
 	Temp      *float64 `json:"temp"`
 	Boot      bool     `json:"boot"`
 	Role      string   `json:"role,omitempty"`
+	// Readings are the temperatures of the SSD's sensor chip (Composite, Sensor 1, ...).
+	Readings []TempReading `json:"readings,omitempty"`
 }
 
 // Hardware is what the case drawings of the page show: bays with their drives, network ports, SSDs and memory.
 type Hardware struct {
-	Model  string    `json:"model"`
-	Bays   []Bay     `json:"bays"`
-	Net    []NetPort `json:"net"`
-	NVMe   []NVMe    `json:"nvme"`
-	Memory []Dimm    `json:"memory"`
+	CPU     string    `json:"cpu,omitempty"`
+	Threads int       `json:"threads,omitempty"`
+	Model   string    `json:"model"`
+	Bays    []Bay     `json:"bays"`
+	Net     []NetPort `json:"net"`
+	NVMe    []NVMe    `json:"nvme"`
+	Memory  []Dimm    `json:"memory"`
+	// Board, graphics and CPU chip, for the Sensors page.
+	CPUChip string   `json:"cpu_chip,omitempty"`
+	BoardC  *float64 `json:"board_c,omitempty"`
+	GPUC    *float64 `json:"gpu_c,omitempty"`
+	GPUChip string   `json:"gpu_chip,omitempty"`
 }
 
-// BuildHardware puts the pieces together. order maps SATA disks to bay numbers (ATABays); bays is the number of bays of the
-// model (0: as many as there are SATA disks).
+// BuildHardware puts the pieces together. order maps SATA disks to bay numbers, the ATA port numbers (ATABays); bays is the number of
+// bays of the model (0: the highest port number there is).
 func BuildHardware(model string, disks []Disk, order map[string]int, bays int, net []NetPort, mem []Dimm) Hardware {
 	if bays == 0 {
-		bays = len(order)
+		for _, n := range order {
+			bays = max(bays, n)
+		}
 	}
 	h := Hardware{Model: model, Bays: make([]Bay, bays), Net: net, NVMe: []NVMe{}, Memory: mem}
 	for i := range h.Bays {
@@ -154,7 +178,7 @@ func BuildHardware(model string, disks []Disk, order map[string]int, bays int, n
 			continue
 		}
 		if n := order[d.Dev]; n >= 1 && n <= bays {
-			h.Bays[n-1] = Bay{Bay: n, Present: true, Device: d.Dev, Model: d.Model, SizeBytes: d.SizeBytes, HDD: d.Rotary, ID: d.Dev, Temp: d.TempC, Standby: d.Standby}
+			h.Bays[n-1] = Bay{Bay: n, AtaPort: n, Present: true, Device: d.Dev, Model: d.Model, SizeBytes: d.SizeBytes, HDD: d.Rotary, ID: d.Dev, Temp: d.TempC, Standby: d.Standby}
 		}
 	}
 	sort.Slice(nvmes, func(i, j int) bool { return nvmes[i].Dev < nvmes[j].Dev })
@@ -181,4 +205,17 @@ func (r Reader) Platform() string {
 		return "pve"
 	}
 	return ""
+}
+
+// FillTemps adds the sensor temperatures for the Sensors page: the chips of the CPU, board and graphics, and the readings of the SSDs.
+func (r Reader) FillTemps(h *Hardware) {
+	h.CPUChip, h.BoardC, h.GPUC, h.GPUChip = r.boardTemps()
+	nv := r.nvmeReadings()
+	for i := range h.NVMe {
+		ctrl := h.NVMe[i].ID
+		if k := strings.LastIndex(ctrl, "n"); k > 4 { // nvme0n1 -> nvme0
+			ctrl = ctrl[:k]
+		}
+		h.NVMe[i].Readings = nv[ctrl]
+	}
 }

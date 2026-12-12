@@ -14,17 +14,18 @@
   <aside class="unc-side">
     <div class="unc-brand"><span class="logo"><img class="unc-brand-icon" src="logo.svg" alt=""><span class="tag" id="tag" hidden></span></span><div><strong>UGREEN NAS Control</strong><small id="model">UGREEN NAS</small></div></div>
     <nav class="unc-nav" id="nav" aria-label="Seiten"></nav>
-    <div class="side-foot"><button type="button" class="unc-btn small" id="theme">Hell</button></div>
+    <div class="side-foot"><button type="button" class="unc-btn small" id="theme">Auto</button></div>
   </aside>
   <main class="unc-main">
     <header class="unc-head">
       <div>
-        <h1><span id="title">Übersicht</span> <span class="unc-pill is-lg" id="online">Verbinde…</span> <span class="unc-pill is-lg is-violet" id="demo" hidden>Demo-Daten</span></h1>
+        <h1><span id="title">Übersicht</span> <span class="unc-pill is-lg" id="online">Verbinde…</span> <span class="unc-pill is-lg is-violet" id="demo" hidden>Demo-Daten</span> <button type="button" class="unc-pill is-lg is-accent night-pill" id="night" data-nav-go="night" hidden></button></h1>
         <p id="subtitle"></p>
       </div>
     </header>
     <div id="notice"></div>
     <div id="views"></div>
+    <div class="savebar" id="savebar" hidden><span id="save-msg">Ungespeicherte Änderungen</span><span class="savebar-btns"><button type="button" class="unc-btn" id="discard-fan">Verwerfen</button><button type="button" class="unc-btn primary" id="save-fan">Speichern</button></span></div>
   </main>
 </div>
 <script src="app.js"></script>

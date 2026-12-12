@@ -4,11 +4,13 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"log"
 	"net/http"
 	"os"
+	"os/exec"
 	"os/signal"
 	"strings"
 	"syscall"
@@ -17,11 +19,13 @@ import (
 	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/config"
 	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/control"
 	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/fantest"
+	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/history"
 	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/hw"
 	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/led"
 	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/regstate"
 	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/sensors"
 	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/server"
+	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/update"
 	"github.com/alexanderschubert/ugreen-nas-control-proxmox/web"
 )
 
@@ -34,6 +38,12 @@ const (
 
 // controlHeaders are the models whose fan header is confirmed on hardware with this program: the DXP2800 drives its case
 // fan on header 3 (fan test on a DXP2800 with Proxmox Backup Server). Other models stay with the chip's automatic mode.
+// updateDir keeps a downloaded package until it is installed.
+const updateDir = "/var/lib/ugreen-nas-control-proxmox/update"
+
+// version is set at build time (Makefile, -X main.version=...).
+var version = "dev"
+
 var controlHeaders = map[string]int{"DXP2800": 3}
 
 // ledModels are the models whose LED controller was read on hardware with this program (chip identity 0xc5b2 at 0x3a on the SMBus
@@ -56,6 +66,8 @@ var bayCounts = map[string]int{"DXP2800": 2}
 
 func (r real) Hardware() *sensors.Hardware {
 	h := sensors.BuildHardware(r.Model(), r.disks.Get(), r.ATABays(), bayCounts[r.Model()], r.NetPorts(), r.mem)
+	h.CPU, h.Threads = r.CPUInfo()
+	r.FillTemps(&h)
 	return &h
 }
 
@@ -66,6 +78,15 @@ func (r real) LED() *led.Status {
 	st := r.leds.Status()
 	return &st
 }
+
+func (r real) Identify(name string, on bool) error {
+	if r.leds == nil {
+		return errors.New("LED control is not available on this device")
+	}
+	return r.leds.Identify(name, on)
+}
+
+func (r real) Info() sensors.SysInfo { return r.SysInfo(r.Platform()) }
 
 func (r real) Disks() []sensors.Disk { return r.disks.Get() }
 
@@ -144,6 +165,8 @@ func main() {
 	authAPI := flag.String("auth-api", "", "the local Proxmox API for -auth (default https://127.0.0.1:8007 for pbs, :8006 for pve)")
 	admins := flag.String("admin", "root@pam", "comma separated users that may change settings with -auth")
 	insecure := flag.Bool("insecure-no-auth", false, "allow a listen address other than localhost without a login (do not)")
+	updateFlag := flag.String("update", "on", "switch between the stable releases and the test channel from the About page: on or off (needs -auth, root@pam only)")
+	repoFlag := flag.String("repo", "alexanderschubert/ugreen-nas-control-proxmox", "GitHub repository (owner/name) the updates come from")
 	guiInst := flag.Bool("gui-install", false, "add the page to the Proxmox Backup Server web interface and switch the service to HTTPS with the Proxmox login")
 	guiRem := flag.Bool("gui-remove", false, "take the page out of the web interface again")
 	guiRef := flag.Bool("gui-refresh", false, "put the web interface entry back after a package update (run by the apt hook)")
@@ -193,7 +216,11 @@ func main() {
 		src = server.Demo{Start: time.Now()}
 	} else {
 		r := sensors.System()
-		rl := real{Reader: r, probe: probe(r, *superio), disks: &diskCache{r: r}, mem: r.Memory()}
+		pr := probe(r, *superio)
+		if _, ok := ledModels[r.Model()]; ok && !*once {
+			pr.LED = sensors.RetryLED(pr.LED, r.ProbeLED, time.Sleep, 2*time.Second, 8, log.Printf)
+		}
+		rl := real{Reader: r, probe: pr, disks: &diskCache{r: r}, mem: r.Memory()}
 		rl.disks.Start(ctx, 15*time.Second)
 		if *monitor && !*once { // a probe run never takes the fan over
 			chip, _, err := openChip()
@@ -243,7 +270,28 @@ func main() {
 	if *allow != "" {
 		hosts = strings.Split(*allow, ",")
 	}
-	srv := &http.Server{Addr: *listen, Handler: server.Handler(src, store, web.Files, server.Options{Demo: *demo, AllowedHosts: hosts, Auth: authCfg})}
+	rec := history.New(server.Capacity)
+	if *demo {
+		server.DemoHistory(rec, time.Now())
+	}
+	go func() {
+		for range time.Tick(server.SampleInterval) {
+			rec.Add(server.Sample(src, store.Get(), time.Now()))
+		}
+	}()
+	rec.Add(server.Sample(src, store.Get(), time.Now()))
+	var upd server.Updater
+	if *demo {
+		upd = server.NewDemoUpdater()
+	} else if fl := src.Platform(); fl == "pbs" || fl == "pve" {
+		// Installing a package is for logged-in administrators only: without -auth the page can show the state but not switch.
+		upd = &update.Manager{Current: version, Enabled: *updateFlag == "on" && authCfg != nil, TTL: 30 * time.Minute, Client: update.Client{
+			Repo: *repoFlag, API: "https://api.github.com", Flavor: fl, Dir: updateDir, GuiState: guiState,
+			Run: func(ctx context.Context, name string, args ...string) ([]byte, error) {
+				return exec.CommandContext(ctx, name, args...).CombinedOutput()
+			}}}
+	}
+	srv := &http.Server{Addr: *listen, Handler: server.Handler(src, store, web.Files, server.Options{Demo: *demo, AllowedHosts: hosts, Auth: authCfg, History: rec, Version: version, Updater: upd})}
 	go func() {
 		<-ctx.Done()
 		sh, cancel := context.WithTimeout(context.Background(), 3*time.Second)
@@ -321,6 +369,17 @@ type ledInputs struct {
 }
 
 func (l ledInputs) NetLink() *bool { return l.r.NetLink() }
+
+// NetSpeed is the speed of the fastest port that has a link.
+func (l ledInputs) NetSpeed() int {
+	best := 0
+	for _, p := range l.r.NetPorts() {
+		if p.Link && p.SpeedMbit > best {
+			best = p.SpeedMbit
+		}
+	}
+	return best
+}
 func (l ledInputs) Now() time.Time { return time.Now() }
 
 func (l ledInputs) Bays() []led.Bay {
@@ -353,7 +412,7 @@ func startLEDs(ctx context.Context, r sensors.Reader, rl real, names []string, s
 		for {
 			c := store.Get()
 			mgr.Step(led.Settings{Enabled: c.LED.Enabled, Mode: c.LED.Mode, Brightness: c.LED.Brightness, Manual: c.LED.Manual,
-				Night: c.LED.Night, WarmC: 45, HotC: c.Limits.Disk}, in)
+				Night: c.LED.Night, Speed: c.LED.Speed, WarmC: 45, HotC: c.Limits.Disk}, in)
 			select {
 			case <-ctx.Done():
 				return

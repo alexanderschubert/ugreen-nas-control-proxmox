@@ -2,7 +2,7 @@
 
 The page uses the design of the [Unraid plugin](https://github.com/ugreen-nas-control/ugreen-nas-control) (MIT): the same stylesheet, the same markup
 components (cards, switches, buttons, mode tiles, pills, range fields) and the same drawings of the case: front with bays and LEDs, rear and inside.
-Light and dark follow the system; the button at the bottom of the side bar switches.
+Light and dark follow the system and change with it; the button at the bottom of the side bar cycles Auto, Light and Dark and remembers a fixed choice. The dashboard tile uses the same setting.
 
 | Page | What it shows |
 |---|---|
@@ -32,7 +32,7 @@ Run it again to take a newer design.
 ## Data for the drawings
 
 `/api/status` carries `hardware`: bays (drive, temperature, standby), network ports, SSDs and memory slots (SMBIOS type 17 from
-`/sys/firmware/dmi/entries`, needs root). Bays follow the order of the SATA ports and the SSDs the order of their device names; both are
+`/sys/firmware/dmi/entries`, needs root). A bay is the disk on the ATA port of the same number (bay 2 is ata2, an empty bay 1 does not move it up) and the SSDs the order of their device names; both are
 assumptions until a device test confirms them. Rear and inside drawings exist for the **DXP2800**; other models show the front when SATA disks
 are found and a note otherwise.
 

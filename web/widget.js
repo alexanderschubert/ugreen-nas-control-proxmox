@@ -7,6 +7,8 @@ const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&':
 const glyph = (name) => `<span class="unc-glyph">${U.icon(name)}</span>`;
 const LIMITS = { cpu: [70, 85], disk: [45, 55], nvme: [60, 70] };
 const level = (v, kind) => (v == null ? 'na' : v >= LIMITS[kind][1] ? 'hot' : v >= LIMITS[kind][0] ? 'warm' : 'ok');
+// The night mode counts only while the service dims the LEDs: switched on, inside the window and the LED control on.
+const nightUntil = (s) => (s.led && s.led.enabled && s.led.night && s.config && s.config.led ? String(s.config.led.night.to).padStart(2, '0') + ':00' : null);
 const hottest = (list) => list.reduce((m, v) => (v != null && (m == null || v > m) ? v : m), null);
 
 function paintLeds(status) {
@@ -57,7 +59,7 @@ function paint(s) {
 
   const link = (nav, ico, text, sub) => `<a class="unc-pill" href="#" data-nav="${nav}"><span class="unc-ico">${U.icon(ico)}</span><span>${text}</span>${sub ? `<small>${sub}</small>` : ''}</a>`;
   $('[data-links]').innerHTML = [link('overview', 'home', 'Übersicht'), s.control ? link('fans', 'curve', 'Lüfter', s.control.active ? 'Dienst regelt' : 'Chip-Automatik') : '',
-    hw && hw.bays.length ? link('case', 'box', 'Gehäuse') : '', s.led ? link('leds', 'bulb', 'LEDs', s.led.enabled ? 'Dienst steuert' : 'aus') : ''].join('');
+    hw && hw.bays.length ? link('case', 'box', 'Gehäuse') : '', s.led ? link('leds', 'bulb', 'LEDs', s.led.enabled ? 'Dienst steuert' : 'aus') : '', nightUntil(s) ? link('night', 'clock', 'Nachtmodus', 'bis ' + nightUntil(s)) : ''].join('');
   const alert = $('[data-alert]');
   alert.hidden = !(s.control && s.control.error);
   alert.textContent = s.control && s.control.error ? 'Lüftersteuerung: ' + s.control.error : '';
@@ -73,6 +75,7 @@ function state(s, fans, hdd, nvme) {
   if (rpm.length) parts.push(rpm.join(' / ') + ' U/min');
   const top = [['CPU', s.cpu_c], ['Platte', hdd], ['NVMe', nvme]].filter(([, v]) => v != null).sort((a, b) => b[1] - a[1])[0];
   if (top) parts.push(top[0] + ' ' + Math.round(top[1]) + ' °C');
+  if (nightUntil(s)) parts.push('Nachtmodus bis ' + nightUntil(s));
   const text = parts.length ? '· ' + parts.join(' · ') : '';
   if (text !== lastState) { lastState = text; parent.postMessage({ type: 'ugreen-nas-state', text }, '*'); }
 }
@@ -105,9 +108,16 @@ document.addEventListener('click', (e) => {
   parent.postMessage({ type: 'ugreen-nas-open', view: a.dataset.nav }, '*');
 });
 
-let theme = 'dark';
-try { theme = localStorage.getItem('ugreen-theme') || (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'); } catch (e) { /* ignore */ }
-$('#w').dataset.theme = theme;
-document.documentElement.style.background = theme === 'dark' ? '#262626' : 'transparent';
+// Same rule as the page: follow the system unless "light" or "dark" was chosen there (the page and the tile share the setting).
+const lightMq = matchMedia('(prefers-color-scheme: light)');
+function applyTheme() {
+  let pref = 'auto';
+  try { pref = localStorage.getItem('ugreen-theme') || 'auto'; } catch (e) { /* ignore */ }
+  const theme = pref === 'light' || pref === 'dark' ? pref : (lightMq.matches ? 'light' : 'dark');
+  $('#w').dataset.theme = theme;
+  document.documentElement.style.background = theme === 'dark' ? '#262626' : 'transparent';
+}
+applyTheme();
+lightMq.addEventListener('change', applyTheme);
 poll();
 setInterval(poll, 5000);

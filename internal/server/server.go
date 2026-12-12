@@ -13,6 +13,7 @@ import (
 	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/config"
 	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/control"
 	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/curve"
+	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/history"
 	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/led"
 	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/sensors"
 )
@@ -31,10 +32,14 @@ type Source interface {
 	Control() *control.Status
 	// LED is the state of the LED manager, nil where LED control is not available on this device.
 	LED() *led.Status
+	// Identify makes the LED of a bay blink for a while (on) or stops it (off).
+	Identify(led string, on bool) error
 	// Hardware is what the case drawings show.
 	Hardware() *sensors.Hardware
 	// Platform is "pbs", "pve", "proxmox" or "".
 	Platform() string
+	// Info is the operating system, kernel, BIOS and the version of the Proxmox product.
+	Info() sensors.SysInfo
 }
 
 // Status is the answer of GET /api/status.
@@ -54,6 +59,8 @@ type Status struct {
 	Hardware *sensors.Hardware `json:"hardware,omitempty"`
 	Config   config.Config     `json:"config"`
 	Fan      FanDecision       `json:"fan"`
+	Info     sensors.SysInfo   `json:"info"`
+	Version  string            `json:"version,omitempty"`
 }
 
 // FanDecision is what the controller would set. Applied stays false: the prototype writes no fan chip.
@@ -69,7 +76,10 @@ type FanDecision struct {
 type Options struct {
 	Demo         bool
 	AllowedHosts []string
-	Auth         *Auth // nil: no login, for loopback use
+	Version      string // of this service, for the About page
+	Auth         *Auth  // nil: no login, for loopback use
+	History      *history.Recorder
+	Updater      Updater // nil: no channel switch for this installation
 }
 
 // Handler builds the routes. static is the web page (index.html at its root).
@@ -77,7 +87,9 @@ func Handler(src Source, store *config.Store, static fs.FS, o Options) http.Hand
 	demo, allowedHosts := o.Demo, o.AllowedHosts
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/status", func(w http.ResponseWriter, r *http.Request) {
-		write(w, http.StatusOK, snapshot(src, store.Get(), demo))
+		st := snapshot(src, store.Get(), demo)
+		st.Version = o.Version
+		write(w, http.StatusOK, st)
 	})
 	mux.HandleFunc("GET /api/config", func(w http.ResponseWriter, r *http.Request) {
 		write(w, http.StatusOK, store.Get())
@@ -105,6 +117,26 @@ func Handler(src Source, store *config.Store, static fs.FS, o Options) http.Hand
 		}
 		write(w, http.StatusOK, store.Get())
 	})
+	mux.HandleFunc("GET /api/history", o.historyHandler())
+	o.updateHandlers(mux)
+	mux.HandleFunc("POST /api/led/identify", func(w http.ResponseWriter, r *http.Request) {
+		r.Body = http.MaxBytesReader(w, r.Body, 4<<10)
+		var q struct {
+			LED string `json:"led"`
+			On  bool   `json:"on"`
+		}
+		dec := json.NewDecoder(r.Body)
+		dec.DisallowUnknownFields()
+		if err := dec.Decode(&q); err != nil {
+			write(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+		if err := src.Identify(q.LED, q.On); err != nil {
+			write(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+		write(w, http.StatusOK, map[string]bool{"ok": true})
+	})
 	mux.Handle("GET /", http.FileServerFS(static))
 	var h http.Handler = mux
 	if o.Auth != nil {
@@ -131,7 +163,7 @@ func snapshot(src Source, c config.Config, demo bool) Status {
 		fd.Reason = "BIOS mode: the plugin does not regulate"
 	}
 	return Status{Time: time.Now().Format(time.RFC3339), Demo: demo, Model: src.Model(), Platform: src.Platform(), CPUC: cpu, Disks: disks,
-		Fans: src.Fans(), LEDs: src.LEDs(), Probe: src.Probe(), Monitor: src.Monitor(), Control: src.Control(), LEDState: src.LED(), Hardware: src.Hardware(), Config: c, Fan: fd}
+		Fans: src.Fans(), LEDs: src.LEDs(), Probe: src.Probe(), Monitor: src.Monitor(), Control: src.Control(), LEDState: src.LED(), Hardware: src.Hardware(), Config: c, Fan: fd, Info: src.Info()}
 }
 
 func write(w http.ResponseWriter, code int, v any) {

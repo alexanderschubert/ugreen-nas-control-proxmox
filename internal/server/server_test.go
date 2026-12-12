@@ -284,3 +284,15 @@ func TestHostPrefixedCookieAndStaleOne(t *testing.T) {
 		t.Errorf("only a stale cookie must be refused: %d", resp.StatusCode)
 	}
 }
+
+// The web interface writes the cookie with escape(): a + in the signature stays a +, and it must stay one when the ticket is
+// sent on (a query-string decoding would turn it into a space and break the signature).
+func TestPlusInTicketSurvives(t *testing.T) {
+	genuine := "PBS:root@pam:6575AB::ab+cd/ef=="
+	pbs := renewalOnly(t, genuine)
+	defer pbs.Close()
+	a := &Auth{Kind: "pbs", API: pbs.URL}
+	if _, ok, why := a.verify("PBSAuthCookie", "PBS%3Aroot@pam%3A6575AB%3A%3Aab+cd/ef%3D%3D"); !ok {
+		t.Errorf("a + in the signature must survive the renewal: %q", why)
+	}
+}

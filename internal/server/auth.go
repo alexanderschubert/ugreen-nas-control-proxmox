@@ -67,7 +67,7 @@ func (a *Auth) ticketCookies(r *http.Request) []*http.Cookie {
 
 // userOf reads the user id out of a ticket such as "PBS:root@pam:6575...::sig" (URL-encoded in the cookie).
 func userOf(cookie string) string {
-	v, err := url.QueryUnescape(cookie)
+	v, err := url.PathUnescape(cookie)
 	if err != nil {
 		return ""
 	}
@@ -127,7 +127,7 @@ func (a *Auth) verify(name, cookie string) (user string, ok bool, why string) {
 		why = "the cookie has no user id"
 	}
 	if !ok && a.Logf != nil {
-		dec, _ := url.QueryUnescape(cookie)
+		dec, _ := url.PathUnescape(cookie)
 		a.Logf("login check refused a ticket in %s (%d bytes, %d parts after decoding, starts with %q): %s", name, len(cookie), len(strings.Split(dec, ":")), prefix(dec, 4), why)
 	}
 	a.mu.Lock()
@@ -208,7 +208,7 @@ func quote(s string) string {
 
 // renew asks the ticket endpoint to renew the ticket: valid only if the ticket is genuine and belongs to user.
 func (a *Auth) renew(user, cookie string) (bool, string) {
-	ticket, err := url.QueryUnescape(cookie)
+	ticket, err := url.PathUnescape(cookie)
 	if err != nil {
 		return false, "the ticket cannot be decoded"
 	}

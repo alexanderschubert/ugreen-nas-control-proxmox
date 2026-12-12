@@ -17,11 +17,19 @@ import (
 )
 
 type fakeGitHub struct {
+	sums     string // the name of the sums asset, empty: SHA256SUMS
 	ts       *httptest.Server
 	deb      []byte
 	badSum   bool
 	noDigest bool
 	hits     atomic.Int32
+}
+
+func (g *fakeGitHub) sumsName() string {
+	if g.sums != "" {
+		return g.sums
+	}
+	return "SHA256SUMS"
 }
 
 func sum(b []byte) string { h := sha256.Sum256(b); return hex.EncodeToString(h[:]) }
@@ -43,7 +51,7 @@ func newGitHub(t *testing.T) *fakeGitHub {
 			return map[string]any{"tag_name": tag, "prerelease": pre, "draft": false, "published_at": time.Date(2026, 12, day, 10, 0, 0, 0, time.UTC),
 				"assets": []map[string]any{
 					{"name": name, "size": len(g.deb), "digest": digest, "browser_download_url": base + "/dl/" + name},
-					{"name": "SHA256SUMS", "size": 90, "browser_download_url": base + "/dl/SHA256SUMS"},
+					{"name": g.sumsName(), "size": 90, "browser_download_url": base + "/dl/SHA256SUMS"},
 				}}
 		}
 		json.NewEncoder(w).Encode([]any{
@@ -105,6 +113,16 @@ func TestSumFromFileWhenThereIsNoDigest(t *testing.T) {
 	nx, _ := g.client(t, nil).Latest(context.Background(), Next)
 	if nx.SHA256 != "" {
 		t.Errorf("without a digest and without a line in the sums there is no sum: %q", nx.SHA256)
+	}
+}
+
+func TestSumsFileOfAStableRelease(t *testing.T) {
+	g := newGitHub(t)
+	g.noDigest = true
+	g.sums = "SHA256SUMS-pbs" // how the stable releases name it
+	st, err := g.client(t, nil).Latest(context.Background(), Stable)
+	if err != nil || st.SHA256 != sum(g.deb) {
+		t.Errorf("the sums file of a stable release is found too: %+v %v", st, err)
 	}
 }
 

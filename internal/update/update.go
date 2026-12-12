@@ -185,7 +185,8 @@ func (c Client) pick(ctx context.Context, all []ghRelease, ch Channel) (Release,
 // sumFromFile reads the SHA256SUMS asset of the release when GitHub gives no digest.
 func (c Client) sumFromFile(ctx context.Context, r ghRelease, name string) string {
 	for _, a := range r.Assets {
-		if a.Name != "SHA256SUMS" || a.Size > 64<<10 {
+		// the next channel has one SHA256SUMS, a stable release SHA256SUMS-<product>
+		if (a.Name != "SHA256SUMS" && !strings.HasPrefix(a.Name, "SHA256SUMS-")) || a.Size > 64<<10 {
 			continue
 		}
 		b, err := c.get(ctx, a.URL, 64<<10)

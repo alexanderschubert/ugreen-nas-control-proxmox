@@ -24,21 +24,23 @@ Jeder Schritt bleibt ein Commit und läuft mit den Tests des Originals.
 
 ## Seiten und Funktionen des Plugins: Stand in Proxmox
 
-Verglichen mit der Oberfläche des Unraid-Plugins (Seitenleiste „Cockpit, Lüfter, LEDs, System“). ✓ vorhanden, ◐ teilweise, ○ fehlt.
+Verglichen mit der Oberfläche des Unraid-Plugins (Seitenleiste „Cockpit, Lüfter, LEDs, System“). ✓ vorhanden, ◐ teilweise, ○ fehlt. Stand: Version 1.1.0.
 
 | Seite im Plugin | Stand | Was in Proxmox fehlt |
 |---|---|---|
-| Übersicht, Gehäuse, Sensoren | ✓ | weitere Modelle (nur DXP2800 gezeichnet), Zeichnungen pro Modell |
-| Lüfter (Kurven) | ◐ | Kurven je Lüfterkopf und je Eingang, Kurveneditor mit Ziehen der Punkte, Eingangsquellen (CPU, Platten, Chipeingänge), Zeitplan, Lüfter-Probe mit Zuordnung unbekannter Verdrahtung |
-| Verlauf | ○ | Verlaufsdiagramme für Drehzahl und Temperatur |
-| Sicherheitsgrenzen | ◐ | zwei Notfall-Grenzen gibt es; es fehlen Grenzen je Eingang, Hysterese, Watchdog-Fütterung |
-| LED-Übersicht | ◐ | Farbe und Effekt Statisch/Atmen/Blinken/Aus und Helligkeit sind da. Es fehlen: Helligkeit je LED, Effekte Regenbogen und Temperatur samt Geschwindigkeit und Richtung, Netzwerk-LED nach Link/Verkehr/Geschwindigkeit, Test-Knopf |
-| Laufwerksstatus | ○ | Tabelle Schacht und Platte, Identifizieren, SMART-Warnungen, Standby-Verhalten, Anzeige bei Scrub/Resilver (ZFS), Fehlerfarbe, Blinken bei Aktivität |
-| Nachtmodus | ✓ | Beginn, Ende, Dimmen oder Ausschalten |
+| Übersicht, Gehäuse | ✓ | weitere Modelle (nur DXP2800 gezeichnet), Zeichnungen pro Modell; Karte „Watchdog“ |
+| Sensoren | ✓ | |
+| Lüfter (Kurven) | ◐ | Kurven je Lüfterkopf und je Eingang, Eingangsquellen (CPU, Platten, Chipeingänge), Zeitplan, Feinabstimmung, Ruhezeiten, Profile (Export/Import), Lüfter-Probe mit Zuordnung unbekannter Verdrahtung |
+| Verlauf | ✓ | Verlauf je Lüfterkopf (jetzt der Gehäuselüfter) |
+| Sicherheit | ◐ | zwei Notfall-Grenzen gibt es; es fehlen NVMe-Versatz, Hysterese, Watchdog-Fütterung |
+| LED-Übersicht | ◐ | Farbe, Effekt Statisch/Atmen/Blinken/Aus, Netzwerk-LED nach Geschwindigkeit, Vorschau. Es fehlen: Helligkeit je LED, Effekte Regenbogen und Temperatur samt Geschwindigkeit und Richtung, Netzwerk-LED nur Link oder Verkehr, Test-Knopf |
+| Laufwerksstatus | ◐ | Tabelle, Identifizieren, Legende da; es fehlen SMART-Warnungen, Standby-Optionen, Anzeige bei Scrub/Resilver (ZFS), Fehlerfarbe, Blinken bei Aktivität |
+| Nachtmodus | ✓ | |
 | Hinweise und Herunterfahren | ○ | Power-LED bei offenen Meldungen (PBS-Aufgabenfehler) und beim Herunterfahren |
 | Frontpanel | ○ | Tasten und Signalton |
-| Einstellungen | ○ | Einheit °C/°F, Sprache, Kanal |
-| Rückmeldung, Über | ◐ | Über ja; Rückmeldung (Modellbericht mit einem Klick) fehlt |
+| Einstellungen | ○ | Einheit °C/°F, Sprache, Einschalten nach Stromausfall, MQTT |
+| Rückmeldung | ✓ | |
+| Über | ✓ | Aktualisierung und Kanal (stable/next) sind dazugekommen |
 | Sprachen | ○ | sieben Sprachen, jetzt nur Deutsch |
 | MQTT | ○ | Status an Home Assistant, nur lesen |
 | Modelle | ◐ | nur DXP2800; andere Modelle lesen Werte, schreiben nichts |

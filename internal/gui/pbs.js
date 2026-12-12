@@ -11,6 +11,17 @@
         return 'https://' + window.location.hostname + ':' + PORT + '/';
     }
 
+    // The symbol of the menu entry and the header button is the logo of the page (the interface's icon font does not know every
+    // Font Awesome glyph, a missing one shows as a filled square). It is loaded from the page's own address.
+    function addStyle() {
+        if (document.getElementById('ugreen-nas-control-style')) { return; }
+        var st = document.createElement('style');
+        st.id = 'ugreen-nas-control-style';
+        st.textContent = '.ugreen-nas-icon{background:url(' + src() + 'logo.svg) no-repeat center / 15px 15px !important;}' +
+            '.ugreen-nas-icon:before{content:none !important;}';
+        document.head.appendChild(st);
+    }
+
     function frame() {
         return { xtype: 'component', autoEl: { tag: 'iframe', src: src(), style: 'border:0;width:100%;height:100%' } };
     }
@@ -48,12 +59,12 @@
         var root = store && store.getRoot && store.getRoot();
         if (!root || !root.appendChild) { return false; }
         if (root.findChild && root.findChild('path', PATH, true)) { return true; }
-        root.appendChild({ text: TITLE, iconCls: 'fa fa-microchip', path: PATH, leaf: true });
+        root.appendChild({ text: TITLE, iconCls: 'ugreen-nas-icon', path: PATH, leaf: true });
         return true;
     }
 
-    // A button with the chip icon in the header at the top right, next to the other buttons (documentation, tasks, user menu): it is
-    // put in front of the first button of the header. Opens the page in a window.
+    // A button with the logo and the name in the header at the top right, next to the other buttons (documentation, tasks, user menu): it is
+    // put in front of the first button of the header and takes its style and size. Opens the page in a window.
     function addHeaderButton() {
         var north = Ext.ComponentQuery.query('container[region=north]')[0];
         if (!north) { return false; }
@@ -62,14 +73,21 @@
         var owner = first ? first.ownerCt : north;
         if (!owner || !owner.insert) { return false; }
         var at = first ? owner.items.indexOf(first) : owner.items.length;
-        owner.insert(at < 0 ? owner.items.length : at, {
+        var cfg = {
             xtype: 'button',
             itemId: 'ugreenNasControlButton',
-            iconCls: 'fa fa-microchip',
+            iconCls: 'ugreen-nas-icon',
+            text: TITLE,
             tooltip: TITLE,
-            ariaLabel: TITLE,
             handler: openWindow,
-        });
+        };
+        // Look like the buttons next to it: same style, size and spacing as the first one of the header.
+        if (first) {
+            ['ui', 'scale', 'cls', 'margin', 'height', 'iconAlign'].forEach(function (k) {
+                if (first[k] !== undefined && first[k] !== null) { cfg[k] = first[k]; }
+            });
+        }
+        owner.insert(at < 0 ? owner.items.length : at, cfg);
         return true;
     }
 
@@ -93,6 +111,7 @@
         try {
             if (done) { clearInterval(timer); return; }
             if (!define()) { return; }
+            addStyle();
             // The navigation tree exists only after the login; wait for it.
             if (addNavigation()) {
                 done = true;

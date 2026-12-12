@@ -1,6 +1,7 @@
 package config
 
 import (
+	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/led"
 	"os"
 	"path/filepath"
 	"testing"
@@ -41,3 +42,27 @@ func TestRejectsInvalid(t *testing.T) {
 		t.Error("broken file must be an error")
 	}
 }
+
+func TestLEDValidation(t *testing.T) {
+	s, _ := Open("")
+	c := s.Get()
+	if c.LED.Enabled || c.LED.Mode != "status" || c.LED.Brightness != 80 {
+		t.Errorf("LED defaults: %+v", c.LED)
+	}
+	for name, mod := range map[string]func(*Config){
+		"mode":       func(c *Config) { c.LED.Mode = "disco" },
+		"brightness": func(c *Config) { c.LED.Brightness = 0 },
+		"colour":     func(c *Config) { c.LED.Manual["power"] = ledLook("red", "static") },
+		"effect":     func(c *Config) { c.LED.Manual["power"] = ledLook("#ffffff", "strobe") },
+		"unknown":    func(c *Config) { c.LED.Manual["fan"] = ledLook("#ffffff", "static") },
+		"night":      func(c *Config) { c.LED.Night.From = 24 },
+	} {
+		c := s.Get()
+		mod(&c)
+		if s.Set(c) == nil {
+			t.Errorf("%s must be rejected", name)
+		}
+	}
+}
+
+func ledLook(c, e string) led.ManualLook { return led.ManualLook{Color: c, Effect: e} }

@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/control"
+	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/led"
 	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/sensors"
 )
 
@@ -60,4 +61,9 @@ func (d Demo) Monitor() *sensors.Monitor {
 func (d Demo) Control() *control.Status {
 	t, a := 34, 34
 	return &control.Status{Enabled: true, Active: true, TargetPct: &t, AppliedPct: &a, Reason: "curve follows the CPU"}
+}
+
+func (d Demo) LED() *led.Status {
+	return &led.Status{Enabled: true, Mode: "status", Looks: map[string]string{
+		"power": "#ffffff static", "netdev": "#2f7fd1 static", "disk1": "#2e9d4f static", "disk2": "#e0a000 static"}}
 }

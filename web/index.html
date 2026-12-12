@@ -41,6 +41,18 @@
   <section class="panel" id="monitor-panel" hidden><h2>IT8613E live (nur lesend)</h2>
     <table id="monitor"><thead><tr><th>Header</th><th>U/min</th><th>Leistung</th><th>Modus</th><th>Hinweis</th></tr></thead><tbody></tbody></table>
     <p id="monitor-temps" class="muted"></p></section>
+  <section class="panel" id="led-panel" hidden><h2>LEDs</h2>
+    <div class="ctl" id="led-ctl"><label><input type="checkbox" id="led-on"> Front-LEDs mit diesem Dienst steuern</label><span id="led-state" class="muted"></span></div>
+    <div id="led-looks" class="looks"></div>
+    <div id="led-modes" class="seg" role="group" aria-label="LED-Modus"></div>
+    <form id="led-form">
+      <label>Helligkeit <input id="led-bright" type="range" min="1" max="100"> <output id="led-bright-o"></output> %</label>
+      <div id="led-manual"></div>
+      <label><input type="checkbox" id="night-on"> Nachtmodus</label>
+      <label>Von <input id="night-from" type="number" min="0" max="23"> Uhr, bis <input id="night-to" type="number" min="0" max="23"> Uhr, Helligkeit <input id="night-b" type="number" min="0" max="100"> %</label>
+      <button type="submit">LED-Einstellungen speichern</button> <span id="led-msg" role="status"></span>
+    </form>
+  </section>
   <section class="panel"><h2>LED-Controller</h2><div id="leds"></div></section>
 </main>
 <script src="app.js"></script>

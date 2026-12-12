@@ -153,6 +153,83 @@ $('ctl-on').onchange = async (ev) => {
   if (cfg) cfg.control = want;
 };
 
+const LED_NAMES = [['power', 'Power'], ['netdev', 'Netzwerk'], ['disk1', 'Schacht 1'], ['disk2', 'Schacht 2']];
+const EFFECTS = [['static', 'Statisch'], ['breath', 'Atmen'], ['blink', 'Blinken'], ['off', 'Aus']];
+
+let ledBuilt = false;
+function renderLED(s, force) {
+  const st = s.led, panel = $('led-panel');
+  panel.hidden = !st;
+  if (!st || !cfg) return;
+  const l = cfg.led;
+  $('led-on').checked = !!s.config.led.enabled;
+  $('led-ctl').classList.toggle('on', st.enabled);
+  $('led-state').textContent = st.error ? 'Fehler: ' + st.error : st.enabled ? (st.night ? 'an, Nachtmodus aktiv' : 'an') : 'aus: die LEDs behalten ihren letzten Zustand';
+  $('led-looks').replaceChildren(...LED_NAMES.map(([k, n]) => {
+    const look = (st.looks && st.looks[k]) || '–';
+    const d = el('div', { class: 'look' }), dot = el('i');
+    dot.style.background = look.startsWith('#') ? look.split(' ')[0] : 'transparent';
+    d.append(dot, el('small', {}, n + ' · ' + look));
+    return d;
+  }));
+  // do not rebuild the form while a field of it is being edited, unless a button asks for it
+  if (!force && ledBuilt && $('led-form').contains(document.activeElement)) return;
+  ledBuilt = true;
+  $('led-modes').replaceChildren(...[['status', 'Status'], ['manual', 'Manuell']].map(([k, n]) => {
+    const b = el('button', { type: 'button', 'aria-pressed': String(l.mode === k) }, n);
+    b.onclick = () => { l.mode = k; dirty = true; renderLED(status, true); };
+    return b;
+  }));
+  $('led-bright').value = l.brightness; $('led-bright-o').textContent = l.brightness;
+  $('led-bright').oninput = (e) => { l.brightness = +e.target.value; $('led-bright-o').textContent = l.brightness; dirty = true; };
+  const box = $('led-manual');
+  box.replaceChildren();
+  if (l.mode === 'manual') {
+    LED_NAMES.forEach(([k, n]) => {
+      const m = l.manual[k] || (l.manual[k] = { color: '#ffffff', effect: 'static' });
+      const color = el('input', { type: 'color', value: m.color, 'aria-label': 'Farbe ' + n });
+      color.oninput = () => { m.color = color.value; dirty = true; };
+      const row = el('div', { class: 'manual-row' });
+      row.append(el('b', {}, n), color);
+      EFFECTS.forEach(([e, name]) => {
+        const b = el('button', { type: 'button', 'aria-pressed': String(m.effect === e) }, name);
+        b.onclick = () => { m.effect = e; dirty = true; renderLED(status, true); };
+        row.append(b);
+      });
+      box.append(row);
+    });
+  } else {
+    box.append(el('p', { class: 'muted' }, 'Status: Power weiß, Netzwerk blau (Link) oder rot, Schächte grün, gelb ab 45 °C, rot ab der Platten-Grenze, gedimmt im Standby, aus ohne Platte. Die Schachtzuordnung folgt der Reihenfolge der SATA-Anschlüsse und ist noch nicht auf dem Gerät bestätigt.'));
+  }
+  $('night-on').checked = l.night.enabled; $('night-from').value = l.night.from; $('night-to').value = l.night.to; $('night-b').value = l.night.brightness;
+  $('night-on').onchange = (e) => { l.night.enabled = e.target.checked; dirty = true; };
+  $('night-from').oninput = (e) => { l.night.from = +e.target.value; dirty = true; };
+  $('night-to').oninput = (e) => { l.night.to = +e.target.value; dirty = true; };
+  $('night-b').oninput = (e) => { l.night.brightness = +e.target.value; dirty = true; };
+}
+
+async function postConfig(body) {
+  const r = await fetch('api/config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  return { ok: r.ok, body: await r.json() };
+}
+
+$('led-on').onchange = async (ev) => {
+  const want = ev.target.checked;
+  if (want && !confirm('Der Dienst schreibt dann die LED-Farben in den LED-Controller. Beim Ausschalten behalten die LEDs ihren letzten Zustand. Einschalten?')) { ev.target.checked = false; return; }
+  const body = Object.assign({}, status.config, { led: Object.assign({}, cfg.led, { enabled: want }) });
+  const r = await postConfig(body);
+  if (!r.ok) { ev.target.checked = !want; $('led-state').textContent = r.body.error; return; }
+  cfg.led.enabled = want;
+};
+
+$('led-form').onsubmit = async (ev) => {
+  ev.preventDefault();
+  const r = await postConfig(cfg);
+  $('led-msg').textContent = r.ok ? 'Gespeichert' : r.body.error;
+  $('led-msg').className = r.ok ? '' : 'bad';
+  if (r.ok) { cfg = r.body; dirty = false; renderLED(status, true); }
+};
+
 function draw() { renderForm(); renderChart(cfg, status); }
 
 async function poll() {
@@ -162,8 +239,8 @@ async function poll() {
     status = s;
     $('model').textContent = s.model || 'Modell unbekannt';
     $('demo').hidden = !s.demo;
-    renderTiles(s); renderTables(s); renderMonitor(s); renderControl(s);
     if (!cfg || !dirty) { cfg = s.config; renderForm(); }
+    renderTiles(s); renderTables(s); renderMonitor(s); renderControl(s); renderLED(s);
     renderChart(cfg, s);
   } catch (e) { $('why').textContent = 'Keine Verbindung zum Dienst'; }
 }

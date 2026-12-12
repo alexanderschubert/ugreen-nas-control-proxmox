@@ -18,6 +18,7 @@ import (
 	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/control"
 	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/fantest"
 	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/hw"
+	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/led"
 	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/regstate"
 	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/sensors"
 	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/server"
@@ -26,6 +27,7 @@ import (
 
 const (
 	lockPath    = "/run/ugreen-nas-control-proxmox.lock"
+	ledLockPath = "/run/ugreen-nas-control-proxmox.led.lock"
 	restorePath = "/run/ugreen-nas-control-proxmox.fantest.json"
 	controlPath = "/run/ugreen-nas-control-proxmox.control.json"
 )
@@ -34,6 +36,10 @@ const (
 // fan on header 3 (fan test on a DXP2800 with Proxmox Backup Server). Other models stay with the chip's automatic mode.
 var controlHeaders = map[string]int{"DXP2800": 3}
 
+// ledModels are the models whose LED controller was read on hardware with this program (chip identity 0xc5b2 at 0x3a on the SMBus
+// I801): the DXP2800 has power, network and two bay LEDs. Writing starts only when it is switched on on the page.
+var ledModels = map[string][]string{"DXP2800": {"power", "netdev", "disk1", "disk2"}}
+
 // real is the machine: the reader, the probe made once at start and, with -monitor, the open chip.
 type real struct {
 	sensors.Reader
@@ -41,6 +47,15 @@ type real struct {
 	chip  *sensors.Chip
 	disks *diskCache
 	ctrl  *control.Controller
+	leds  *led.Manager
+}
+
+func (r real) LED() *led.Status {
+	if r.leds == nil {
+		return nil
+	}
+	st := r.leds.Status()
+	return &st
 }
 
 func (r real) Disks() []sensors.Disk { return r.disks.Get() }
@@ -160,6 +175,16 @@ func main() {
 				}
 			}
 		}
+		if !*once {
+			if names, ok := ledModels[rl.Model()]; ok && rl.probe.LED.Match {
+				if mgr, err := startLEDs(ctx, r, rl, names, store); err != nil {
+					log.Printf("LED control not available: %v", err)
+				} else {
+					rl.leds = mgr
+					log.Printf("LED control available for %s; it is %s", rl.Model(), map[bool]string{true: "ON", false: "off"}[store.Get().LED.Enabled])
+				}
+			}
+		}
 		src = rl
 	}
 	if *once {
@@ -230,4 +255,55 @@ func runFanTool(test, yes bool, header, pct, secs int, cpuLimit float64) int {
 	}
 	fmt.Println("done")
 	return 0
+}
+
+// ledInputs are the facts the LED status mode follows.
+type ledInputs struct {
+	r     sensors.Reader
+	disks *diskCache
+	n     int
+}
+
+func (l ledInputs) NetLink() *bool { return l.r.NetLink() }
+func (l ledInputs) Now() time.Time { return time.Now() }
+
+func (l ledInputs) Bays() []led.Bay {
+	bays := make([]led.Bay, l.n)
+	order := l.r.ATABays()
+	for _, d := range l.disks.Get() {
+		if n := order[d.Dev]; n >= 1 && n <= l.n {
+			bays[n-1] = led.Bay{Present: true, TempC: d.TempC, Standby: d.Standby}
+		}
+	}
+	return bays
+}
+
+func startLEDs(ctx context.Context, r sensors.Reader, rl real, names []string, store *config.Store) (*led.Manager, error) {
+	dev := r.I801Bus()
+	if dev == "" {
+		return nil, fmt.Errorf("no SMBus I801 adapter")
+	}
+	bus, err := led.OpenBus(dev, 0x3a)
+	if err != nil {
+		return nil, err
+	}
+	idxFirst := led.IdxFirstFor(r.Model(), r.SystemVersion())
+	mgr := led.NewManager(led.NewController(bus, idxFirst), names, func() (func(), error) { return hw.Lock(ledLockPath) })
+	in := ledInputs{r: r, disks: rl.disks, n: 2}
+	go func() {
+		defer bus.Close()
+		t := time.NewTicker(3 * time.Second)
+		defer t.Stop()
+		for {
+			c := store.Get()
+			mgr.Step(led.Settings{Enabled: c.LED.Enabled, Mode: c.LED.Mode, Brightness: c.LED.Brightness, Manual: c.LED.Manual,
+				Night: c.LED.Night, WarmC: 45, HotC: c.Limits.Disk}, in)
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+			}
+		}
+	}()
+	return mgr, nil
 }

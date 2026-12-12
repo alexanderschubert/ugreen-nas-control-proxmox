@@ -7,9 +7,11 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sync"
 
 	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/curve"
+	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/led"
 )
 
 // Modes: bios leaves the fans alone; quiet, standard, performance and full use fixed curves; custom uses Points.
@@ -23,6 +25,46 @@ type Config struct {
 	Limits curve.Limits  `json:"limits"`
 	// Control switches the fan controller on. Off means the chip's own automatic mode drives the fans.
 	Control bool `json:"control"`
+	LED     LED  `json:"led"`
+}
+
+// LED is the setting of the front LEDs. Off means the page writes nothing and the LEDs keep their last state.
+type LED struct {
+	Enabled    bool                      `json:"enabled"`
+	Mode       string                    `json:"mode"`       // status or manual
+	Brightness int                       `json:"brightness"` // percent 1..100
+	Manual     map[string]led.ManualLook `json:"manual"`
+	Night      led.Night                 `json:"night"`
+}
+
+var hexColor = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
+
+// Validate checks the LED settings.
+func (l LED) Validate() error {
+	if l.Mode != "status" && l.Mode != "manual" {
+		return fmt.Errorf("led mode %q: status or manual", l.Mode)
+	}
+	if l.Brightness < 1 || l.Brightness > 100 {
+		return errors.New("led brightness must be 1..100")
+	}
+	for name, m := range l.Manual {
+		if _, err := led.IDOf(name); err != nil {
+			return err
+		}
+		if !hexColor.MatchString(m.Color) {
+			return fmt.Errorf("led %s: colour must look like #rrggbb", name)
+		}
+		switch m.Effect {
+		case "static", "breath", "blink", "off":
+		default:
+			return fmt.Errorf("led %s: effect %q", name, m.Effect)
+		}
+	}
+	n := l.Night
+	if n.From < 0 || n.From > 23 || n.To < 0 || n.To > 23 || n.Brightness < 0 || n.Brightness > 100 {
+		return errors.New("night mode: hours 0..23, brightness 0..100")
+	}
+	return nil
 }
 
 // Default is standard mode with the safety limits of the main project's UI.
@@ -32,6 +74,10 @@ func Default() Config {
 		MinPct: 20,
 		Points: append([]curve.Point(nil), curve.Presets["standard"]...),
 		Limits: curve.Limits{CPU: 90, Disk: 55},
+		LED: LED{Mode: "status", Brightness: 80, Night: led.Night{From: 23, To: 7, Brightness: 10},
+			Manual: map[string]led.ManualLook{
+				"power": {Color: "#ffffff", Effect: "static"}, "netdev": {Color: "#2f7fd1", Effect: "static"},
+				"disk1": {Color: "#2e9d4f", Effect: "static"}, "disk2": {Color: "#2e9d4f", Effect: "static"}}},
 	}
 }
 
@@ -49,6 +95,9 @@ func (c Config) Validate() error {
 	}
 	if c.Limits.CPU < 70 || c.Limits.CPU > 100 || c.Limits.Disk < 40 || c.Limits.Disk > 65 {
 		return errors.New("limits out of range (cpu 70..100, disk 40..65)")
+	}
+	if err := c.LED.Validate(); err != nil {
+		return err
 	}
 	return curve.Validate(c.Points)
 }

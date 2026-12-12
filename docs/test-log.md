@@ -66,3 +66,8 @@ Nicht getestet: höhere Leistung, Abbruch durch CPU-Limit, harter Abbruch mit `-
 
 Noch nicht auf Hardware gelaufen: Regler (`internal/control`). Die Tests simulieren den Chip und prüfen Übernahme, Untergrenze, Rampe, Notfall, Stillstand,
 Fehler beim Schreiben, Rückgabe beim Ausschalten und beim Beenden.
+
+## Prototyp 0.4.0 (LEDs)
+
+Noch nicht auf Hardware gelaufen: LED-Schreiben (`internal/led`). Die Tests prüfen die Frames (Prüfsumme), Bestätigung und Wiederholung, den Wechsel des Frames,
+die Status- und Manuell-Looks, den Nachtmodus über Mitternacht und dass bei ausgeschaltetem Schalter nichts geschrieben wird.

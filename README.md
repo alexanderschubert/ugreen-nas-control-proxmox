@@ -5,8 +5,8 @@ Erster Prototyp: Lüfter- und LED-Steuerung für UGREEN-NAS unter **Proxmox VE 9
 
 > **Stand: Prototyp.** Der Dienst liest Sensoren, den LED-Controller und den Lüfterchip (IT8613E). Den Lüfter regelt er nur, wenn du
 > es auf der Seite einschaltest ([docs/controller.md](docs/controller.md)), bisher nur auf dem **DXP2800**; sonst bleibt die Automatik des Chips.
-> Daneben gibt es den Einzeltest `-fan-test` ([docs/fan-test.md](docs/fan-test.md)). LEDs werden noch nicht geschrieben.
-> Auf Hardware belegt (DXP2800 mit Proxmox Backup Server): Lesen und der Einzeltest. Der Regler ist nur mit simuliertem Chip getestet.
+> Die Front-LEDs schreibt er ebenfalls nur auf Wunsch ([docs/leds.md](docs/leds.md)), bisher nur auf dem DXP2800. Daneben gibt es den Einzeltest `-fan-test` ([docs/fan-test.md](docs/fan-test.md)).
+> Auf Hardware belegt (DXP2800 mit Proxmox Backup Server): Lesen und der Einzeltest. Regler und LED-Schreiben sind nur mit simuliertem Chip getestet.
 
 ## Was drin ist
 
@@ -35,10 +35,10 @@ make test
 make deb
 ```
 
-`make deb` erzeugt `build/ugreen-nas-control-proxmox_0.3.0_amd64.deb`. Installation auf dem Proxmox-Node:
+`make deb` erzeugt `build/ugreen-nas-control-proxmox_0.4.0_amd64.deb`. Installation auf dem Proxmox-Node:
 
 ```bash
-apt install ./ugreen-nas-control-proxmox_0.3.0_amd64.deb
+apt install ./ugreen-nas-control-proxmox_0.4.0_amd64.deb
 systemctl enable --now ugreen-nas-control-proxmox
 ```
 

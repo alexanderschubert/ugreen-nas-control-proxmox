@@ -893,8 +893,9 @@ function bindEvents() {
     const r = await fetch('api/update', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(sw ? { action: 'switch', channel: ch } : { action: 'check' }) });
     const j = await r.json();
     if (!r.ok) { alert(j.error || 'Fehler'); b.disabled = false; return; }
-    sessionStorage.removeItem('ugreen-upd-done'); sessionStorage.setItem('ugreen-upd', JSON.stringify({ from: updLast && updLast.version, to: j.target, at: Date.now() }));
-    renderUpdate(j); clearTimeout(updTimer); updTimer = setTimeout(loadUpdate, 700);
+    // only a switch is a run that has to end in another version; a check changes nothing
+    if (sw) { sessionStorage.removeItem('ugreen-upd-done'); sessionStorage.setItem('ugreen-upd', JSON.stringify({ from: updLast && updLast.version, to: j.target, at: Date.now() })); }
+    renderUpdate(j); clearTimeout(updTimer); if (sw || j.busy) updTimer = setTimeout(loadUpdate, 700);
   });
   const touch = () => { dirty.led = true; paintPreview(); };
   const setColor = (keys, v) => { for (const k of keys) ledOf(k).color = v.toLowerCase(); touch(); };

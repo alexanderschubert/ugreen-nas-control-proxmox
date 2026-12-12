@@ -20,3 +20,5 @@ form button{align-self:flex-start;padding:6px 14px;border:0;border-radius:3px;ba
 table{border-collapse:collapse;width:100%;min-width:420px}th{text-align:left;background:var(--hv);padding:6px 10px}td{padding:6px 10px;border-top:1px solid var(--bd)}
 svg{width:100%;height:auto;max-height:280px}.bg{fill:var(--hv);stroke:var(--bd)}.ln{stroke:var(--ac);fill:none;stroke-width:3}.dot{fill:var(--ac)}.mu{fill:var(--mu);font-size:11px}.now{stroke:var(--tx);stroke-dasharray:2 3}
 .bad{color:var(--bad);font-weight:600}
+.ctl{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:12px;padding:8px 12px;border:1px solid var(--bd);border-radius:3px}
+.ctl.on{border-color:var(--ac)}

@@ -1,10 +1,13 @@
 [Unit]
-Description=UGREEN NAS Control for Proxmox VE (prototype, read only)
+Description=UGREEN NAS Control for Proxmox VE and Backup Server (prototype)
 After=network.target
 
 [Service]
 ExecStart=/usr/bin/ugreen-nas-proxmox -listen 127.0.0.1:8444 -config /etc/ugreen-nas-control/config.json -monitor
 Restart=on-failure
+TimeoutStopSec=15
+# Whatever ends the service, a fan header left in manual mode goes back to the chip's automatic mode.
+ExecStopPost=-/usr/bin/ugreen-nas-proxmox -fan-restore
 # Root is needed later for /dev/port and /dev/i2c-N; the prototype only reads.
 User=root
 NoNewPrivileges=yes

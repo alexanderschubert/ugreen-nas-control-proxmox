@@ -21,6 +21,8 @@ type Config struct {
 	MinPct float64       `json:"min_pct"`
 	Points []curve.Point `json:"points"`
 	Limits curve.Limits  `json:"limits"`
+	// Control switches the fan controller on. Off means the chip's own automatic mode drives the fans.
+	Control bool `json:"control"`
 }
 
 // Default is standard mode with the safety limits of the main project's UI.

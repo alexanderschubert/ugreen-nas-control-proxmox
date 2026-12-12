@@ -129,6 +129,30 @@ function renderMonitor(s) {
   $('monitor-temps').textContent = m.error ? m.error : 'Temperatureingänge des Chips: ' + (m.temps || []).map((t) => (t == null ? '–' : t + ' °C')).join(', ');
 }
 
+function renderControl(s) {
+  const c = s.control, box = $('ctl');
+  box.hidden = !c;
+  if (!c) return;
+  const on = $('ctl-on');
+  on.checked = !!s.config.control;
+  box.classList.toggle('on', c.enabled);
+  const t = c.error ? 'Fehler: ' + c.error
+    : c.stalled ? 'Lüfter steht: der Chip regelt wieder selbst'
+    : c.active ? 'regelt: Ziel ' + c.target_pct + ' %, eingestellt ' + c.applied_pct + ' %'
+    : c.enabled ? 'an, wartet (Modus BIOS gibt die Lüfter an den Chip zurück)' : 'aus: die Automatik des Chips regelt';
+  $('ctl-state').textContent = t;
+}
+
+$('ctl-on').onchange = async (ev) => {
+  const want = ev.target.checked;
+  if (want && !confirm('Der Dienst schreibt dann alle 2 Sekunden in den Lüfterchip und gibt die Werte beim Beenden an den Chip zurück. Einschalten?')) { ev.target.checked = false; return; }
+  const body = Object.assign({}, status.config, { control: want });
+  const r = await fetch('api/config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const j = await r.json();
+  if (!r.ok) { ev.target.checked = !want; $('ctl-state').textContent = j.error; return; }
+  if (cfg) cfg.control = want;
+};
+
 function draw() { renderForm(); renderChart(cfg, status); }
 
 async function poll() {
@@ -138,7 +162,7 @@ async function poll() {
     status = s;
     $('model').textContent = s.model || 'Modell unbekannt';
     $('demo').hidden = !s.demo;
-    renderTiles(s); renderTables(s); renderMonitor(s);
+    renderTiles(s); renderTables(s); renderMonitor(s); renderControl(s);
     if (!cfg || !dirty) { cfg = s.config; renderForm(); }
     renderChart(cfg, s);
   } catch (e) { $('why').textContent = 'Keine Verbindung zum Dienst'; }

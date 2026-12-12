@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/config"
+	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/control"
 	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/curve"
 	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/sensors"
 )
@@ -25,6 +26,8 @@ type Source interface {
 	Probe() sensors.Probe
 	// Monitor is the live IT8613E monitor, nil when the service runs without -monitor.
 	Monitor() *sensors.Monitor
+	// Control is the state of the fan controller, nil where fan control is not available on this device.
+	Control() *control.Status
 }
 
 // Status is the answer of GET /api/status.
@@ -38,6 +41,7 @@ type Status struct {
 	LEDs    sensors.LEDs     `json:"leds"`
 	Probe   sensors.Probe    `json:"probe"`
 	Monitor *sensors.Monitor `json:"monitor,omitempty"`
+	Control *control.Status  `json:"control,omitempty"`
 	Config  config.Config    `json:"config"`
 	Fan     FanDecision      `json:"fan"`
 }
@@ -69,6 +73,10 @@ func Handler(src Source, store *config.Store, demo bool, static fs.FS, allowedHo
 			write(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 			return
 		}
+		if c.Control && src.Control() == nil {
+			write(w, http.StatusBadRequest, map[string]string{"error": "fan control is not available on this device"})
+			return
+		}
 		if err := store.Set(c); err != nil {
 			write(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 			return
@@ -97,7 +105,7 @@ func snapshot(src Source, c config.Config, demo bool) Status {
 		fd.Reason = "BIOS mode: the plugin does not regulate"
 	}
 	return Status{Time: time.Now().Format(time.RFC3339), Demo: demo, Model: src.Model(), CPUC: cpu, Disks: disks,
-		Fans: src.Fans(), LEDs: src.LEDs(), Probe: src.Probe(), Monitor: src.Monitor(), Config: c, Fan: fd}
+		Fans: src.Fans(), LEDs: src.LEDs(), Probe: src.Probe(), Monitor: src.Monitor(), Control: src.Control(), Config: c, Fan: fd}
 }
 
 func write(w http.ResponseWriter, code int, v any) {

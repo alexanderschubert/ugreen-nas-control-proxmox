@@ -2,6 +2,7 @@ package fantest
 
 import (
 	"context"
+	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/regstate"
 	"os"
 	"path/filepath"
 	"testing"
@@ -104,12 +105,12 @@ func TestInterruptAndRestoreFile(t *testing.T) {
 	}
 	// A killed test: the restore file stays, a new test refuses, Restore puts it back.
 	f2, o2 := newFake(), opts(t)
-	writeSaved(o2.RestoreTo, saved{Header: 3, CtrlReg: 0x17, DutyReg: 0x73, Ctrl: 0x88, Duty: 0x3a})
+	regstate.Write(o2.RestoreTo, regstate.Saved{Header: 3, CtrlReg: 0x17, DutyReg: 0x73, Ctrl: 0x88, Duty: 0x3a})
 	f2.regs[0x73], f2.regs[0x17] = 0x66, 0x00
 	if err := Run(context.Background(), f2, o2); err == nil {
 		t.Error("a restore file must block a new test")
 	}
-	if err := Restore(f2, o2.RestoreTo); err != nil || f2.regs[0x73] != 0x3a || f2.regs[0x17] != 0x88 {
+	if err := regstate.Restore(f2, o2.RestoreTo); err != nil || f2.regs[0x73] != 0x3a || f2.regs[0x17] != 0x88 {
 		t.Errorf("restore: %v %+v", err, f2.regs)
 	}
 }

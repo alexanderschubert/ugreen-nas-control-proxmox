@@ -19,6 +19,10 @@
 
   <section class="panel">
     <h2>Lüfter</h2>
+    <div id="ctl" class="ctl" hidden>
+      <label><input type="checkbox" id="ctl-on"> Lüftersteuerung dieses Dienstes einschalten</label>
+      <span id="ctl-state" class="muted"></span>
+    </div>
     <div id="modes" class="seg" role="group" aria-label="Lüftermodus"></div>
     <div class="cols">
       <div><svg id="chart" viewBox="0 0 540 230" role="img" aria-label="Lüfterkurve"></svg><p id="why" class="muted"></p></div>

@@ -61,3 +61,8 @@ DXP2800 mit Proxmox Backup Server 4, BIOS `EM_DXP2800_V1.0.26`, Kernel `7.0.14-1
 
 Ergebnis: Schreiben und Wiederherstellen funktionieren auf dem DXP2800 unter PBS. Der Lüfter folgt dem Duty (23 % ergibt etwa 850, 40 % etwa 1000 U/min).
 Nicht getestet: höhere Leistung, Abbruch durch CPU-Limit, harter Abbruch mit `-fan-restore` auf Hardware.
+
+## Prototyp 0.3.0 (Regler)
+
+Noch nicht auf Hardware gelaufen: Regler (`internal/control`). Die Tests simulieren den Chip und prüfen Übernahme, Untergrenze, Rampe, Notfall, Stillstand,
+Fehler beim Schreiben, Rückgabe beim Ausschalten und beim Beenden.

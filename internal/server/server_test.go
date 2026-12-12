@@ -86,3 +86,15 @@ func TestGuard(t *testing.T) {
 		t.Errorf("allowed host gave %d", resp.StatusCode)
 	}
 }
+
+func TestControlSwitch(t *testing.T) {
+	ts, store := newServer(t)
+	defer ts.Close()
+	c := store.Get()
+	c.Control = true
+	b, _ := json.Marshal(c)
+	resp, _ := http.Post(ts.URL+"/api/config", "application/json", strings.NewReader(string(b)))
+	if resp.StatusCode != 200 || !store.Get().Control {
+		t.Errorf("demo has fan control: %d", resp.StatusCode)
+	}
+}

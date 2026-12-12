@@ -6,21 +6,17 @@ package fantest
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 	"time"
 
+	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/regstate"
 	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/sensors"
 )
 
 // Regs is the monitor of the chip.
-type Regs interface {
-	Read(reg byte) (byte, error)
-	Write(reg, val byte) error
-}
+type Regs = regstate.Regs
 
 // Options of one test.
 type Options struct {
@@ -33,14 +29,6 @@ type Options struct {
 	RestoreTo string          // restore file
 	Log       func(string)
 	Tick      time.Duration // 1 s in real use
-}
-
-type saved struct {
-	Header  int  `json:"header"`
-	CtrlReg byte `json:"ctrl_reg"`
-	DutyReg byte `json:"duty_reg"`
-	Ctrl    byte `json:"ctrl"`
-	Duty    byte `json:"duty"`
 }
 
 func pctToDuty(p int) byte { return byte((p*255 + 50) / 100) }
@@ -64,7 +52,7 @@ func Run(ctx context.Context, r Regs, o Options) (err error) {
 	if log == nil {
 		log = func(string) {}
 	}
-	if _, serr := os.Stat(o.RestoreTo); serr == nil {
+	if regstate.Exists(o.RestoreTo) {
 		return fmt.Errorf("a restore file exists (%s): run -fan-restore first", o.RestoreTo)
 	}
 	ctrl, err := r.Read(h.Ctrl)
@@ -88,13 +76,13 @@ func Run(ctx context.Context, r Regs, o Options) (err error) {
 	if before == 0 {
 		return errors.New("the fan does not turn before the test (0 rpm): not writing to a header without a fan")
 	}
-	s := saved{Header: h.N, CtrlReg: h.Ctrl, DutyReg: h.Duty, Ctrl: ctrl, Duty: duty}
-	if err := writeSaved(o.RestoreTo, s); err != nil {
+	s := regstate.Saved{Header: h.N, CtrlReg: h.Ctrl, DutyReg: h.Duty, Ctrl: ctrl, Duty: duty}
+	if err := regstate.Write(o.RestoreTo, s); err != nil {
 		return fmt.Errorf("cannot keep the restore file, nothing was written: %w", err)
 	}
 	// From here on every exit puts the registers back.
 	defer func() {
-		if rerr := restore(r, s); rerr != nil {
+		if rerr := regstate.Put(r, s); rerr != nil {
 			err = errors.Join(err, rerr)
 			log("RESTORE FAILED: " + rerr.Error() + " (file kept: " + o.RestoreTo + ")")
 			return
@@ -143,50 +131,4 @@ func mode(ctrl byte) string {
 		return "automatic"
 	}
 	return "manual"
-}
-
-func restore(r Regs, s saved) error {
-	if err := r.Write(s.DutyReg, s.Duty); err != nil {
-		return err
-	}
-	if err := r.Write(s.CtrlReg, s.Ctrl); err != nil {
-		return err
-	}
-	for _, c := range []struct{ reg, want byte }{{s.DutyReg, s.Duty}, {s.CtrlReg, s.Ctrl}} {
-		if got, err := r.Read(c.reg); err != nil || got != c.want {
-			return fmt.Errorf("register 0x%02x reads 0x%02x after restore, expected 0x%02x", c.reg, got, c.want)
-		}
-	}
-	return nil
-}
-
-// Restore puts back what a killed test left behind, from the restore file.
-func Restore(r Regs, path string) error {
-	b, err := os.ReadFile(path)
-	if errors.Is(err, os.ErrNotExist) {
-		return errors.New("nothing to restore")
-	}
-	if err != nil {
-		return err
-	}
-	var s saved
-	if err := json.Unmarshal(b, &s); err != nil {
-		return err
-	}
-	if err := restore(r, s); err != nil {
-		return err
-	}
-	return os.Remove(path)
-}
-
-func writeSaved(path string, s saved) error {
-	b, _ := json.Marshal(s)
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return err
-	}
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, b, 0o600); err != nil {
-		return err
-	}
-	return os.Rename(tmp, path)
 }

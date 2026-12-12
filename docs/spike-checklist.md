@@ -9,7 +9,7 @@ Ziel: klären, was ohne Zusatzmodule geht. Alles nur lesend, der Reihe nach, jew
    ```
 2. **Prototyp starten**
    ```bash
-   apt install ./ugreen-nas-control-proxmox_0.2.0_amd64.deb
+   apt install ./ugreen-nas-control-proxmox_0.3.0_amd64.deb
    systemctl start ugreen-nas-control-proxmox
    curl -s http://127.0.0.1:8444/api/status
    ```

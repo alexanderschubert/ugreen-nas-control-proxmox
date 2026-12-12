@@ -15,8 +15,10 @@ import (
 	"time"
 
 	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/config"
+	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/control"
 	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/fantest"
 	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/hw"
+	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/regstate"
 	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/sensors"
 	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/server"
 	"github.com/alexanderschubert/ugreen-nas-control-proxmox/web"
@@ -25,13 +27,30 @@ import (
 const (
 	lockPath    = "/run/ugreen-nas-control-proxmox.lock"
 	restorePath = "/run/ugreen-nas-control-proxmox.fantest.json"
+	controlPath = "/run/ugreen-nas-control-proxmox.control.json"
 )
+
+// controlHeaders are the models whose fan header is confirmed on hardware with this program: the DXP2800 drives its case
+// fan on header 3 (fan test on a DXP2800 with Proxmox Backup Server). Other models stay with the chip's automatic mode.
+var controlHeaders = map[string]int{"DXP2800": 3}
 
 // real is the machine: the reader, the probe made once at start and, with -monitor, the open chip.
 type real struct {
 	sensors.Reader
 	probe sensors.Probe
 	chip  *sensors.Chip
+	disks *diskCache
+	ctrl  *control.Controller
+}
+
+func (r real) Disks() []sensors.Disk { return r.disks.Get() }
+
+func (r real) Control() *control.Status {
+	if r.ctrl == nil {
+		return nil
+	}
+	st := r.ctrl.Status()
+	return &st
 }
 
 func (r real) Probe() sensors.Probe { return r.probe }
@@ -105,21 +124,43 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP)
+	defer stop()
 	var src server.Source
+	var ctrlDone chan struct{}
 	if *demo {
 		src = server.Demo{Start: time.Now()}
 	} else {
 		r := sensors.System()
-		real := real{Reader: r, probe: probe(r, *superio)}
-		if *monitor {
+		rl := real{Reader: r, probe: probe(r, *superio), disks: &diskCache{r: r}}
+		rl.disks.Start(ctx, 15*time.Second)
+		if *monitor && !*once { // a probe run never takes the fan over
 			chip, _, err := openChip()
 			if err != nil {
 				log.Printf("fan monitor not available: %v", err)
 			} else {
-				real.chip = chip
+				rl.chip = chip
+				if n, ok := controlHeaders[rl.Model()]; ok {
+					h, _ := sensors.HeaderByNumber(n)
+					if err := regstate.Restore(chip, controlPath); err == nil {
+						log.Printf("restored the fan header left by an earlier run")
+					} else if err != regstate.ErrNothing {
+						log.Printf("could not restore the earlier fan state: %v", err)
+					}
+					rl.ctrl = control.New(chip, h, 25, controlPath, liveInputs{r: r, disks: rl.disks}, log.Printf)
+					ctrlDone = make(chan struct{})
+					go func() {
+						defer close(ctrlDone)
+						rl.ctrl.Run(ctx, func() control.Settings {
+							c := store.Get()
+							return control.Settings{Enabled: c.Control, Mode: c.Mode, MinPct: c.MinPct, Curve: c.Curve(), Limits: c.Limits}
+						}, 2*time.Second)
+					}()
+					log.Printf("fan control available for %s (header %d); it is %s", rl.Model(), n, map[bool]string{true: "ON", false: "off"}[store.Get().Control])
+				}
 			}
 		}
-		src = real
+		src = rl
 	}
 	if *once {
 		enc := json.NewEncoder(os.Stdout)
@@ -131,8 +172,21 @@ func main() {
 	if *allow != "" {
 		hosts = strings.Split(*allow, ",")
 	}
-	log.Printf("listening on http://%s (demo=%v, monitor=%v; the service only reads)", *listen, *demo, *monitor)
-	log.Fatal(http.ListenAndServe(*listen, server.Handler(src, store, *demo, web.Files, hosts...)))
+	srv := &http.Server{Addr: *listen, Handler: server.Handler(src, store, *demo, web.Files, hosts...)}
+	go func() {
+		<-ctx.Done()
+		sh, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		defer cancel()
+		srv.Shutdown(sh)
+	}()
+	log.Printf("listening on http://%s (demo=%v, monitor=%v)", *listen, *demo, *monitor)
+	if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+		log.Print(err)
+	}
+	stop()
+	if ctrlDone != nil {
+		<-ctrlDone // the controller hands the fan header back before the process ends
+	}
 }
 
 func runFanTool(test, yes bool, header, pct, secs int, cpuLimit float64) int {
@@ -143,11 +197,22 @@ func runFanTool(test, yes bool, header, pct, secs int, cpuLimit float64) int {
 	}
 	defer closeFn()
 	if !test {
-		if err := fantest.Restore(chip, restorePath); err != nil {
-			fmt.Fprintln(os.Stderr, "restore:", err)
-			return 1
+		done := false
+		for _, p := range []string{restorePath, controlPath} {
+			err := regstate.Restore(chip, p)
+			if err == regstate.ErrNothing {
+				continue
+			}
+			if err != nil {
+				fmt.Fprintln(os.Stderr, "restore:", p, err)
+				return 1
+			}
+			fmt.Println("restored from", p)
+			done = true
 		}
-		fmt.Println("restored")
+		if !done {
+			fmt.Println("nothing to restore")
+		}
 		return 0
 	}
 	if !yes {

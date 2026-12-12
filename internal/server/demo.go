@@ -4,6 +4,7 @@ import (
 	"math"
 	"time"
 
+	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/control"
 	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/sensors"
 )
 
@@ -54,4 +55,9 @@ func (d Demo) Monitor() *sensors.Monitor {
 		{Header: 4, Confirmed: true, DutyPct: pct(49), Auto: &manual},
 		{Header: 5, Note: "no PWM output known"},
 	}, Temps: []*int{pct(32), pct(16), pct(38)}}
+}
+
+func (d Demo) Control() *control.Status {
+	t, a := 34, 34
+	return &control.Status{Enabled: true, Active: true, TargetPct: &t, AppliedPct: &a, Reason: "curve follows the CPU"}
 }

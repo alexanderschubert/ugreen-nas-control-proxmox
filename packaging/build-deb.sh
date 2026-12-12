@@ -38,21 +38,25 @@ Description: Fan and LED control for UGREEN NAS on $product
  $product. Fan and LED writing is off until you switch it on.
 CTL
 echo /etc/default/ugreen-nas-control-proxmox > "$root/DEBIAN/conffiles"
-if [ "$flavor" = pbs ]; then
-cat > "$root/DEBIAN/prerm" <<'PR'
-#!/bin/sh
-# Take the page out of the web interface before the program goes away.
-set -e
-if [ "$1" = remove ] || [ "$1" = purge ]; then
-  /usr/bin/ugreen-nas-proxmox -gui-remove || true
-fi
-PR
+{
+  echo '#!/bin/sh'
+  echo '# Take the page out of the web interface and the service out of the boot before the program goes away.'
+  echo 'set -e'
+  echo 'if [ "$1" = remove ] || [ "$1" = purge ]; then'
+  [ "$flavor" = pbs ] && echo '  /usr/bin/ugreen-nas-proxmox -gui-remove || true'
+  echo '  systemctl disable ugreen-nas-control-proxmox >/dev/null 2>&1 || true'
+  echo 'fi'
+} > "$root/DEBIAN/prerm"
 chmod 0755 "$root/DEBIAN/prerm"
-fi
 cat > "$root/DEBIAN/postinst" <<PI
 #!/bin/sh
 set -e
 systemctl daemon-reload || true
+# A first installation switches the service on for the next boot (it was left off before: the page was gone after a reboot). An upgrade
+# keeps what the administrator chose. The service is not started here; the hint says how.
+if [ "\$1" = configure ] && [ -z "\$2" ]; then
+  systemctl enable ugreen-nas-control-proxmox >/dev/null 2>&1 || true
+fi
 echo "$hint"
 PI
 chmod 0755 "$root/DEBIAN/postinst"

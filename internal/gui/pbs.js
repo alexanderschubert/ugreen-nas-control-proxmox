@@ -52,8 +52,29 @@
         return true;
     }
 
-    // A small button that opens the page in a window, so it is reachable even where the tree entry does not work.
-    function addButton() {
+    // A button with the chip icon in the header at the top right, next to the other buttons (documentation, tasks, user menu): it is
+    // put in front of the first button of the header. Opens the page in a window.
+    function addHeaderButton() {
+        var north = Ext.ComponentQuery.query('container[region=north]')[0];
+        if (!north) { return false; }
+        if (north.down('#ugreenNasControlButton')) { return true; }
+        var first = north.down('button');
+        var owner = first ? first.ownerCt : north;
+        if (!owner || !owner.insert) { return false; }
+        var at = first ? owner.items.indexOf(first) : owner.items.length;
+        owner.insert(at < 0 ? owner.items.length : at, {
+            xtype: 'button',
+            itemId: 'ugreenNasControlButton',
+            iconCls: 'fa fa-microchip',
+            tooltip: TITLE,
+            ariaLabel: TITLE,
+            handler: openWindow,
+        });
+        return true;
+    }
+
+    // Where the header cannot take a button, a small button at the bottom left stays as the way in.
+    function addCornerButton() {
         if (document.getElementById('ugreen-nas-control-button')) { return; }
         var b = document.createElement('div');
         b.id = 'ugreen-nas-control-button';
@@ -75,7 +96,7 @@
             // The navigation tree exists only after the login; wait for it.
             if (addNavigation()) {
                 done = true;
-                addButton();
+                if (!addHeaderButton()) { addCornerButton(); }
                 clearInterval(timer);
             }
         } catch (e) {

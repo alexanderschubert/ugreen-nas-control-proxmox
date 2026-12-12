@@ -2,7 +2,7 @@
 
 The page uses the design of the [Unraid plugin](https://github.com/ugreen-nas-control/ugreen-nas-control) (MIT): the same stylesheet, the same markup
 components (cards, switches, buttons, mode tiles, pills, range fields) and the same drawings of the case: front with bays and LEDs, rear and inside.
-Light and dark follow the system; the button at the bottom of the side bar switches.
+Light and dark follow the system and change with it; the button at the bottom of the side bar cycles Auto, Light and Dark and remembers a fixed choice. The dashboard tile uses the same setting.
 
 | Page | What it shows |
 |---|---|

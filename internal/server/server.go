@@ -13,6 +13,7 @@ import (
 	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/config"
 	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/control"
 	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/curve"
+	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/history"
 	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/led"
 	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/sensors"
 )
@@ -72,6 +73,7 @@ type Options struct {
 	Demo         bool
 	AllowedHosts []string
 	Auth         *Auth // nil: no login, for loopback use
+	History      *history.Recorder
 }
 
 // Handler builds the routes. static is the web page (index.html at its root).
@@ -107,6 +109,7 @@ func Handler(src Source, store *config.Store, static fs.FS, o Options) http.Hand
 		}
 		write(w, http.StatusOK, store.Get())
 	})
+	mux.HandleFunc("GET /api/history", o.historyHandler())
 	mux.HandleFunc("POST /api/led/identify", func(w http.ResponseWriter, r *http.Request) {
 		r.Body = http.MaxBytesReader(w, r.Body, 4<<10)
 		var q struct {

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/config"
+	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/history"
 )
 
 func newServer(t *testing.T) (*httptest.Server, *config.Store) {
@@ -323,5 +324,49 @@ func TestIdentifyRoute(t *testing.T) {
 		if c := post(bad); c != 400 {
 			t.Errorf("%s gave %d", bad, c)
 		}
+	}
+}
+
+func TestHistoryRoute(t *testing.T) {
+	rec := history.New(Capacity)
+	DemoHistory(rec, time.Now())
+	store, _ := config.Open("")
+	static := fstest.MapFS{"index.html": {Data: []byte("x")}}
+	ts := httptest.NewServer(Handler(Demo{Start: time.Now()}, store, static, Options{Demo: true, History: rec}))
+	defer ts.Close()
+	get := func(q string) history.Result {
+		resp, err := http.Get(ts.URL + "/api/history" + q)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var r history.Result
+		json.NewDecoder(resp.Body).Decode(&r)
+		return r
+	}
+	h1, h24 := get("?range=1h"), get("?range=24h")
+	if len(h1.Samples) == 0 || len(h1.Samples) > 360 || len(h24.Samples) == 0 || len(h24.Samples) > 360 {
+		t.Errorf("both ranges give up to 360 points: %d %d", len(h1.Samples), len(h24.Samples))
+	}
+	if h24.Samples[0].T >= h1.Samples[0].T {
+		t.Errorf("24 hours reach further back than one hour")
+	}
+	if h24.Since == 0 {
+		t.Error("the recording start is reported")
+	}
+	// without a recorder the route answers with an empty list, not an error
+	ts2, _ := newServer(t)
+	defer ts2.Close()
+	resp, _ := http.Get(ts2.URL + "/api/history")
+	var r history.Result
+	json.NewDecoder(resp.Body).Decode(&r)
+	if resp.StatusCode != 200 || r.Samples == nil || len(r.Samples) != 0 {
+		t.Errorf("no recorder: %d %+v", resp.StatusCode, r)
+	}
+}
+
+func TestSampleFollowsTheDecision(t *testing.T) {
+	s := Sample(Demo{Start: time.Now()}, config.Default(), time.Now())
+	if s.CPU == nil || s.Disk == nil || s.Target == nil || s.Driver == "" {
+		t.Errorf("a sample of the demo has temperatures, a target and a driver: %+v", s)
 	}
 }

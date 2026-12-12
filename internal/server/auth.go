@@ -51,6 +51,20 @@ func (a *Auth) cookieName() string {
 	return "PBSAuthCookie"
 }
 
+// ticketCookies are the cookies that may carry the ticket: newer Proxmox versions set it with the __Host- prefix, and an
+// older cookie without the prefix can still be in the browser next to it.
+func (a *Auth) ticketCookies(r *http.Request) []*http.Cookie {
+	var out []*http.Cookie
+	for _, name := range []string{"__Host-" + a.cookieName(), a.cookieName()} {
+		for _, c := range r.Cookies() {
+			if c.Name == name {
+				out = append(out, c)
+			}
+		}
+	}
+	return out
+}
+
 // userOf reads the user id out of a ticket such as "PBS:root@pam:6575...::sig" (URL-encoded in the cookie).
 func userOf(cookie string) string {
 	v, err := url.QueryUnescape(cookie)
@@ -67,18 +81,18 @@ func userOf(cookie string) string {
 // check validates the ticket with the local API; the answer is kept for ticketTTL. The local API uses a self-signed
 // certificate by default, so the certificate of this loopback call is not verified.
 func (a *Auth) check(cookie string) (user string, ok bool) {
-	user, ok, _ = a.verify(cookie)
+	user, ok, _ = a.verify(a.cookieName(), cookie)
 	return user, ok
 }
 
 // verify is check with the reason why a ticket was refused, for the log and the error text.
-func (a *Auth) verify(cookie string) (user string, ok bool, why string) {
+func (a *Auth) verify(name, cookie string) (user string, ok bool, why string) {
 	a.once.Do(func() {
 		a.client = &http.Client{Timeout: 5 * time.Second,
 			Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}} // loopback only
 		a.cache = map[string]cached{}
 	})
-	sum := sha256.Sum256([]byte(cookie))
+	sum := sha256.Sum256([]byte(name + "=" + cookie))
 	key := hex.EncodeToString(sum[:])
 	a.mu.Lock()
 	if c, hit := a.cache[key]; hit && time.Since(c.at) < ticketTTL {
@@ -89,7 +103,7 @@ func (a *Auth) verify(cookie string) (user string, ok bool, why string) {
 	user = userOf(cookie)
 	if user != "" {
 		req, _ := http.NewRequest("GET", strings.TrimRight(a.API, "/")+checkPath, nil)
-		req.AddCookie(&http.Cookie{Name: a.cookieName(), Value: cookie})
+		req.AddCookie(&http.Cookie{Name: name, Value: cookie})
 		resp, err := a.client.Do(req)
 		switch {
 		case err != nil:
@@ -114,7 +128,7 @@ func (a *Auth) verify(cookie string) (user string, ok bool, why string) {
 	}
 	if !ok && a.Logf != nil {
 		dec, _ := url.QueryUnescape(cookie)
-		a.Logf("login check refused a ticket (%d bytes, %d parts after decoding, starts with %q): %s", len(cookie), len(strings.Split(dec, ":")), prefix(dec, 4), why)
+		a.Logf("login check refused a ticket in %s (%d bytes, %d parts after decoding, starts with %q): %s", name, len(cookie), len(strings.Split(dec, ":")), prefix(dec, 4), why)
 	}
 	a.mu.Lock()
 	if len(a.cache) > 256 {
@@ -151,12 +165,18 @@ func (a *Auth) isAdmin(user string) bool {
 // middleware: every request needs a valid ticket; a POST needs an admin and an Origin that is this page's own.
 func (a *Auth) middleware(h http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		c, err := r.Cookie(a.cookieName())
-		if err != nil {
+		cands := a.ticketCookies(r)
+		if len(cands) == 0 {
 			deny(w, http.StatusUnauthorized, "not logged in: open this page from the Proxmox web interface")
 			return
 		}
-		user, ok, why := a.verify(c.Value)
+		var user, why string
+		var ok bool
+		for _, c := range cands { // the first cookie Proxmox accepts wins
+			if user, ok, why = a.verify(c.Name, c.Value); ok {
+				break
+			}
+		}
 		if !ok {
 			deny(w, http.StatusUnauthorized, "the Proxmox login is not valid (any more): "+why)
 			return

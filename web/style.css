@@ -136,3 +136,12 @@ svg.curve .cv-bg { stroke: var(--unc-border); }
 .hist-svg text { stroke: none; font-weight: 400; }
 .hist-svg rect { stroke: none; }
 .hist-svg text.hist-seg { font-weight: 700; }
+/* LED overview: like the plugin, the preview sits beside the settings when there is room. */
+#views { container-type: inline-size; container-name: views; }
+.led-grid { margin-top: var(--card-gap, 20px); display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--card-gap, 20px); align-items: start; }
+.led-col { display: grid; gap: var(--card-gap, 20px); min-width: 0; }
+.led-col > .unc-card, .led-col > article { margin: 0; }
+@container views (min-width: 1000px) {
+  .led-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .led-side { position: sticky; top: 16px; }
+}

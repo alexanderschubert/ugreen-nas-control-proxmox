@@ -108,5 +108,6 @@ document.addEventListener('click', (e) => {
 let theme = 'dark';
 try { theme = localStorage.getItem('ugreen-theme') || (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'); } catch (e) { /* ignore */ }
 $('#w').dataset.theme = theme;
+document.documentElement.style.background = theme === 'dark' ? '#262626' : 'transparent';
 poll();
 setInterval(poll, 5000);

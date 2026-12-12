@@ -216,7 +216,11 @@ func main() {
 		src = server.Demo{Start: time.Now()}
 	} else {
 		r := sensors.System()
-		rl := real{Reader: r, probe: probe(r, *superio), disks: &diskCache{r: r}, mem: r.Memory()}
+		pr := probe(r, *superio)
+		if _, ok := ledModels[r.Model()]; ok && !*once {
+			pr.LED = sensors.RetryLED(pr.LED, r.ProbeLED, time.Sleep, 2*time.Second, 8, log.Printf)
+		}
+		rl := real{Reader: r, probe: pr, disks: &diskCache{r: r}, mem: r.Memory()}
 		rl.disks.Start(ctx, 15*time.Second)
 		if *monitor && !*once { // a probe run never takes the fan over
 			chip, _, err := openChip()

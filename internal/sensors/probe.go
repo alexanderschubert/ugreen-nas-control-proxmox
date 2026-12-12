@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 // PortIO is what the Super-I/O probe needs; *hw.Ports implements it and tests use a fake.
@@ -133,3 +134,16 @@ func readSuperIOID(io PortIO, base uint16) (uint16, error) {
 
 // Exists reports whether a path exists; used by main for friendly messages.
 func Exists(p string) bool { _, err := os.Stat(p); return err == nil }
+
+// RetryLED asks the LED controller again while it does not give its identity: right after a restart of the service, or while the
+// controller still works on the last frame, a read can come back as 0x0000 or fail, and the LED control would stay off until the next
+// restart. It returns the first probe that matches, or the last one after tries attempts.
+func RetryLED(first LEDProbe, probe func() LEDProbe, sleep func(time.Duration), every time.Duration, tries int, logf func(string, ...any)) LEDProbe {
+	p := first
+	for i := 0; i < tries && !p.Match && p.Bus != ""; i++ {
+		logf("LED controller did not answer with its identity (%s %s), asking again", p.ChipID, p.Error)
+		sleep(every)
+		p = probe()
+	}
+	return p
+}

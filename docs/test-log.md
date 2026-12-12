@@ -46,5 +46,18 @@ Offen: Schreibtest an Header 3 (mit Wiederherstellung), niedrigste sichere Drehz
 
 ## Prototyp 0.2.0 (Live-Monitor, Schreibtest)
 
-Noch nicht auf Hardware gelaufen: `-monitor` (Live-Anzeige) und `-fan-test` (Schreibtest mit Wiederherstellung). Die Tests simulieren
-den Chip, und sie prüfen, dass der Monitor nie beschrieben wird und dass jeder Ausgang des Tests die Register zurückstellt.
+DXP2800 mit Proxmox Backup Server 4, BIOS `EM_DXP2800_V1.0.26`, Kernel `7.0.14-11-pve`.
+
+**Live-Monitor (`-monitor`, nur lesend):** läuft im Dienst; Header 3 meldet 849 bis 897 U/min bei 23 % Duty, automatisch.
+
+**Schreibtest (`ugreen-nas-proxmox -fan-test -yes-write -header 3 -pct 40 -seconds 20`):**
+
+| Zeitpunkt | Drehzahl |
+|---|---|
+| vorher (automatisch, 23 %) | 849 U/min |
+| 1 s nach dem Setzen auf 40 % | 968 U/min |
+| ab 3 s, stabil bis 20 s | 997 bis 1001 U/min |
+| Ende | `restored: control 0x80, duty 0x3c`, Gegenlesen ohne Abweichung |
+
+Ergebnis: Schreiben und Wiederherstellen funktionieren auf dem DXP2800 unter PBS. Der Lüfter folgt dem Duty (23 % ergibt etwa 850, 40 % etwa 1000 U/min).
+Nicht getestet: höhere Leistung, Abbruch durch CPU-Limit, harter Abbruch mit `-fan-restore` auf Hardware.

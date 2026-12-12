@@ -174,3 +174,21 @@ svg.curve .cv-bg { stroke: var(--unc-border); }
 .fb-text { width: 100%; box-sizing: border-box; padding: 10px 12px; border: 1px solid var(--unc-border); border-radius: 8px; background: var(--unc-card-2); color: var(--unc-text); font: inherit; resize: vertical; }
 .fb-pre { margin: 10px 0; padding: 12px 14px; border: 1px solid var(--unc-border); border-radius: 10px; background: var(--unc-card-2); font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; overflow-x: auto; white-space: pre-wrap; }
 a.unc-btn { text-decoration: none; display: inline-flex; align-items: center; gap: 8px; }
+/* Sensors page, arranged like the plugin's */
+.sn-top { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--card-gap, 20px); margin-bottom: var(--card-gap, 20px); }
+.sn-chip { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 14px; align-items: start; padding: 16px; border: 1px solid var(--unc-border); border-radius: 14px; background: var(--unc-card); }
+.sn-chip > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.sn-chip strong { font-size: 18px; }
+.sn-ico { color: var(--unc-muted); display: inline-flex; flex: none; }
+.sn-ico svg { width: 20px; height: 20px; }
+.sn-ico.lg { width: 40px; height: 40px; align-items: center; justify-content: center; border-radius: 10px; background: var(--unc-card-2); }
+.sn-list { display: grid; }
+.sn-list.sn-two { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 36px; }
+.sn-row { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: 14px; align-items: center; padding: 14px 0; border-top: 1px solid var(--unc-border); }
+.sn-name { display: flex; flex-direction: column; min-width: 0; }
+.sn-name small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sn-val { display: flex; gap: 22px; align-items: center; justify-content: flex-end; text-align: right; }
+.sn-read { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+.sn-read small { color: var(--unc-muted); font-size: 11px; }
+.sn-val .unc-t, .sn-read .unc-t { font-size: 15px; }
+@media (max-width: 900px) { .sn-list.sn-two { grid-template-columns: minmax(0, 1fr); } }

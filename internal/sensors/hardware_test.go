@@ -198,3 +198,40 @@ func TestSysInfo(t *testing.T) {
 		t.Errorf("no product, no question: %+v", si)
 	}
 }
+
+func TestFillTemps(t *testing.T) {
+	root := t.TempDir()
+	w := func(rel, s string) {
+		p := filepath.Join(root, rel)
+		os.MkdirAll(filepath.Dir(p), 0o755)
+		os.WriteFile(p, []byte(s), 0o644)
+	}
+	w("sys/class/hwmon/hwmon0/name", "coretemp\n")
+	w("sys/class/hwmon/hwmon0/temp1_input", "57000\n")
+	w("sys/class/hwmon/hwmon1/name", "acpitz\n")
+	w("sys/class/hwmon/hwmon1/temp1_input", "29000\n")
+	w("sys/class/hwmon/hwmon2/name", "i915\n")
+	w("sys/class/hwmon/hwmon2/temp1_input", "51000\n")
+	// two SSDs: the hwmon device is the controller (nvme0), the disk is nvme0n1
+	for _, n := range []string{"nvme0", "nvme1"} {
+		os.MkdirAll(filepath.Join(root, "sys/devices/pci0000:00", n), 0o755)
+	}
+	for i, n := range []string{"nvme0", "nvme1"} {
+		h := filepath.Join(root, "sys/class/hwmon", "hwmon"+string(rune('3'+i)))
+		os.MkdirAll(h, 0o755)
+		os.WriteFile(filepath.Join(h, "name"), []byte("nvme\n"), 0o644)
+		os.Symlink(filepath.Join(root, "sys/devices/pci0000:00", n), filepath.Join(h, "device"))
+		os.WriteFile(filepath.Join(h, "temp1_input"), []byte("44000\n"), 0o644)
+		os.WriteFile(filepath.Join(h, "temp1_label"), []byte("Composite\n"), 0o644)
+	}
+	w("sys/class/hwmon/hwmon4/temp2_input", "65000\n")
+	w("sys/class/hwmon/hwmon4/temp2_label", "Sensor 1\n")
+	h := Hardware{NVMe: []NVMe{{ID: "nvme0n1"}, {ID: "nvme1n1"}}}
+	(Reader{Sys: filepath.Join(root, "sys")}).FillTemps(&h)
+	if h.CPUChip != "coretemp" || h.BoardC == nil || *h.BoardC != 29 || h.GPUC == nil || *h.GPUC != 51 || h.GPUChip != "i915" {
+		t.Errorf("chips and board: %+v", h)
+	}
+	if len(h.NVMe[0].Readings) != 1 || h.NVMe[0].Readings[0].Label != "Composite" || len(h.NVMe[1].Readings) != 2 || h.NVMe[1].Readings[1].Label != "Sensor 1" || h.NVMe[1].Readings[1].C != 65 {
+		t.Errorf("each SSD gets the readings of its own controller: %+v", h.NVMe)
+	}
+}

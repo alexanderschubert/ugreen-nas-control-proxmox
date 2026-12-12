@@ -156,3 +156,64 @@ func TestStatusUsesTheChosenColours(t *testing.T) {
 		t.Errorf("no link stays red: %+v", got["netdev"])
 	}
 }
+
+func TestIdentify(t *testing.T) {
+	fio := &fakeIO{ack: 1}
+	m := NewManager(ctl(fio, false), names, nil)
+	clock := time.Date(2026, 12, 12, 14, 0, 0, 0, time.UTC)
+	m.now = func() time.Time { return clock }
+	if err := m.Identify("disk1", true); err == nil {
+		t.Error("identify must refuse while the LED control is off")
+	}
+	m.Step(settings(), fixture()) // switches the manager on
+	if err := m.Identify("power", true); err == nil {
+		t.Error("only bays can be identified")
+	}
+	if err := m.Identify("disk9", true); err == nil {
+		t.Error("an unknown LED is refused")
+	}
+	if err := m.Identify("disk2", true); err != nil {
+		t.Fatal(err)
+	}
+	if left := m.Status().Identify["disk2"]; left != 30 {
+		t.Errorf("30 seconds left, got %d", left)
+	}
+	m.Step(settings(), fixture())
+	if got := m.Status().Looks["disk2"]; got != "#ffffff blink" {
+		t.Errorf("identified bay blinks white: %q", got)
+	}
+	if got := m.Status().Looks["disk1"]; got == "#ffffff blink" {
+		t.Errorf("the other bay is untouched: %q", got)
+	}
+	clock = clock.Add(31 * time.Second)
+	m.Step(settings(), fixture())
+	if got := m.Status().Looks["disk2"]; got == "#ffffff blink" || len(m.Status().Identify) != 0 {
+		t.Errorf("after 30 s the normal look is back: %q %v", got, m.Status().Identify)
+	}
+	m.Identify("disk1", true)
+	m.Identify("disk1", false)
+	m.Step(settings(), fixture())
+	if got := m.Status().Looks["disk1"]; got == "#ffffff blink" {
+		t.Errorf("stop hands the bay back: %q", got)
+	}
+	s := settings()
+	s.Enabled = false
+	m.Identify("disk1", true) // refused: off
+	m.Step(s, fixture())
+	if len(m.Status().Identify) != 0 {
+		t.Error("switching the control off ends an identify")
+	}
+}
+
+func TestIdentifyBeatsNightMode(t *testing.T) {
+	s := settings()
+	s.Night = Night{Enabled: true, From: 0, To: 23, Brightness: 0}
+	s.Identify = []string{"disk1"}
+	got, _ := Looks(names, s, fixture())
+	if got["disk1"].Effect != "blink" || got["disk1"].Brightness != 255 {
+		t.Errorf("identify shows at full brightness even when the night switches everything off: %+v", got["disk1"])
+	}
+	if got["disk2"].Effect != "off" {
+		t.Errorf("the rest stays off: %+v", got["disk2"])
+	}
+}

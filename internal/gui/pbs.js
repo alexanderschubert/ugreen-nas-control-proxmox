@@ -59,7 +59,7 @@
         var root = store && store.getRoot && store.getRoot();
         if (!root || !root.appendChild) { return false; }
         if (root.findChild && root.findChild('path', PATH, true)) { return true; }
-        root.appendChild({ text: TITLE, iconCls: 'ugreen-nas-icon', path: PATH, leaf: true });
+        root.appendChild({ text: TITLE, iconCls: 'fa fa-fw ugreen-nas-icon', path: PATH, leaf: true });
         return true;
     }
 
@@ -115,20 +115,32 @@
             itemId: 'ugreenNasWidget',
             title: TITLE,
             iconCls: 'ugreen-nas-icon',
-            height: 320,
+            // a tile of a fixed, narrow width like the one of the Unraid dashboard: columnWidth 0 keeps the dashboard's default (0.49)
+            // from stretching it across the column
+            columnWidth: 0,
+            width: 460,
+            margin: '0 10 10 0',
+            height: 360,
             bodyPadding: 0,
             layout: 'fit',
-            tools: [{ type: 'maximize', tooltip: TITLE, handler: function () { openWindow(); } }],
-            items: [{ xtype: 'component', autoEl: { tag: 'iframe', src: src() + 'widget.html', style: 'border:0;width:100%;height:100%' } }],
+            tools: [{ type: 'gear', tooltip: TITLE, handler: function () { openWindow(); } }],
+            items: [{ xtype: 'component', autoEl: { tag: 'iframe', scrolling: 'no', src: src() + 'widget.html', style: 'border:0;width:100%;height:100%;overflow:hidden' } }],
         });
     }
 
     window.addEventListener('message', function (e) {
         if (e.origin !== 'https://' + window.location.hostname + ':' + PORT || !e.data) { return; }
         if (e.data.type === 'ugreen-nas-open') { openWindow(String(e.data.view || '')); }
+        var w = Ext.ComponentQuery.query('#ugreenNasWidget')[0];
+        if (!w) { return; }
         if (e.data.type === 'ugreen-nas-height' && e.data.height > 0) {
-            var w = Ext.ComponentQuery.query('#ugreenNasWidget')[0];
-            if (w) { w.setHeight(Math.min(600, Math.round(e.data.height) + 32)); }
+            // the frame is as high as its content: the panel is that plus its header
+            var head = w.getHeader && w.getHeader();
+            w.setHeight(Math.min(700, Math.round(e.data.height) + (head ? head.getHeight() : 28) + 2));
+        }
+        if (e.data.type === 'ugreen-nas-state') {
+            // like the tile of the Unraid dashboard: the header carries the essentials
+            w.setTitle(TITLE + (e.data.text ? ' <span style="opacity:.7;font-weight:normal">' + Ext.String.htmlEncode(String(e.data.text)) + '</span>' : ''));
         }
     });
 

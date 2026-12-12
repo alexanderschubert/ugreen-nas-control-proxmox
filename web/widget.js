@@ -50,13 +50,31 @@ function paint(s) {
   if (nvme != null) rows.push(['NVMe', nvme, 'nvme', 'm2']);
   $('[data-temps]').innerHTML = rows.map(([l, v, kind, ico]) => `<span class="unc-stat is-stack is-lg"><small class="unc-muted">${glyph(ico)}${l}</small><b class="unc-t ${level(v, kind)}">${v == null ? '–' : Math.round(v) + ' °C'}</b></span>`).join('');
 
+  const ssd = $('[data-nvme]');
+  const chips = (hw && hw.nvme || []).filter((n) => n.temp != null).map((n) => `<span class="unc-stat" title="${esc(n.model)}"><small class="unc-muted">${glyph('m2')}${n.slot === 'm2' ? 'M.2' : 'M.2-' + n.slot.replace('m2-', '')}</small><b class="unc-t ${level(n.temp, 'nvme')}">${Math.round(n.temp)} °C</b></span>`).join('');
+  ssd.hidden = !chips;
+  if (ssd.dataset.h !== chips) { ssd.dataset.h = chips; ssd.innerHTML = chips; }
+
   const link = (nav, ico, text, sub) => `<a class="unc-pill" href="#" data-nav="${nav}"><span class="unc-ico">${U.icon(ico)}</span><span>${text}</span>${sub ? `<small>${sub}</small>` : ''}</a>`;
   $('[data-links]').innerHTML = [link('overview', 'home', 'Übersicht'), s.control ? link('fans', 'curve', 'Lüfter', s.control.active ? 'Dienst regelt' : 'Chip-Automatik') : '',
     hw && hw.bays.length ? link('case', 'box', 'Gehäuse') : '', s.led ? link('leds', 'bulb', 'LEDs', s.led.enabled ? 'Dienst steuert' : 'aus') : ''].join('');
   const alert = $('[data-alert]');
   alert.hidden = !(s.control && s.control.error);
   alert.textContent = s.control && s.control.error ? 'Lüftersteuerung: ' + s.control.error : '';
+  state(s, fans, hdd, nvme);
   report();
+}
+
+// The header of the tile carries the essentials, so they stay visible: fan speeds and the hottest temperature.
+let lastState = null;
+function state(s, fans, hdd, nvme) {
+  const parts = [];
+  const rpm = fans.filter((f) => f.rpm > 0).map((f) => f.rpm);
+  if (rpm.length) parts.push(rpm.join(' / ') + ' U/min');
+  const top = [['CPU', s.cpu_c], ['Platte', hdd], ['NVMe', nvme]].filter(([, v]) => v != null).sort((a, b) => b[1] - a[1])[0];
+  if (top) parts.push(top[0] + ' ' + Math.round(top[1]) + ' °C');
+  const text = parts.length ? '· ' + parts.join(' · ') : '';
+  if (text !== lastState) { lastState = text; parent.postMessage({ type: 'ugreen-nas-state', text }, '*'); }
 }
 
 // The web interface sizes the tile to its content.

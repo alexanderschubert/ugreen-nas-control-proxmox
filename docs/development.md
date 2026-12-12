@@ -13,7 +13,7 @@ internal/fantest/         the one-shot fan test
 internal/led/             LED frames, controller and status/manual/night manager
 internal/hw/              /dev/port, SMBus word read, lock file
 internal/server/          API, request guard, demo source
-web/                      the page (HTML, CSS, JS, embedded into the binary)
+web/                      the page (HTML, CSS, JS, embedded into the binary); web/vendor is generated from the Unraid plugin
 packaging/                systemd unit and .deb build
 docs/                     these documents
 .changes/                 changelog fragments
@@ -27,6 +27,7 @@ docs/                     these documents
 | `make demo` | the page with made-up numbers on `127.0.0.1:8444`, no hardware, no root |
 | `make build` | static binary in `build/` |
 | `make deb` | `.deb` in `build/` |
+| `scripts/vendor-plugin-ui.sh <checkout>` | refreshes `web/vendor` from the Unraid plugin (needs bun), see [web-ui.md](web-ui.md) |
 
 ## Testing on a real NAS
 

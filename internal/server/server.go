@@ -31,23 +31,26 @@ type Source interface {
 	Control() *control.Status
 	// LED is the state of the LED manager, nil where LED control is not available on this device.
 	LED() *led.Status
+	// Hardware is what the case drawings show.
+	Hardware() *sensors.Hardware
 }
 
 // Status is the answer of GET /api/status.
 type Status struct {
-	Time     string           `json:"time"`
-	Demo     bool             `json:"demo"`
-	Model    string           `json:"model"`
-	CPUC     *float64         `json:"cpu_c"`
-	Disks    []sensors.Disk   `json:"disks"`
-	Fans     []sensors.Fan    `json:"fans"`
-	LEDs     sensors.LEDs     `json:"leds"`
-	Probe    sensors.Probe    `json:"probe"`
-	Monitor  *sensors.Monitor `json:"monitor,omitempty"`
-	Control  *control.Status  `json:"control,omitempty"`
-	LEDState *led.Status      `json:"led,omitempty"`
-	Config   config.Config    `json:"config"`
-	Fan      FanDecision      `json:"fan"`
+	Time     string            `json:"time"`
+	Demo     bool              `json:"demo"`
+	Model    string            `json:"model"`
+	CPUC     *float64          `json:"cpu_c"`
+	Disks    []sensors.Disk    `json:"disks"`
+	Fans     []sensors.Fan     `json:"fans"`
+	LEDs     sensors.LEDs      `json:"leds"`
+	Probe    sensors.Probe     `json:"probe"`
+	Monitor  *sensors.Monitor  `json:"monitor,omitempty"`
+	Control  *control.Status   `json:"control,omitempty"`
+	LEDState *led.Status       `json:"led,omitempty"`
+	Hardware *sensors.Hardware `json:"hardware,omitempty"`
+	Config   config.Config     `json:"config"`
+	Fan      FanDecision       `json:"fan"`
 }
 
 // FanDecision is what the controller would set. Applied stays false: the prototype writes no fan chip.
@@ -125,7 +128,7 @@ func snapshot(src Source, c config.Config, demo bool) Status {
 		fd.Reason = "BIOS mode: the plugin does not regulate"
 	}
 	return Status{Time: time.Now().Format(time.RFC3339), Demo: demo, Model: src.Model(), CPUC: cpu, Disks: disks,
-		Fans: src.Fans(), LEDs: src.LEDs(), Probe: src.Probe(), Monitor: src.Monitor(), Control: src.Control(), LEDState: src.LED(), Config: c, Fan: fd}
+		Fans: src.Fans(), LEDs: src.LEDs(), Probe: src.Probe(), Monitor: src.Monitor(), Control: src.Control(), LEDState: src.LED(), Hardware: src.Hardware(), Config: c, Fan: fd}
 }
 
 func write(w http.ResponseWriter, code int, v any) {

@@ -98,18 +98,19 @@ func (r Reader) Fans() []Fan {
 
 // Disk is one block device with its temperature.
 type Disk struct {
-	Dev     string   `json:"dev"`
-	Model   string   `json:"model"`
-	Size    string   `json:"size"`
-	Rotary  bool     `json:"hdd"`
-	TempC   *float64 `json:"temp_c"`
-	Standby bool     `json:"standby"`
+	Dev       string   `json:"dev"`
+	Model     string   `json:"model"`
+	Size      string   `json:"size"`
+	SizeBytes int64    `json:"size_bytes"`
+	Rotary    bool     `json:"hdd"`
+	TempC     *float64 `json:"temp_c"`
+	Standby   bool     `json:"standby"`
 }
 
 // Disks lists physical disks with lsblk and asks smartctl for the temperature without waking a sleeping drive
 // (-n standby). A missing tool shows as a disk without temperature.
 func (r Reader) Disks() []Disk {
-	b, err := r.Run("lsblk", "-J", "-d", "-o", "NAME,MODEL,SIZE,ROTA,TYPE")
+	b, err := r.Run("lsblk", "-J", "-b", "-d", "-o", "NAME,MODEL,SIZE,ROTA,TYPE")
 	if err != nil {
 		return []Disk{}
 	}
@@ -117,7 +118,7 @@ func (r Reader) Disks() []Disk {
 		Blockdevices []struct {
 			Name  string `json:"name"`
 			Model string `json:"model"`
-			Size  string `json:"size"`
+			Size  any    `json:"size"`
 			Rota  any    `json:"rota"`
 			Type  string `json:"type"`
 		} `json:"blockdevices"`
@@ -130,7 +131,8 @@ func (r Reader) Disks() []Disk {
 		if d.Type != "disk" {
 			continue
 		}
-		disk := Disk{Dev: d.Name, Model: strings.TrimSpace(d.Model), Size: d.Size, Rotary: d.Rota == true || d.Rota == "1" || d.Rota == float64(1)}
+		bytes := sizeBytes(d.Size)
+		disk := Disk{Dev: d.Name, Model: strings.TrimSpace(d.Model), Size: humanSize(bytes), SizeBytes: bytes, Rotary: d.Rota == true || d.Rota == "1" || d.Rota == float64(1)}
 		o, _ := r.Run("smartctl", "-n", "standby", "-j", "-A", "/dev/"+d.Name)
 		if strings.Contains(string(o), "STANDBY") {
 			disk.Standby = true
@@ -171,4 +173,32 @@ func (r Reader) LEDs() LEDs {
 	}
 	sort.Strings(l.Buses)
 	return l
+}
+
+// sizeBytes reads the size lsblk -b prints: a number, or a string in older versions.
+func sizeBytes(v any) int64 {
+	switch x := v.(type) {
+	case float64:
+		return int64(x)
+	case string:
+		n, _ := strconv.ParseInt(strings.TrimSpace(x), 10, 64)
+		return n
+	}
+	return 0
+}
+
+// humanSize prints bytes as lsblk would: 7.3T, 465.8G.
+func humanSize(b int64) string {
+	if b <= 0 {
+		return ""
+	}
+	f, unit := float64(b), "B"
+	for _, u := range []string{"K", "M", "G", "T", "P"} {
+		if f < 1024 {
+			break
+		}
+		f /= 1024
+		unit = u
+	}
+	return strconv.FormatFloat(f, 'f', 1, 64) + unit
 }

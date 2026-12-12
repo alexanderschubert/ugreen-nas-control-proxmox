@@ -16,7 +16,7 @@ func (d Demo) wave(base, amp, period float64) float64 {
 	return base + amp*math.Sin(time.Since(d.Start).Seconds()/period)
 }
 
-func (d Demo) Model() string { return "DXP4800 GT" }
+func (d Demo) Model() string { return "DXP2800" }
 
 func (d Demo) CPUTemp() *float64 { v := math.Round(d.wave(52, 8, 20)); return &v }
 
@@ -66,4 +66,20 @@ func (d Demo) Control() *control.Status {
 func (d Demo) LED() *led.Status {
 	return &led.Status{Enabled: true, Mode: "status", Looks: map[string]string{
 		"power": "#ffffff static", "netdev": "#2f7fd1 static", "disk1": "#2e9d4f static", "disk2": "#e0a000 static"}}
+}
+
+func (d Demo) Hardware() *sensors.Hardware {
+	t := func(v float64) *float64 { return &v }
+	return &sensors.Hardware{Model: "DXP2800",
+		Bays: []sensors.Bay{
+			{Bay: 1, Present: true, Device: "sda", Model: "ST8000VN004", SizeBytes: 8e12, HDD: true, ID: "sda", Temp: t(36)},
+			{Bay: 2, Present: true, Device: "sdb", Model: "ST8000VN004", SizeBytes: 8e12, HDD: true, ID: "sdb", Standby: true},
+		},
+		Net: []sensors.NetPort{{Name: "eno1", Link: true, SpeedMbit: 2500}},
+		NVMe: []sensors.NVMe{
+			{ID: "nvme0n1", Model: "Samsung SSD 990 PRO 2TB", Slot: "m2-1", SizeBytes: 2e12, Temp: t(44)},
+			{ID: "nvme1n1", Model: "WD Red SN700 1000GB", Slot: "m2-2", SizeBytes: 1e12, Temp: t(38)},
+		},
+		Memory: []sensors.Dimm{{SizeMB: 32768, Type: "DDR5", SpeedMT: 4800, ConfiguredMT: 4800, Manufacturer: "Micron"}},
+	}
 }

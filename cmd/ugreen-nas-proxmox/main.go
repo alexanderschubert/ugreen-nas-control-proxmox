@@ -48,6 +48,15 @@ type real struct {
 	disks *diskCache
 	ctrl  *control.Controller
 	leds  *led.Manager
+	mem   []sensors.Dimm
+}
+
+// bayCounts are the bays of the models the case drawings know; other machines show as many bays as SATA disks.
+var bayCounts = map[string]int{"DXP2800": 2}
+
+func (r real) Hardware() *sensors.Hardware {
+	h := sensors.BuildHardware(r.Model(), r.disks.Get(), r.ATABays(), bayCounts[r.Model()], r.NetPorts(), r.mem)
+	return &h
 }
 
 func (r real) LED() *led.Status {
@@ -184,7 +193,7 @@ func main() {
 		src = server.Demo{Start: time.Now()}
 	} else {
 		r := sensors.System()
-		rl := real{Reader: r, probe: probe(r, *superio), disks: &diskCache{r: r}}
+		rl := real{Reader: r, probe: probe(r, *superio), disks: &diskCache{r: r}, mem: r.Memory()}
 		rl.disks.Start(ctx, 15*time.Second)
 		if *monitor && !*once { // a probe run never takes the fan over
 			chip, _, err := openChip()

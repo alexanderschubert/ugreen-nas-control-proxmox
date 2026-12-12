@@ -31,7 +31,7 @@ func TestStatus(t *testing.T) {
 	if err := json.NewDecoder(resp.Body).Decode(&s); err != nil {
 		t.Fatal(err)
 	}
-	if !s.Demo || s.Model != "DXP4800 GT" || len(s.Disks) != 4 || s.Fan.TargetPct == nil || s.Fan.Applied {
+	if !s.Demo || s.Model != "DXP2800" || len(s.Disks) != 4 || s.Fan.TargetPct == nil || s.Fan.Applied {
 		t.Errorf("unexpected status %+v", s)
 	}
 }

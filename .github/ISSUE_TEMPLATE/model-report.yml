@@ -1,0 +1,30 @@
+name: Model report
+description: Tell what works on your model.
+labels: [model-report]
+body:
+  - type: input
+    id: model
+    attributes:
+      label: NAS model and BIOS
+      description: "cat /sys/class/dmi/id/product_name /sys/class/dmi/id/bios_version"
+      placeholder: DXP2800, EM_DXP2800_V1.0.26
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: System and kernel
+      placeholder: Proxmox Backup Server 4, 7.0.14-11-pve
+    validations:
+      required: true
+  - type: textarea
+    id: probe
+    attributes:
+      label: Output of `ugreen-nas-proxmox -probe-once -probe-superio`
+      render: json
+    validations:
+      required: true
+  - type: textarea
+    id: works
+    attributes:
+      label: What works and what you saw (fan speed change, LED colours, ...)

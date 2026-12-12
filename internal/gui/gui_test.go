@@ -1,0 +1,73 @@
+package gui
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func file(t *testing.T, content string) string {
+	p := filepath.Join(t.TempDir(), "gui.js")
+	if err := os.WriteFile(p, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+func TestApplyRemoveRoundTrip(t *testing.T) {
+	orig := "Ext.define('A', {});\nExt.onReady(function(){});\n"
+	p := file(t, orig)
+	bak := t.TempDir()
+	changed, err := Apply(p, JS(), bak)
+	if err != nil || !changed {
+		t.Fatalf("apply: %v %v", changed, err)
+	}
+	got, _ := os.ReadFile(p)
+	if !strings.HasPrefix(string(got), orig) || !Has(p) {
+		t.Error("the original must stay in front of the block")
+	}
+	if c, _ := Apply(p, JS(), bak); c {
+		t.Error("applying twice must not change the file again")
+	}
+	if c, err := Remove(p); !c || err != nil {
+		t.Fatalf("remove: %v %v", c, err)
+	}
+	got, _ = os.ReadFile(p)
+	if strings.TrimSpace(string(got)) != strings.TrimSpace(orig) || Has(p) {
+		t.Errorf("remove must give back the original, got %q", got)
+	}
+	if _, err := os.Stat(filepath.Join(bak, "gui.js.orig")); err != nil {
+		t.Error("the original must be backed up on the first apply")
+	}
+}
+
+func TestReplacesOldBlockAndKeepsMode(t *testing.T) {
+	p := file(t, "x\n"+Begin+"\nold\n"+End+"\n")
+	os.Chmod(p, 0o640)
+	Apply(p, "/* BEGIN ugreen-nas-control-proxmox */\nnew\n/* END ugreen-nas-control-proxmox */\n", "")
+	got, _ := os.ReadFile(p)
+	if strings.Contains(string(got), "old") || !strings.Contains(string(got), "new") || strings.Count(string(got), Begin) != 1 {
+		t.Errorf("old block must be replaced: %q", got)
+	}
+	if info, _ := os.Stat(p); info.Mode().Perm() != 0o640 {
+		t.Errorf("mode %v", info.Mode())
+	}
+}
+
+func TestRemoveWithoutBlock(t *testing.T) {
+	p := file(t, "plain\n")
+	if c, err := Remove(p); c || err != nil {
+		t.Errorf("nothing to remove: %v %v", c, err)
+	}
+	if _, err := Apply(filepath.Join(t.TempDir(), "missing.js"), JS(), ""); err == nil {
+		t.Error("a missing file must be an error")
+	}
+}
+
+func TestBlockHasBothMarkers(t *testing.T) {
+	js := JS()
+	if !strings.HasPrefix(js, Begin) || !strings.Contains(js, End) || !strings.Contains(js, "navigationtree") || !strings.Contains(js, "container[region=north]") || strings.Contains(js, "fa-microchip") || strings.Count(js, "ugreen-nas-icon") < 3 || !strings.Contains(js, "text: TITLE") || !strings.Contains(js, "first[k]") || !strings.Contains(js, "pbsDashboard") || !strings.Contains(js, "widget.html") || !strings.Contains(js, "fa fa-fw ugreen-nas-icon") || !strings.Contains(js, "ugreen-nas-state") || !strings.Contains(js, "scrolling") || !strings.Contains(js, "columnWidth: 0.49") || strings.Contains(js, "width: 460") {
+		t.Error("the embedded block must carry its markers")
+	}
+}

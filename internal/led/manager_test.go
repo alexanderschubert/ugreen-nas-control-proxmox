@@ -1,0 +1,129 @@
+package led
+
+import (
+	"testing"
+	"time"
+)
+
+type in struct {
+	bays []Bay
+	link *bool
+	now  time.Time
+}
+
+func (i in) Bays() []Bay    { return i.bays }
+func (i in) NetLink() *bool { return i.link }
+func (i in) Now() time.Time { return i.now }
+
+func f(v float64) *float64 { return &v }
+func b(v bool) *bool       { return &v }
+
+func settings() Settings {
+	return Settings{Enabled: true, Mode: "status", Brightness: 80, WarmC: 45, HotC: 55,
+		Manual: map[string]ManualLook{"power": {Color: "#ff8000", Effect: "breath"}}}
+}
+
+func fixture() in {
+	return in{bays: []Bay{{Present: true, TempC: f(36)}, {Present: true, TempC: f(47)}}, link: b(true), now: time.Date(2026, 12, 12, 14, 0, 0, 0, time.UTC)}
+}
+
+var names = []string{"power", "netdev", "disk1", "disk2"}
+
+func TestStatusLooks(t *testing.T) {
+	got, _ := Looks(names, settings(), fixture())
+	if got["power"].R != 255 || got["power"].Brightness != 204 { // 80 %
+		t.Errorf("power %+v", got["power"])
+	}
+	if got["netdev"].B != 0xd1 {
+		t.Errorf("link up is blue: %+v", got["netdev"])
+	}
+	if got["disk1"].G != 0x9d || got["disk2"].R != 0xe0 {
+		t.Errorf("36 C green, 47 C amber: %+v %+v", got["disk1"], got["disk2"])
+	}
+	i := fixture()
+	i.link = b(false)
+	i.bays = []Bay{{Present: true, TempC: f(60)}, {Present: false}}
+	got, _ = Looks(names, settings(), i)
+	if got["netdev"].R != 0xd9 || got["disk1"].R != 0xd9 || got["disk2"].Effect != "off" {
+		t.Errorf("no link red, 60 C red, empty off: %+v", got)
+	}
+	i.bays = []Bay{{Present: true, Standby: true}}
+	got, _ = Looks(names, settings(), i)
+	if got["disk1"].Brightness >= 204/2 {
+		t.Errorf("standby is dimmed: %+v", got["disk1"])
+	}
+}
+
+func TestManualAndNight(t *testing.T) {
+	s := settings()
+	s.Mode = "manual"
+	got, _ := Looks(names, s, fixture())
+	if got["power"].R != 255 || got["power"].G != 128 || got["power"].Effect != "breath" {
+		t.Errorf("manual %+v", got["power"])
+	}
+	if got["netdev"].Effect != "static" || got["netdev"].R != 255 {
+		t.Errorf("unset manual LED is white static: %+v", got["netdev"])
+	}
+	s.Night = Night{Enabled: true, From: 22, To: 7, Brightness: 10}
+	i := fixture()
+	i.now = time.Date(2026, 12, 12, 23, 30, 0, 0, time.UTC)
+	got, night := Looks(names, s, i)
+	if !night || got["power"].Brightness != 25 {
+		t.Errorf("night 10 %%: %v %+v", night, got["power"])
+	}
+	i.now = time.Date(2026, 12, 12, 3, 0, 0, 0, time.UTC)
+	if _, night := Looks(names, s, i); !night {
+		t.Error("the window crosses midnight")
+	}
+	s.Night.Brightness = 0
+	got, _ = Looks(names, s, i)
+	if got["power"].Effect != "off" {
+		t.Error("night brightness 0 switches off")
+	}
+}
+
+func TestStepWritesOnlyChanges(t *testing.T) {
+	fio := &fakeIO{ack: 1}
+	m := NewManager(ctl(fio, false), names, nil)
+	m.Step(settings(), fixture())
+	first := len(fio.writes)
+	if first == 0 {
+		t.Fatal("first tick must write")
+	}
+	m.Step(settings(), fixture())
+	if len(fio.writes) != first {
+		t.Error("an unchanged look must not be written again")
+	}
+	i := fixture()
+	i.bays[0].TempC = f(50)
+	m.Step(settings(), i)
+	if len(fio.writes) == first {
+		t.Error("a changed bay must be written")
+	}
+}
+
+func TestOffWritesNothing(t *testing.T) {
+	fio := &fakeIO{ack: 1}
+	m := NewManager(ctl(fio, false), names, nil)
+	s := settings()
+	s.Enabled = false
+	m.Step(s, fixture())
+	if len(fio.writes) != 0 || m.Status().Enabled {
+		t.Error("with the switch off nothing is written")
+	}
+}
+
+func TestErrorRetries(t *testing.T) {
+	fio := &fakeIO{ack: 0}
+	m := NewManager(ctl(fio, false), names, nil)
+	m.Step(settings(), fixture())
+	if m.Status().Error == "" {
+		t.Fatal("an unacknowledged write must show an error")
+	}
+	fio.ack = 1
+	fio.writes = nil
+	m.Step(settings(), fixture())
+	if m.Status().Error != "" || len(fio.writes) == 0 {
+		t.Errorf("the next tick must retry: %+v", m.Status())
+	}
+}

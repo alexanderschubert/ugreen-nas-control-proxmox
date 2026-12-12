@@ -1,0 +1,36 @@
+name: 'Labels'
+
+# Area labels come from the changed paths (.github/labeler.yml) and are never removed; labels a human set stay.
+# A PR opened against main is retargeted to next, except release/X.Y.Z branches of this repository.
+# pull_request_target runs with write access for fork PRs too. Safe here: no checkout, no PR code runs; the labeler reads
+# only the list of changed paths from the API and the config from the base branch.
+on:
+  pull_request_target: # zizmor: ignore[dangerous-triggers] no checkout, no PR code, see above
+    types: [opened, synchronize, reopened, edited]
+
+permissions: {}
+
+jobs:
+  retarget:
+    if: ${{ github.event.pull_request.base.ref == 'main' && !startsWith(github.head_ref, 'release/') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      pull-requests: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          NUMBER: ${{ github.event.pull_request.number }}
+        run: gh pr edit "$NUMBER" --base next
+
+  area:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/labeler@bf12e9b00b37c5c0ca2b87b79b2daf7891dbda13 # v7.0.0
+        with:
+          sync-labels: false

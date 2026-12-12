@@ -1,0 +1,127 @@
+package sensors
+
+import (
+	"encoding/binary"
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+// dimmStruct builds a type 17 structure (SMBIOS 3.x, 0x22 bytes formatted) followed by its strings.
+func dimmStruct(sizeMB uint16, memType byte, speed, configured uint16, manufacturerIdx byte, strs ...string) []byte {
+	b := make([]byte, 0x22)
+	b[0], b[1] = 17, 0x22
+	binary.LittleEndian.PutUint16(b[12:], sizeMB)
+	b[18] = memType
+	binary.LittleEndian.PutUint16(b[21:], speed)
+	b[23] = manufacturerIdx
+	binary.LittleEndian.PutUint16(b[32:], configured)
+	for _, s := range strs {
+		b = append(b, []byte(s)...)
+		b = append(b, 0)
+	}
+	return append(b, 0)
+}
+
+func TestParseDimm(t *testing.T) {
+	d, ok := parseDimm(dimmStruct(16384, 0x22, 4800, 4800, 2, "DIMM A", "Micron Technology"))
+	if !ok || d.SizeMB != 16384 || d.Type != "DDR5" || d.SpeedMT != 4800 || d.ConfiguredMT != 4800 || d.Manufacturer != "Micron Technology" {
+		t.Errorf("dimm %+v ok=%v", d, ok)
+	}
+	if e, _ := parseDimm(dimmStruct(0, 0x02, 0, 0, 0, "DIMM B")); e.SizeMB != 0 || e.Type != "" {
+		t.Errorf("an empty slot: %+v", e)
+	}
+	// extended size: 0x7fff in the size field, the real size in MB at offset 28
+	big := dimmStruct(0x7fff, 0x22, 5600, 5600, 0, "X")
+	binary.LittleEndian.PutUint32(big[28:], 65536)
+	if d, _ := parseDimm(big); d.SizeMB != 65536 {
+		t.Errorf("extended size %+v", d)
+	}
+	// a 32 GB module cannot use the 16-bit field (bit 15 means KB units): the BIOS writes 0x7fff and the size at offset 28
+	if d, _ := parseDimm(dimmStruct(0x8000, 0x22, 1, 1, 0)); d.SizeMB != 0 {
+		t.Errorf("bit 15 set without 0x7fff means KB units: %+v", d)
+	}
+	if _, ok := parseDimm([]byte{17, 4}); ok {
+		t.Error("a short structure must be refused")
+	}
+	if _, ok := parseDimm(dimmStruct(1, 0x22, 1, 1, 0)[:0x10]); ok {
+		t.Error("a truncated structure must be refused")
+	}
+}
+
+func TestMemoryAndNetPorts(t *testing.T) {
+	root := t.TempDir()
+	sys := filepath.Join(root, "sys")
+	raw := filepath.Join(sys, "firmware/dmi/entries/17-0")
+	os.MkdirAll(raw, 0o755)
+	os.WriteFile(filepath.Join(raw, "raw"), dimmStruct(16384, 0x1A, 3200, 3200, 1, "Micron"), 0o644)
+	if m := (Reader{Sys: sys}).Memory(); len(m) != 1 || m[0].Type != "DDR4" || m[0].Manufacturer != "Micron" {
+		t.Errorf("memory %+v", m)
+	}
+	mk := func(name string, phys bool, carrier, speed string) {
+		d := filepath.Join(sys, "class/net", name)
+		os.MkdirAll(d, 0o755)
+		os.WriteFile(filepath.Join(d, "carrier"), []byte(carrier), 0o644)
+		os.WriteFile(filepath.Join(d, "speed"), []byte(speed), 0o644)
+		if phys {
+			os.MkdirAll(filepath.Join(d, "device"), 0o755)
+		}
+	}
+	mk("vmbr0", false, "1\n", "10000\n")
+	mk("eno2", true, "0\n", "-1\n")
+	mk("eno1", true, "1\n", "2500\n")
+	n := (Reader{Sys: sys}).NetPorts()
+	if len(n) != 2 || n[0].Name != "eno1" || !n[0].Link || n[0].SpeedMbit != 2500 || n[1].Link || n[1].SpeedMbit != 0 {
+		t.Errorf("net ports %+v", n)
+	}
+	if got := (Reader{Sys: filepath.Join(root, "none")}).NetPorts(); got == nil || len(got) != 0 {
+		t.Error("no ports must be [] not null")
+	}
+	if got := (Reader{Sys: filepath.Join(root, "none")}).Memory(); got == nil || len(got) != 0 {
+		t.Error("no memory must be [] not null")
+	}
+}
+
+func TestBuildHardware(t *testing.T) {
+	f := func(v float64) *float64 { return &v }
+	disks := []Disk{
+		{Dev: "sdb", Model: "ST8000", SizeBytes: 8e12, Rotary: true, Standby: true},
+		{Dev: "sda", Model: "ST8000", SizeBytes: 8e12, Rotary: true, TempC: f(36)},
+		{Dev: "nvme1n1", Model: "WD", SizeBytes: 1e12, TempC: f(38)},
+		{Dev: "nvme0n1", Model: "Samsung", SizeBytes: 2e12, TempC: f(44)},
+		{Dev: "sdc", Model: "USB stick", SizeBytes: 1e10}, // not on a SATA port: no bay
+	}
+	h := BuildHardware("DXP2800", disks, map[string]int{"sda": 1, "sdb": 2}, 2, []NetPort{{Name: "eno1", Link: true, SpeedMbit: 2500}}, []Dimm{{SizeMB: 32768, Type: "DDR5"}})
+	if len(h.Bays) != 2 || !h.Bays[0].Present || h.Bays[0].Device != "sda" || !h.Bays[1].Standby || h.Bays[0].Temp == nil {
+		t.Errorf("bays %+v", h.Bays)
+	}
+	if len(h.NVMe) != 2 || h.NVMe[0].ID != "nvme0n1" || h.NVMe[0].Slot != "m2-1" || h.NVMe[1].Slot != "m2-2" {
+		t.Errorf("nvme %+v", h.NVMe)
+	}
+	if e := BuildHardware("X", nil, nil, 0, nil, nil); len(e.Bays) != 0 || e.NVMe == nil {
+		t.Errorf("empty hardware: %+v", e)
+	}
+	if humanSize(8001563222016) != "7.3T" || humanSize(500107862016) != "465.8G" || sizeBytes("123") != 123 {
+		t.Error("sizes")
+	}
+}
+
+func TestPlatform(t *testing.T) {
+	root := t.TempDir()
+	r := Reader{Etc: root}
+	if r.Platform() != "" {
+		t.Errorf("plain Debian: %q", r.Platform())
+	}
+	os.MkdirAll(filepath.Join(root, "proxmox-backup"), 0o755)
+	if r.Platform() != "pbs" {
+		t.Errorf("backup server: %q", r.Platform())
+	}
+	os.MkdirAll(filepath.Join(root, "pve"), 0o755)
+	if r.Platform() != "proxmox" {
+		t.Errorf("both: %q", r.Platform())
+	}
+	os.RemoveAll(filepath.Join(root, "proxmox-backup"))
+	if r.Platform() != "pve" {
+		t.Errorf("virtual environment: %q", r.Platform())
+	}
+}

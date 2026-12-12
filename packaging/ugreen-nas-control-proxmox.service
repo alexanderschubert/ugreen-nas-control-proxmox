@@ -1,0 +1,25 @@
+[Unit]
+Description=UGREEN NAS Control for Proxmox VE and Backup Server (prototype)
+After=network.target
+
+[Service]
+EnvironmentFile=-/etc/default/ugreen-nas-control-proxmox
+ExecStart=/usr/bin/ugreen-nas-proxmox $UGREEN_ARGS
+Restart=on-failure
+TimeoutStopSec=15
+# Whatever ends the service, a fan header left in manual mode goes back to the chip's automatic mode.
+ExecStopPost=-/usr/bin/ugreen-nas-proxmox -fan-restore
+# Root is needed later for /dev/port and /dev/i2c-N; the prototype only reads.
+User=root
+NoNewPrivileges=yes
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths=/etc/ugreen-nas-control
+PrivateTmp=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+LockPersonality=yes
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,92 @@
+name: 'Checks (format, vet, tests, build)'
+
+# The same recipes as local development: `make test` and `make deb`. `ci-ok` is the required status check for branch protection.
+on:
+  pull_request:
+    branches: [main, next]
+  push:
+    branches: [main, next]
+  merge_group:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  go:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Go version
+        run: go version
+      - name: Format, vet and tests
+        run: make test
+      - name: Build the .deb
+        run: make deb
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: deb
+          path: build/*.deb
+          if-no-files-found: error
+          retention-days: 14
+
+  # Every PR carries one fragment .changes/<slug>.md or the label no-changelog; only release/* branches touch CHANGELOG.md.
+  fragments:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Fragments are well formed
+        run: scripts/changes.sh check
+      - name: Guard (pull requests only)
+        if: ${{ github.event_name == 'pull_request' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_REF: ${{ github.head_ref }}
+          ACTOR: ${{ github.event.pull_request.user.login }}
+        run: |
+          set -euo pipefail
+          files="$(gh api --paginate "repos/${REPO}/pulls/${PR}/files" --jq '.[] | "\(.status) \(.filename)"')"
+          case "$HEAD_REF" in
+            release/*) exit 0 ;;
+          esac
+          if printf '%s\n' "$files" | grep -Eq ' (CHANGELOG\.md)$'; then
+            echo "::error::CHANGELOG.md is written by the release only"; exit 1
+          fi
+          case "$ACTOR" in dependabot*) exit 0 ;; esac
+          # The labels are read now, not from the event that started the run: a label set after the pull request was opened counts,
+          # and a re-run of this job sees it.
+          labels="$(gh api "repos/${REPO}/issues/${PR}/labels" --jq '.[].name' | paste -sd, -)"
+          case ",$labels," in *,no-changelog,*) exit 0 ;; esac
+          if ! printf '%s\n' "$files" | grep -Eq '^(added|modified|renamed) \.changes/[a-z0-9-]+\.md$'; then
+            echo "::error::add one fragment .changes/<slug>.md or ask for the label no-changelog (.changes/README.md)"; exit 1
+          fi
+
+  ci-ok:
+    if: ${{ always() }}
+    needs: [go, fragments]
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Every job passed or was skipped
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          for r in $RESULTS; do
+            case "$r" in success|skipped) ;; *) echo "a job ended as $r"; exit 1 ;; esac
+          done

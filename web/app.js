@@ -66,6 +66,7 @@ function show(id) {
   $('subtitle').textContent = meta[3];
   updateSaveBar();
   if (id === 'history') loadHistory();
+  if (id === 'about') loadUpdate();
   if (id === 'feedback' && status) { $('fb-intro').textContent = `Hast du den Dienst auf deinem ${status.model || 'Gerät'} ausprobiert? Sag, was funktioniert. So lernen wir, was auf deinem Modell läuft.`; buildFeedback(); }
 }
 
@@ -213,6 +214,7 @@ function buildViews() {
     `<section class="unc-view" data-view="about">
        <article class="unc-card">${U.cardHead('Dein Gerät', { ico: 'box' })}<div id="about-dev"></div></article>
        <article class="unc-card">${U.cardHead('System', { ico: 'info' })}<div class="about-kv" id="about-sys"></div></article>
+       <article class="unc-card" id="upd-card">${U.cardHead('Aktualisierung und Kanal', { ico: 'download' })}<div id="upd-body"></div></article>
        <article class="unc-card about-project">
          <div class="about-title"><img src="logo.svg" alt="" width="76" height="76"><div><h2>UGREEN NAS Control für Proxmox</h2><p class="unc-muted">Lüfter- und LED-Steuerung und Systeminfo für UGREEN-NAS unter Proxmox Backup Server und Proxmox VE</p><div class="about-chips" id="about-chips"></div></div></div>
          <div class="about-tiles">
@@ -222,7 +224,6 @@ function buildViews() {
          </div>
          <p class="unc-muted">Hilf dem Projekt: Testberichte und Testgeräte werden gebraucht. Bestätige dein Gerät mit einem Issue.</p>
          <div class="about-kv">
-           <span>Kanal</span><span>Stabil: die Releases auf GitHub. Aktuelle Entwicklungsstände (<code>next</code>) gibt es als Paket in den Actions-Läufen von <code>next</code>, nicht für den Dauerbetrieb.</span>
            <span>Funktionsweise</span><span>Ein statisches Go-Programm liest den Lüfterchip (ITE IT8613E) direkt über I/O-Ports und den LED-Controller über I²C, ohne Kernelmodul. Ein systemd-Dienst regelt alle 2 Sekunden. Beim Beenden oder Deinstallieren bekommt der Lüfter die Werte des Chips zurück.</span>
            <span>Betreuer</span><span><a href="https://github.com/alexanderschubert" target="_blank" rel="noopener noreferrer">Alexander Schubert</a></span>
            <span>Dank an</span><span><a href="https://github.com/miskcoo/ugreen_leds_controller" target="_blank" rel="noopener noreferrer">miskcoo</a> (Protokoll und Schachtzuordnung der LED-Steuerung), das <a href="https://github.com/ugreen-nas-control/ugreen-nas-control" target="_blank" rel="noopener noreferrer">Unraid-Plugin</a> mit seinen Betreuern und alle, die getestet haben.</span>
@@ -703,6 +704,47 @@ function updateFeedbackLink() {
   $('fb-issue').href = 'https://github.com/alexanderschubert/ugreen-nas-control-proxmox/issues/new?title=' + encodeURIComponent('Rückmeldung: ' + (status.model || 'Gerät')) + '&body=' + encodeURIComponent(body);
 }
 
+// ---------- updates and channel ----------
+let updTimer = null, updLast = null;
+const ago = (iso) => { const s = (Date.now() - new Date(iso).getTime()) / 1000; return s < 3600 ? Math.max(1, Math.round(s / 60)) + ' min' : s < 172800 ? Math.round(s / 3600) + ' h' : Math.round(s / 86400) + ' Tagen'; };
+const CH_PILL = { stable: ['ok', 'Stable'], next: ['violet', 'Testkanal (next)'], '': ['plain', 'Lokaler Build'] };
+
+async function loadUpdate() {
+  let st;
+  try { st = await (await fetch('api/update')).json(); } catch (e) { return; }
+  renderUpdate(st);
+  clearTimeout(updTimer);
+  if (st.busy) updTimer = setTimeout(loadUpdate, 2000);
+}
+
+function renderUpdate(st) {
+  const box = $('upd-body');
+  if (!st.flavor) { box.innerHTML = '<p class="unc-muted">Für diese Installation gibt es keine Aktualisierung aus der Oberfläche (weder Backup Server noch Proxmox VE erkannt).</p>'; return; }
+  // the service restarted into the new version: load the page again
+  if (updLast && updLast.busy && !st.busy && st.version !== updLast.version) { updLast = st; box.innerHTML = '<p class="unc-note">Aktualisiert auf Version ' + esc(st.version) + '. Die Seite wird neu geladen …</p>'; setTimeout(() => location.reload(), 2500); return; }
+  updLast = st;
+  const rel = (r, what) => (r ? `<div class="kv"><span>${what}</span><b>${esc(r.version)} <small class="unc-muted">vor ${ago(r.published)}</small></b></div>` : `<div class="kv"><span>${what}</span><b class="unc-muted">nicht gefunden</b></div>`);
+  const ch = st.channel || '';
+  const busyText = { downloading: 'Lade das Paket herunter und prüfe die Prüfsumme …', installing: 'Installiere. Der Dienst startet neu, die Seite lädt dann von selbst …' }[st.busy];
+  const btn = (label, attrs, primary) => `<button type="button" class="unc-btn${primary ? ' primary' : ''}" ${attrs}${st.busy || !st.enabled ? ' disabled' : ''}>${label}</button>`;
+  const can = (r) => !!r;
+  let acts = `<button type="button" class="unc-btn" data-upd="check"${st.busy ? ' disabled' : ''}>Nach Updates suchen</button>`;
+  if (ch !== 'next' && can(st.stable)) acts += btn(st.update_available && ch === 'stable' ? `Auf ${esc(st.stable.version)} aktualisieren` : ch === 'stable' ? 'Stable neu installieren' : `Zu stable ${esc(st.stable.version)} wechseln`, 'data-upd="switch" data-ch="stable"', st.update_available);
+  if (ch === 'next' && can(st.stable)) acts += btn('Zurück zu stable ' + esc(st.stable.version), 'data-upd="switch" data-ch="stable"', true);
+  if (ch === 'next' && can(st.next) && st.update_available) acts += btn('Auf ' + esc(st.next.version) + ' aktualisieren', 'data-upd="switch" data-ch="next"', true);
+  if (ch !== 'next' && can(st.next)) acts += btn('Zu next wechseln', 'data-upd="switch" data-ch="next"', false);
+  box.innerHTML = `<div class="kv"><span>Installierte Version</span><b>${esc(st.version)} ${U.pill({ tone: CH_PILL[ch][0], text: CH_PILL[ch][1] })}${st.update_available ? ' ' + U.pill({ tone: 'warn', text: 'Update verfügbar' }) : ''}</b></div>` +
+    rel(st.stable, 'Neueste stabile Version') + rel(st.next, 'Neuester Testkanal-Build') +
+    (st.checked_at ? `<p class="unc-muted upd-small">Zuletzt geprüft: ${new Date(st.checked_at * 1000).toLocaleString('de-DE', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' })}</p>` : '') +
+    (st.error ? `<p class="unc-note is-warn">GitHub ist nicht erreichbar oder liefert nichts: ${esc(st.error)}</p>` : '') +
+    (st.failed ? `<p class="unc-note is-warn">Die Aktualisierung ist fehlgeschlagen: ${esc(st.failed)}</p>` : '') +
+    (st.last_result && st.last_result !== 'ok' ? `<p class="unc-note is-warn">Die letzte Installation meldete: ${esc(st.last_result)}</p>` : '') +
+    (busyText ? `<p class="unc-note">${busyText}</p>` : '') +
+    (!st.enabled ? '<p class="unc-note">Der Wechsel aus der Oberfläche ist aus. Er braucht die Proxmox-Anmeldung (-auth) und den Schalter -update on; angemeldet ist nur root@pam berechtigt.</p>' : '') +
+    `<div class="ctl-row">${acts}</div>` +
+    (ch === 'next' ? '<p class="unc-note is-warn">Du bist im Testkanal: der neueste Stand von „next“, nicht für den Dauerbetrieb. Deine Einstellungen bleiben erhalten, „Zurück zu stable“ geht jederzeit.</p>' : '<p class="unc-muted upd-small">Stable sind die Releases auf GitHub. Der Testkanal liefert den neuesten Stand von „next“, bevor er veröffentlicht ist; die Einstellungen bleiben beim Wechsel erhalten.</p>');
+}
+
 const MODEL_STATUS = {
   DXP2800: [
     ['LEDs', 'reported', 'Auf dem DXP2800 unter Proxmox Backup Server 4.2 vom Maintainer bedient und für gut befunden. Einzelheiten wie die Reihenfolge der Schächte sind noch offen.'],
@@ -805,6 +847,17 @@ function bindEvents() {
   $('fb-comment').addEventListener('input', updateFeedbackLink);
   $('fb-collect').onclick = () => { fb.summary = fbSummary(status); $('fb-pre').textContent = fb.summary; $('fb-pre').hidden = false; $('fb-copyrow').hidden = false; updateFeedbackLink(); };
   $('fb-copy').onclick = async () => { try { await navigator.clipboard.writeText(fb.summary); $('fb-copied').textContent = 'Kopiert'; } catch (e) { $('fb-copied').textContent = 'Kopieren nicht möglich: markiere den Text von Hand'; } };
+  $('upd-body').addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-upd]');
+    if (!b || b.disabled) return;
+    b.disabled = true;
+    const sw = b.dataset.upd === 'switch', ch = b.dataset.ch;
+    if (sw && !confirm(ch === 'next' ? 'Zum Testkanal wechseln? Der Dienst lädt den neuesten Stand von next herunter, installiert ihn und startet neu. Das ist nicht für den Dauerbetrieb.' : 'Stable installieren? Der Dienst lädt das Paket herunter, installiert es und startet neu.')) { b.disabled = false; return; }
+    const r = await fetch('api/update', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(sw ? { action: 'switch', channel: ch } : { action: 'check' }) });
+    const j = await r.json();
+    if (!r.ok) { alert(j.error || 'Fehler'); b.disabled = false; return; }
+    renderUpdate(j); if (j.busy) { clearTimeout(updTimer); updTimer = setTimeout(loadUpdate, 1500); }
+  });
   const touch = () => { dirty.led = true; paintPreview(); };
   const setColor = (keys, v) => { for (const k of keys) ledOf(k).color = v.toLowerCase(); touch(); };
   $('led-mode').onchange = (e) => { cfg.led.mode = e.target.value; dirty.led = true; built.led = ''; buildLedForm(); };

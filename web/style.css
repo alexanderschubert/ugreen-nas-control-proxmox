@@ -208,3 +208,5 @@ a.unc-btn { text-decoration: none; display: inline-flex; align-items: center; ga
 button.night-pill { cursor: pointer; font: inherit; }
 .night-pill .unc-ico { width: 14px; height: 14px; display: inline-flex; vertical-align: -2px; margin-right: 4px; }
 .unc-pill.is-btn.is-night { border-color: rgba(167, 139, 250, .6); color: #c4b5fd; }
+.upd-small { font-size: 12px; margin: 6px 0; }
+#upd-body .kv b { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }

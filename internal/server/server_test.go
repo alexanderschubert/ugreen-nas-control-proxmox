@@ -370,3 +370,47 @@ func TestSampleFollowsTheDecision(t *testing.T) {
 		t.Errorf("a sample of the demo has temperatures, a target and a driver: %+v", s)
 	}
 }
+
+func TestUpdateRoutes(t *testing.T) {
+	ts, _ := newServer(t)
+	defer ts.Close()
+	// no updater: the state says so and a switch is refused
+	resp, _ := http.Get(ts.URL + "/api/update")
+	var st map[string]any
+	json.NewDecoder(resp.Body).Decode(&st)
+	if resp.StatusCode != 200 || st["enabled"] == true {
+		t.Errorf("without an updater: %d %v", resp.StatusCode, st)
+	}
+	resp, _ = http.Post(ts.URL+"/api/update", "application/json", strings.NewReader(`{"action":"switch","channel":"next"}`))
+	if resp.StatusCode != 400 {
+		t.Errorf("no updater, no switch: %d", resp.StatusCode)
+	}
+
+	store, _ := config.Open("")
+	static := fstest.MapFS{"index.html": {Data: []byte("x")}}
+	ts2 := httptest.NewServer(Handler(Demo{Start: time.Now()}, store, static, Options{Demo: true, Updater: NewDemoUpdater()}))
+	defer ts2.Close()
+	post := func(body string) (int, map[string]any) {
+		resp, err := http.Post(ts2.URL+"/api/update", "application/json", strings.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var m map[string]any
+		json.NewDecoder(resp.Body).Decode(&m)
+		return resp.StatusCode, m
+	}
+	if c, m := post(`{"action":"check"}`); c != 200 || m["version"] != "1.0.0" || m["channel"] != "stable" || m["update_available"] != true {
+		t.Errorf("check: %d %v", c, m)
+	}
+	for _, bad := range []string{`{"action":"switch","channel":"beta"}`, `{"action":"install"}`, `{"action":"switch","channel":"next","x":1}`, `nonsense`} {
+		if c, _ := post(bad); c != 400 {
+			t.Errorf("%s gave %d", bad, c)
+		}
+	}
+	if c, m := post(`{"action":"switch","channel":"next"}`); c != 200 || m["busy"] != "downloading" {
+		t.Errorf("switch: %d %v", c, m)
+	}
+	if c, _ := post(`{"action":"switch","channel":"stable"}`); c != 400 {
+		t.Errorf("a second switch while one runs: %d", c)
+	}
+}

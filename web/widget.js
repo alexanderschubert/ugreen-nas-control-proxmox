@@ -30,7 +30,7 @@ function paint(s) {
   const hw = s.hardware;
   const key = JSON.stringify(hw);
   front.hidden = !hw || !hw.bays.length;
-  if (!front.hidden && front.dataset.h !== key) { front.dataset.h = key; front.innerHTML = U.miniFrontHtml(hw); }
+  if (!front.hidden && front.dataset.h !== key) { front.dataset.h = key; front.innerHTML = U.frontHtml(hw); }
   paintLeds(s);
 
   const mon = s.monitor && s.monitor.fans ? s.monitor.fans.filter((f) => f.confirmed && (f.rpm > 0 || f.header === 3)) : [];

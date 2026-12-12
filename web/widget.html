@@ -5,13 +5,21 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>UGREEN NAS Control</title>
 <link rel="stylesheet" href="vendor/plugin.css">
-<style>html, body { margin: 0; background: transparent; overflow: hidden; } .unc.unc-dash { padding: 10px 12px 12px; margin: 0 !important; }</style>
+<style>html, body { margin: 0; background: transparent; overflow: hidden; } .unc.unc-dash { padding: 10px 12px 12px; margin: 0 !important; }
+/* Wide frame (as wide as the other tiles): the case front in its own size on the left, the values beside it. Narrow: one column. */
+@media (min-width: 640px) {
+  .unc.unc-dash { grid-template-columns: minmax(300px, 400px) minmax(0, 1fr); column-gap: 18px; align-items: start; }
+  .unc.unc-dash > [data-front] { grid-column: 1; grid-row: 1 / span 6; }
+  .unc.unc-dash > :not([data-front]) { grid-column: 2; }
+}
+a.unc-hero, a.unc-hero *, a.unc-pill, a.unc-pill * { text-decoration: none !important; }
+</style>
 <script src="vendor/plugin-ui.js"></script>
 </head>
 <body>
 <div class="unc unc-dash unc-dash-solid" data-theme="dark" id="w">
   <p class="unc-note is-bad is-box" data-alert hidden></p>
-  <a class="unc-dash-front" href="#" data-nav="overview" data-front hidden></a>
+  <a class="unc-hero" href="#" data-nav="overview" data-front hidden></a>
   <div class="unc-fantiles" data-fans hidden></div>
   <div class="unc-heat" data-temps></div>
   <div class="unc-m2" data-nvme hidden></div>

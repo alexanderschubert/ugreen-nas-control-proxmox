@@ -115,11 +115,8 @@
             itemId: 'ugreenNasWidget',
             title: TITLE,
             iconCls: 'ugreen-nas-icon',
-            // a tile of a fixed, narrow width like the one of the Unraid dashboard: columnWidth 0 keeps the dashboard's default (0.49)
-            // from stretching it across the column
-            columnWidth: 0,
-            width: 460,
-            margin: '0 10 10 0',
+            // as wide as the other tiles of the dashboard (their column width); the page lays its content out for that width
+            columnWidth: 0.49,
             height: 360,
             bodyPadding: 0,
             layout: 'fit',

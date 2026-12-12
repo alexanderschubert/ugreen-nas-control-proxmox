@@ -717,23 +717,49 @@ function verCmp(a, b) {
 }
 const CH_PILL = { stable: ['ok', 'Stable'], next: ['violet', 'Testkanal (next)'], '': ['plain', 'Lokaler Build'] };
 
+const UPD_STEPS = [['downloading', 'Herunterladen'], ['verifying', 'Prüfen'], ['installing', 'Installieren'], ['restarting', 'Neustart']];
+const updRun = () => { try { return JSON.parse(sessionStorage.getItem('ugreen-upd') || 'null'); } catch (e) { return null; } };
+const mb = (n) => (n / 1048576).toFixed(1).replace('.', ',') + ' MB';
+
 async function loadUpdate() {
   let st;
-  try { st = await (await fetch('api/update')).json(); } catch (e) { return; }
+  try { st = await (await fetch('api/update')).json(); } catch (e) {
+    // the service is restarting: say so and ask again
+    if (updRun()) { $('upd-body').innerHTML = stepper('restarting', null) + '<p class="unc-note">Der Dienst startet neu. Die Seite wartet, bis er wieder antwortet …</p>'; clearTimeout(updTimer); updTimer = setTimeout(loadUpdate, 1500); }
+    return;
+  }
   renderUpdate(st);
   clearTimeout(updTimer);
-  if (st.busy) updTimer = setTimeout(loadUpdate, 2000);
+  if (st.busy || updRun()) updTimer = setTimeout(loadUpdate, st.busy === 'downloading' ? 700 : 1500);
+}
+
+// The four steps of an update, the finished ones ticked, the running one with a bar: the download with its percentage, the rest running.
+function stepper(busy, st) {
+  const at = UPD_STEPS.findIndex(([k]) => k === busy);
+  const items = UPD_STEPS.map(([k, n], i) => `<li class="${i < at ? 'done' : i === at ? 'now' : ''}"><span class="upd-dot">${i < at ? '✓' : i + 1}</span>${n}</li>`).join('');
+  let bar;
+  if (busy === 'downloading' && st && st.total) { const pct = Math.min(100, Math.round(st.done * 100 / st.total)); bar = `<div class="upd-bar"><span style="width:${pct}%"></span></div><p class="unc-muted upd-small">${pct} % · ${mb(st.done)} von ${mb(st.total)}</p>`; }
+  else bar = '<div class="upd-bar indet"><span></span></div>';
+  const text = { downloading: 'Lade das Paket herunter …', verifying: 'Prüfe Prüfsumme und Paketdaten …', installing: 'Installiere das Paket …', restarting: 'Starte den Dienst neu. Die Seite lädt danach von selbst neu …' }[busy] || '';
+  return `<ol class="upd-steps">${items}</ol>${bar}<p class="upd-small">${text}</p>`;
 }
 
 function renderUpdate(st) {
   const box = $('upd-body');
   if (!st.flavor) { box.innerHTML = '<p class="unc-muted">Für diese Installation gibt es keine Aktualisierung aus der Oberfläche (weder Backup Server noch Proxmox VE erkannt).</p>'; return; }
-  // the service restarted into the new version: load the page again
-  if (updLast && updLast.busy && !st.busy && st.version !== updLast.version) { updLast = st; box.innerHTML = '<p class="unc-note">Aktualisiert auf Version ' + esc(st.version) + '. Die Seite wird neu geladen …</p>'; setTimeout(() => location.reload(), 2500); return; }
+  const run = updRun();
+  if (run && !st.busy) {
+    if (st.version === run.to) {
+      sessionStorage.removeItem('ugreen-upd'); sessionStorage.setItem('ugreen-upd-done', JSON.stringify({ v: st.version, at: Date.now() }));
+      box.innerHTML = stepper('done', null).replace('<div class="upd-bar indet"><span></span></div>', '') + `<p class="unc-note is-ok">✓ Aktualisierung abgeschlossen: Version ${esc(st.version)} läuft. Die Seite lädt neu …</p>`;
+      setTimeout(() => location.reload(), 2500); return;
+    }
+    if (Date.now() - run.at > 25000) { sessionStorage.removeItem('ugreen-upd'); st.failed = st.failed || 'Die Version hat sich nicht geändert' + (st.last_result && st.last_result !== 'ok' ? ': ' + st.last_result : '') + '.'; }
+  }
   updLast = st;
+  const doneNote = (() => { try { const d = JSON.parse(sessionStorage.getItem('ugreen-upd-done') || 'null'); return d && d.v === st.version && Date.now() - d.at < 180000 ? d : null; } catch (e) { return null; } })();
   const rel = (r, what) => (r ? `<div class="kv"><span>${what}</span><b>${esc(r.version)} <small class="unc-muted">vor ${ago(r.published)}</small></b></div>` : `<div class="kv"><span>${what}</span><b class="unc-muted">nicht gefunden</b></div>`);
   const ch = st.channel || '';
-  const busyText = { downloading: 'Lade das Paket herunter und prüfe die Prüfsumme …', installing: 'Installiere. Der Dienst startet neu, die Seite lädt dann von selbst …' }[st.busy];
   const btn = (label, attrs, primary) => `<button type="button" class="unc-btn${primary ? ' primary' : ''}" ${attrs}${st.busy || !st.enabled ? ' disabled' : ''}>${label}</button>`;
   const can = (r) => !!r;
   let acts = `<button type="button" class="unc-btn" data-upd="check"${st.busy ? ' disabled' : ''}>Nach Updates suchen</button>`;
@@ -748,10 +774,10 @@ function renderUpdate(st) {
     (st.error ? `<p class="unc-note is-warn">GitHub ist nicht erreichbar oder liefert nichts: ${esc(st.error)}</p>` : '') +
     (st.failed ? `<p class="unc-note is-warn">Die Aktualisierung ist fehlgeschlagen: ${esc(st.failed)}</p>` : '') +
     (st.last_result && st.last_result !== 'ok' ? `<p class="unc-note is-warn">Die letzte Installation meldete: ${esc(st.last_result)}</p>` : '') +
-    (busyText ? `<p class="unc-note">${busyText}</p>` : '') +
+    (doneNote ? `<p class="unc-note is-ok">✓ Aktualisierung abgeschlossen: Version ${esc(st.version)} läuft.</p>` : '') +
     (!st.enabled ? '<p class="unc-note">Der Wechsel aus der Oberfläche ist aus. Er braucht die Proxmox-Anmeldung (-auth) und den Schalter -update on; angemeldet ist nur root@pam berechtigt.</p>' : '') +
-    `<div class="ctl-row">${acts}</div>` +
-    (ch === 'next' && st.stable && verCmp(st.stable.version, st.version) < 0 ? `<p class="unc-note is-warn">Die neueste stabile Version ${esc(st.stable.version)} ist älter als dein Testkanal-Build: „Zurück zu stable“ spielt eine ältere Version ein, ohne die neueren Seiten.</p>` : '') + (ch === 'next' ? '<p class="unc-note is-warn">Du bist im Testkanal: der neueste Stand von „next“, nicht für den Dauerbetrieb. Deine Einstellungen bleiben erhalten, „Zurück zu stable“ geht jederzeit.</p>' : '<p class="unc-muted upd-small">Stable sind die Releases auf GitHub. Der Testkanal liefert den neuesten Stand von „next“, bevor er veröffentlicht ist; die Einstellungen bleiben beim Wechsel erhalten.</p>');
+    (st.busy ? stepper(st.busy, st) : `<div class="ctl-row">${acts}</div>`) +
+    (st.busy ? '' : (ch === 'next' && st.stable && verCmp(st.stable.version, st.version) < 0 ? `<p class="unc-note is-warn">Die neueste stabile Version ${esc(st.stable.version)} ist älter als dein Testkanal-Build: „Zurück zu stable“ spielt eine ältere Version ein, ohne die neueren Seiten.</p>` : '') + (ch === 'next' ? '<p class="unc-note is-warn">Du bist im Testkanal: der neueste Stand von „next“, nicht für den Dauerbetrieb. Deine Einstellungen bleiben erhalten, „Zurück zu stable“ geht jederzeit.</p>' : '<p class="unc-muted upd-small">Stable sind die Releases auf GitHub. Der Testkanal liefert den neuesten Stand von „next“, bevor er veröffentlicht ist; die Einstellungen bleiben beim Wechsel erhalten.</p>'));
 }
 
 const MODEL_STATUS = {
@@ -866,7 +892,8 @@ function bindEvents() {
     const r = await fetch('api/update', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(sw ? { action: 'switch', channel: ch } : { action: 'check' }) });
     const j = await r.json();
     if (!r.ok) { alert(j.error || 'Fehler'); b.disabled = false; return; }
-    renderUpdate(j); if (j.busy) { clearTimeout(updTimer); updTimer = setTimeout(loadUpdate, 1500); }
+    sessionStorage.removeItem('ugreen-upd-done'); sessionStorage.setItem('ugreen-upd', JSON.stringify({ to: j.target, at: Date.now() }));
+    renderUpdate(j); clearTimeout(updTimer); updTimer = setTimeout(loadUpdate, 700);
   });
   const touch = () => { dirty.led = true; paintPreview(); };
   const setColor = (keys, v) => { for (const k of keys) ledOf(k).color = v.toLowerCase(); touch(); };

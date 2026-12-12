@@ -7,7 +7,7 @@ const ico = (name) => `<span class="unc-ico">${U.icon(name)}</span>`;
 
 const VIEWS = [
   ['Cockpit', [['overview', 'Übersicht', 'home', 'Gehäuse, Kühlung und Temperaturen auf einen Blick.'], ['case', 'Gehäuse', 'box', 'Die Laufwerke im Einzelnen, die Rückseite und der Innenraum.'], ['sensors', 'Sensoren', 'thermo', 'Temperaturen, Platten und der Lüfterchip.']]],
-  ['Lüfter', [['fans', 'Lüfter', 'curve', 'Modus, Kurve und die Lüftersteuerung dieses Dienstes.']]],
+  ['Lüfter', [['fans', 'Lüfter', 'curve', 'Modus und Kurve. Gespeichert wird mit „Speichern“ unten.'], ['safety', 'Sicherheit', 'shield', 'Grenzen, die immer vor den Kurven gelten (nicht im BIOS-Modus).']]],
   ['LEDs', [['leds', 'LED-Übersicht', 'bulb', 'Farben, Effekte und Laufwerksstatus der Front-LEDs.'], ['drives', 'Laufwerksstatus', 'drives', 'Welche Platte in welchem Schacht steckt und was die LED dazu zeigt.'], ['night', 'Nachtmodus', 'clock', 'Die LEDs zu festen Zeiten dimmen oder ausschalten.']]],
   ['System', [['about', 'Über', 'info', 'Was der Dienst erkannt hat.']]],
 ];
@@ -64,6 +64,7 @@ function show(id) {
   const meta = VIEWS.flatMap(([, items]) => items).find((x) => x[0] === id);
   $('title').textContent = meta[1];
   $('subtitle').textContent = meta[3];
+  updateSaveBar();
 }
 
 // The look follows the system (light or dark) as long as nobody chose one; the button cycles Auto, Hell, Dunkel and remembers the choice.
@@ -102,13 +103,27 @@ function buildViews() {
        <article class="unc-card">${U.cardHead('Lüftersteuerung', { ico: 'gear' })}
          ${U.switchRow({ id: 'ctl-on', title: 'Lüftersteuerung dieses Dienstes einschalten', hint: '', hintId: 'ctl-state' })}
          <p class="unc-note" id="ctl-na" hidden>Für dieses Gerät gibt es keine Lüftersteuerung. Sie setzt eine bestätigte Verdrahtung voraus.</p></article>
-       <article class="unc-card">${U.cardHead('Lüftermodus', { ico: 'curve' })}<div class="unc-effects" id="modes"></div><p class="unc-muted" id="whytext"></p></article>
-       <article class="unc-card">${U.cardHead('Kurve', { ico: 'activity' })}
-         <div id="chart"></div><div id="points"></div>
-         <div class="ctl-row">${range('minpct', 0, 50, 20, '%')}<span>Niedrigste Drehzahl</span></div>
-         <div class="ctl-row">${range('limcpu', 70, 100, 90, '°C')}<span>CPU-Notfall-Grenze</span></div>
-         <div class="ctl-row">${range('limdisk', 40, 65, 55, '°C')}<span>Platten-Notfall-Grenze</span></div>
-         <div class="ctl-row">${U.btn({ label: 'Speichern', ico: 'check', tone: 'primary', attrs: 'id="save-fan"' })}<span id="msg-fan" role="status"></span></div></article>
+       <article class="unc-card" id="fan-main">
+         <div class="unc-fantiles" id="fan-tiles"></div>
+         <h3>Lüftermodus</h3>
+         <div class="unc-effects" id="modes"></div>
+         <p class="unc-muted" id="mode-desc"></p>
+         <div class="fan-curve-head"><h3 id="curve-title">Kurve</h3><span id="customize-wrap">${U.btn({ label: 'Diese Kurve anpassen', ico: 'pen', small: true, attrs: 'id="customize"' })}</span></div>
+         <p class="unc-muted" id="whytext"></p>
+         <div class="fan-curve-box"><div id="chart"></div><div id="points"></div></div>
+         <h3>Für alle Kurven</h3>
+         <div class="fan-all"><strong>Niedrigste Drehzahl</strong>
+           <div class="ctl-row">${range('minpct', 0, 50, 20, '%')}</div>
+           <p class="unc-muted">Kein Lüfter läuft langsamer als dies, auch wenn eine Kurve weniger sagt. Auf dem DXP2800 gilt zusätzlich die Untergrenze des Dienstes von 25 %.</p></div>
+         <p><button type="button" class="led-link" data-nav-go="safety">Notfall-Grenzen: Seite Sicherheit</button></p></article>
+     </section>`,
+    `<section class="unc-view" data-view="safety">
+       <article class="unc-card">${U.cardHead('Notfall: alle Lüfter auf 100 %', { ico: 'shield' })}
+         <div class="safe-row"><span class="safe-ico">${ico('chip')}</span><div class="safe-info"><strong>CPU</strong><small class="unc-muted" id="safe-cpu-now"></small><span id="safe-cpu-bar"></span></div>${range('limcpu', 70, 100, 90, '°C')}</div>
+         <div class="safe-row"><span class="safe-ico">${ico('drives')}</span><div class="safe-info"><strong>Festplatten</strong><small class="unc-muted" id="safe-disk-now"></small><span id="safe-disk-bar"></span></div>${range('limdisk', 40, 65, 55, '°C')}</div>
+         <p class="unc-note">Eine CPU-Temperatur, die nicht gelesen werden kann, setzt ebenfalls alle Lüfter auf 100 %.</p></article>
+       <article class="unc-card">${U.cardHead('Lüfter steht', { ico: 'alert' })}
+         <p class="unc-muted">Meldet der Lüfter, dem der Dienst eine Drehzahl vorgibt, 0 U/min, gibt der Dienst den Lüfterkopf an die Automatik des Chips zurück und zeigt die Warnung in der Lüftersteuerung.</p></article>
      </section>`,
     `<section class="unc-view" data-view="leds">
        <article class="unc-card">${U.cardHead('Front-LEDs', { ico: 'bulb' })}
@@ -198,6 +213,16 @@ function paintLedsOn(hero, looks) {
   hero.querySelectorAll('.unc-nbay .bar').forEach((bar, i) => apply(bar, looks['disk' + (i + 1)]));
 }
 
+function fanTiles(s) {
+  const mon = s.monitor && s.monitor.fans ? s.monitor.fans.filter((f) => f.confirmed && (f.rpm > 0 || f.header === 3)) : [];
+  const tiles = mon.length ? mon.map((f) => ({ id: 'h' + f.header, name: 'Gehäuselüfter ' + f.header, rpm: f.rpm, pct: f.duty_pct, auto: f.auto }))
+    : (s.fans || []).map((f) => ({ id: f.name, name: f.name, rpm: f.rpm, pct: f.pwm == null ? null : Math.round(f.pwm * 100 / 255), auto: null }));
+  return tiles.length ? tiles.map((f) => `<div class="unc-fantile ${f.rpm > 0 ? '' : 'stopped'}">${U.fanIcon({ id: f.id, rpm: f.rpm }, U.icon('fan'))}
+      <div class="unc-fantile-text"><strong>${esc(f.name)}</strong><span>${f.auto === true ? 'Automatik des Chips' : f.auto === false ? 'vom Dienst gesetzt' : ''}</span></div>
+      <div class="unc-fantile-val"><b>${f.rpm > 0 ? f.rpm + ' <small>U/min</small>' : 'Steht still'}</b><span>${f.pct == null ? '' : f.pct + ' %'}</span></div>${U.meter(f.pct || 0)}</div>`).join('')
+    : '<p class="unc-empty">Kein Lüfterchip erkannt. Der Dienst muss mit <code>-monitor</code> laufen.</p>';
+}
+
 function updateOverview(s) {
   const hw = s.hardware;
   const key = JSON.stringify(hw);
@@ -214,13 +239,7 @@ function updateOverview(s) {
   if (s.led) pills.push(U.pill({ tone: s.led.enabled ? 'ok' : 'plain', text: s.led.enabled ? 'LEDs: Dienst steuert' : 'LEDs: aus' }));
   $('ovfoot').innerHTML = `<div class="pillrow">${pills.join('')}</div>`;
 
-  const mon = s.monitor && s.monitor.fans ? s.monitor.fans.filter((f) => f.confirmed && (f.rpm > 0 || f.header === 3)) : [];
-  const tiles = mon.length ? mon.map((f) => ({ id: 'h' + f.header, name: 'Gehäuselüfter ' + f.header, rpm: f.rpm, pct: f.duty_pct, auto: f.auto }))
-    : (s.fans || []).map((f) => ({ id: f.name, name: f.name, rpm: f.rpm, pct: f.pwm == null ? null : Math.round(f.pwm * 100 / 255), auto: null }));
-  $('fantiles').innerHTML = tiles.length ? tiles.map((f) => `<div class="unc-fantile ${f.rpm > 0 ? '' : 'stopped'}">${U.fanIcon({ id: f.id, rpm: f.rpm }, U.icon('fan'))}
-      <div class="unc-fantile-text"><strong>${esc(f.name)}</strong><span>${f.auto === true ? 'Automatik des Chips' : f.auto === false ? 'vom Dienst gesetzt' : ''}</span></div>
-      <div class="unc-fantile-val"><b>${f.rpm > 0 ? f.rpm + ' <small>U/min</small>' : 'Steht still'}</b><span>${f.pct == null ? '' : f.pct + ' %'}</span></div>${U.meter(f.pct || 0)}</div>`).join('')
-    : '<p class="unc-empty">Kein Lüfterchip erkannt. Der Dienst muss mit <code>-monitor</code> laufen.</p>';
+  $('fantiles').innerHTML = fanTiles(s);
   $('fanhint').textContent = s.fan.target_pct == null ? 'Modus BIOS: der Dienst regelt nicht.' : `Die Kurve würde ${Math.round(s.fan.target_pct)} % einstellen: ${REASONS[s.fan.reason] || s.fan.reason}.`;
 
   const hot = (s.disks || []).reduce((m, d) => (d.temp_c != null && (m == null || d.temp_c > m) ? d.temp_c : m), null);
@@ -276,33 +295,79 @@ function updateSensors(s) {
   $('t-temps').innerHTML = `<div class="kv"><span>CPU</span><b>${fmt(s.cpu_c, '°C')}</b></div>` + temps.map((t, i) => `<div class="kv"><span>Chip-Eingang ${i + 1}</span><b>${t == null ? '–' : t + ' °C'}</b></div>`).join('');
 }
 
+const CH = { x0: 56, x1: 586, y0: 14, y1: 226, t0: 20, t1: 100 };
+const chX = (t) => CH.x0 + (Math.min(Math.max(t, CH.t0), CH.t1) - CH.t0) / (CH.t1 - CH.t0) * (CH.x1 - CH.x0);
+const chY = (v) => CH.y1 - Math.min(Math.max(v, 0), 100) / 100 * (CH.y1 - CH.y0);
+const MODE_TEXT = { bios: 'BIOS: Der Dienst regelt nicht, die Automatik des Chips bleibt am Lüfter.', quiet: 'Leise: zurückhaltend, ab 20 %. Die Kurve ist fest; zum Ändern „Diese Kurve anpassen“.', standard: 'Standard: ausgewogen, ab 25 %. Die Lüfter drehen bei Wärme sofort hoch und danach langsam herunter.', performance: 'Leistung: kühler und lauter, ab 35 %.', full: 'Volle Drehzahl: immer 100 %.', custom: 'Eigene Kurve: ziehe die Punkte im Diagramm oder trage Werte in die Tabelle ein.' };
+let dragging = -1;
+
 function renderChart(s) {
-  const c = cfg, X = (t) => 40 + (Math.min(Math.max(t, 30), 80) - 30) * 9.6, Y = (v) => 190 - v * 1.8;
-  const pts = curveOf(c);
-  let svg = `<svg class="curve" viewBox="0 0 540 230" role="img" aria-label="Lüfterkurve"><rect class="cv-bg" x="40" y="10" width="480" height="180"/>`;
-  svg += `<line class="cv-min" x1="40" x2="520" y1="${Y(c.min_pct)}" y2="${Y(c.min_pct)}"/>`;
-  if (pts) svg += `<polyline class="cv-ln" points="${[[30, pts[0][1]], ...pts, [80, pts[pts.length - 1][1]]].map(([t, v]) => X(t) + ',' + Y(Math.max(v, c.min_pct))).join(' ')}"/>`;
-  if (s && s.cpu_c != null) svg += `<line class="cv-now" x1="${X(s.cpu_c)}" x2="${X(s.cpu_c)}" y1="10" y2="190"/>`;
-  svg += [[30, 40], [50, 232], [70, 424]].map(([t, x]) => `<text class="cv-tx" x="${x}" y="208">${t} °C</text>`).join('') + '</svg>';
-  $('chart').innerHTML = svg;
+  const c = cfg, pts = curveOf(c), custom = c.mode === 'custom';
+  const box = $('chart');
+  if (!pts) { box.innerHTML = '<p class="unc-empty">Im BIOS-Modus gibt es keine Kurve: die Automatik des Chips regelt.</p>'; $('points').innerHTML = ''; return; }
+  let svg = `<svg class="curve${custom ? ' editable' : ''}" viewBox="0 0 620 262" role="img" aria-label="Lüfterkurve"><rect class="cv-bg" x="${CH.x0}" y="${CH.y0}" width="${CH.x1 - CH.x0}" height="${CH.y1 - CH.y0}"/>`;
+  for (const v of [0, 25, 50, 75, 100]) svg += `<line class="cv-grid" x1="${CH.x0}" x2="${CH.x1}" y1="${chY(v)}" y2="${chY(v)}"/><text class="cv-tx" x="${CH.x0 - 8}" y="${chY(v) + 4}" text-anchor="end">${v} %</text>`;
+  for (const t of [20, 40, 60, 80, 100]) svg += `<text class="cv-tx" x="${chX(t)}" y="${CH.y1 + 18}" text-anchor="middle">${t}°</text>`;
+  svg += `<rect class="cv-floor" x="${CH.x0}" y="${chY(c.min_pct)}" width="${CH.x1 - CH.x0}" height="${CH.y1 - chY(c.min_pct)}"/><line class="cv-min" x1="${CH.x0}" x2="${CH.x1}" y1="${chY(c.min_pct)}" y2="${chY(c.min_pct)}"/><text class="cv-warn" x="${CH.x0 + 6}" y="${chY(c.min_pct) + 15}">min ${c.min_pct} %</text>`;
+  svg += `<line class="cv-lim" x1="${chX(c.limits.cpu)}" x2="${chX(c.limits.cpu)}" y1="${CH.y0}" y2="${CH.y1}"/><text class="cv-lim-t" x="${chX(c.limits.cpu) - 5}" y="${CH.y0 + 12}" text-anchor="end">alle Lüfter 100 %</text>`;
+  const line = [[CH.t0, pts[0][1]], ...pts, [CH.t1, pts[pts.length - 1][1]]];
+  svg += `<polyline class="cv-ln" points="${line.map(([t, v]) => chX(t) + ',' + chY(Math.max(v, c.min_pct))).join(' ')}"/>`;
+  if (s && s.cpu_c != null) {
+    const target = s.fan && s.fan.target_pct != null ? Math.round(s.fan.target_pct) : null, x = chX(s.cpu_c);
+    svg += `<line class="cv-now" x1="${x}" x2="${x}" y1="${CH.y0}" y2="${CH.y1}"/>`;
+    if (target != null) svg += `<circle class="cv-dot" cx="${x}" cy="${chY(target)}" r="4.5"/><text class="cv-now-t" x="${x + (x > 460 ? -8 : 8)}" y="${chY(target) - 9}" text-anchor="${x > 460 ? 'end' : 'start'}">jetzt ${Math.round(s.cpu_c)}° → ${target} %</text>`;
+  }
+  svg += pts.map(([t, v], i) => `<circle class="cv-pt${custom ? ' drag' : ''}" data-pt="${i}" cx="${chX(t)}" cy="${chY(v)}" r="${custom ? 7 : 4.5}"/>`).join('');
+  box.innerHTML = svg + '</svg>';
+  if (custom && dragging < 0) renderPoints(false);
+}
+
+function renderPoints(force) {
+  const box = $('points');
+  if (cfg.mode !== 'custom') { box.innerHTML = ''; return; }
+  if (!force && box.dataset.n === String(cfg.points.length) && box.querySelector('input')) { cfg.points.forEach((p, i) => { const t = $('pt-t' + i), v = $('pt-v' + i); if (t && document.activeElement !== t) t.value = p.temp; if (v && document.activeElement !== v) v.value = p.pct; }); return; }
+  box.dataset.n = String(cfg.points.length);
+  box.innerHTML = `<table class="unc-table pts"><thead><tr><th></th><th>°C</th><th>%</th><th></th></tr></thead><tbody>${cfg.points.map((p, i) => `<tr><td>${i + 1}</td><td><input class="num" id="pt-t${i}" type="number" min="0" max="120" value="${p.temp}" data-ptt="${i}" aria-label="Temperatur Punkt ${i + 1}"></td><td><input class="num" id="pt-v${i}" type="number" min="0" max="100" value="${p.pct}" data-ptv="${i}" aria-label="Drehzahl Punkt ${i + 1}"></td><td>${cfg.points.length > 2 ? `<button type="button" class="unc-btn small" data-ptdel="${i}" aria-label="Punkt ${i + 1} entfernen">Entfernen</button>` : ''}</td></tr>`).join('')}</tbody></table>
+    <div class="ctl-row"><button type="button" class="unc-btn small" id="pt-add">Punkt hinzufügen</button></div>`;
+}
+
+function dragPoint(e) {
+  const svg = $('chart').querySelector('svg');
+  if (!svg || dragging < 0) return;
+  const r = svg.getBoundingClientRect(), k = 620 / r.width;
+  const x = (e.clientX - r.left) * k, y = (e.clientY - r.top) * k, pts = cfg.points, i = dragging;
+  const lo = i > 0 ? pts[i - 1].temp + 1 : CH.t0, hi = i < pts.length - 1 ? pts[i + 1].temp - 1 : CH.t1;
+  pts[i].temp = Math.min(Math.max(Math.round(CH.t0 + (x - CH.x0) / (CH.x1 - CH.x0) * (CH.t1 - CH.t0)), lo), hi);
+  pts[i].pct = Math.min(Math.max(Math.round((CH.y1 - y) / (CH.y1 - CH.y0) * 100), 0), 100);
+  setDirty();
+  renderChart(status);
+  renderPoints(false);
+}
+
+function setDirty() { dirty.fan = true; updateSaveBar(); }
+
+function updateSaveBar() {
+  const bar = $('savebar');
+  bar.hidden = !(dirty.fan && (view === 'fans' || view === 'safety'));
 }
 
 function buildFanForm() {
   $('modes').innerHTML = MODES.map(([k, n, i, sub]) => `<button type="button" class="unc-effect ${cfg.mode === k ? 'active' : ''}" data-mode="${k}">${U.icon(i)}<strong>${n}</strong><small>${sub}</small></button>`).join('');
-  const box = $('points');
-  box.innerHTML = cfg.mode === 'custom' ? cfg.points.map((p, i) => `<div class="ctl-row">${range('pt' + i, 0, 100, p.pct, '%')}<span>bei ${p.temp} °C</span></div>`).join('')
-    : '<p class="unc-muted">Die Kurve dieses Modus ist fest. Für eigene Werte „Eigene Kurve“ wählen.</p>';
-  cfg.points.forEach((p, i) => { const r = $('pt' + i); if (r) bindRange(r, 'fan', (v) => { p.pct = v; renderChart(status); }); });
-  for (const [id, set, val] of [['minpct', (v) => (cfg.min_pct = v), cfg.min_pct], ['limcpu', (v) => (cfg.limits.cpu = v), cfg.limits.cpu], ['limdisk', (v) => (cfg.limits.disk = v), cfg.limits.disk]]) {
+  $('mode-desc').textContent = MODE_TEXT[cfg.mode] || '';
+  $('curve-title').textContent = 'Kurve: ' + MODES.find((m) => m[0] === cfg.mode)[1];
+  $('customize-wrap').hidden = !['quiet', 'standard', 'performance', 'full'].includes(cfg.mode);
+  for (const [id, set, val] of [['minpct', (v) => { cfg.min_pct = v; renderChart(status); }, cfg.min_pct], ['limcpu', (v) => { cfg.limits.cpu = v; renderChart(status); }, cfg.limits.cpu], ['limdisk', (v) => { cfg.limits.disk = v; }, cfg.limits.disk]]) {
     const r = $(id); r.value = val; bindRange(r, 'fan', set);
   }
   renderChart(status);
+  renderPoints(true);
+  updateSaveBar();
 }
 
 function bindRange(r, group, set) {
   const out = $(r.id + '-value'), unit = out.textContent.replace(/^[\d.]+\s*/, '');
   fill(r); out.textContent = r.value + ' ' + unit;
-  r.oninput = () => { set(+r.value); fill(r); out.textContent = r.value + ' ' + unit; dirty[group] = true; };
+  r.oninput = () => { set(+r.value); fill(r); out.textContent = r.value + ' ' + unit; dirty[group] = true; updateSaveBar(); };
 }
 
 function updateFans(s) {
@@ -313,6 +378,14 @@ function updateFans(s) {
     $('ctl-on').checked = !!s.config.control;
     $('ctl-state').textContent = c.error ? 'Fehler: ' + c.error : c.stalled ? 'Lüfter steht: der Chip regelt wieder selbst' : c.active ? `Regelt: Ziel ${c.target_pct} %, eingestellt ${c.applied_pct} %` : c.enabled ? 'An, wartet (Modus BIOS gibt den Lüfter an den Chip zurück)' : 'Aus: die Automatik des Chips regelt';
   }
+  $('fan-tiles').innerHTML = fanTiles(s);
+  const hot = (s.disks || []).reduce((m, d) => (d.temp_c != null && (m == null || d.temp_c > m) ? d.temp_c : m), null);
+  const safe = (id, now, limit) => {
+    const gap = now == null ? null : Math.round(limit - now);
+    $('safe-' + id + '-now').textContent = now == null ? 'gerade nicht lesbar' : `jetzt ${Math.round(now)} °C · ${gap > 0 ? gap + ' °C Reserve' : 'Grenze erreicht'}`;
+    $('safe-' + id + '-bar').innerHTML = U.meter(now == null ? 0 : Math.min(100, Math.round(now * 100 / limit)), gap != null && gap <= 5 ? 'bad' : gap != null && gap <= 10 ? 'warn' : '');
+  };
+  safe('cpu', s.cpu_c, cfg.limits.cpu); safe('disk', hot, cfg.limits.disk);
   $('whytext').textContent = s.fan.target_pct == null ? 'BIOS-Modus: der Dienst regelt nicht.' : `Die Kurve gibt ${Math.round(s.fan.target_pct)} % vor: ${REASONS[s.fan.reason] || s.fan.reason}.`;
   if (!dirty.fan) { if (!built.fan || JSON.stringify(cfg) !== built.fan) { built.fan = JSON.stringify(cfg); buildFanForm(); } else renderChart(s); } else renderChart(s);
 }
@@ -480,8 +553,39 @@ function bindEvents() {
     applyTheme();
   };
   lightMq.addEventListener('change', applyTheme);
-  $('modes').onclick = (e) => { const b = e.target.closest('[data-mode]'); if (!b) return; cfg.mode = b.dataset.mode; if (cfg.mode === 'custom' && !cfg.points.length) cfg.points = PRESETS.standard.map(([temp, pct]) => ({ temp, pct })); dirty.fan = true; built.fan = ''; buildFanForm(); };
-  $('save-fan').onclick = async () => { const r = await post(cfg); $('msg-fan').textContent = r.ok ? 'Gespeichert' : r.body.error; if (r.ok) { cfg = r.body; dirty.fan = false; built.fan = ''; } };
+  const toCustom = () => { const from = curveOf(cfg); if (from) cfg.points = from.map(([temp, pct]) => ({ temp, pct })); else if (!cfg.points.length) cfg.points = PRESETS.standard.map(([temp, pct]) => ({ temp, pct })); if (cfg.points.length < 2) cfg.points = [{ temp: 40, pct: 40 }, { temp: 70, pct: 100 }]; };
+  $('modes').onclick = (e) => { const b = e.target.closest('[data-mode]'); if (!b) return; if (b.dataset.mode === 'custom') toCustom(); cfg.mode = b.dataset.mode; dirty.fan = true; built.fan = ''; buildFanForm(); };
+  $('customize').onclick = () => { toCustom(); cfg.mode = 'custom'; dirty.fan = true; built.fan = ''; buildFanForm(); };
+  $('chart').addEventListener('pointerdown', (e) => {
+    const c = e.target.closest('[data-pt]');
+    if (!c || cfg.mode !== 'custom') return;
+    e.preventDefault(); dragging = +c.dataset.pt;
+    const up = () => { dragging = -1; window.removeEventListener('pointermove', dragPoint); window.removeEventListener('pointerup', up); renderPoints(false); };
+    window.addEventListener('pointermove', dragPoint); window.addEventListener('pointerup', up);
+  });
+  $('points').addEventListener('input', (e) => {
+    const t = e.target;
+    if (t.dataset.ptt !== undefined) cfg.points[+t.dataset.ptt].temp = +t.value;
+    if (t.dataset.ptv !== undefined) cfg.points[+t.dataset.ptv].pct = Math.min(100, Math.max(0, +t.value));
+    setDirty(); renderChart(status);
+  });
+  $('points').addEventListener('click', (e) => {
+    const d = e.target.closest('[data-ptdel]');
+    if (d) { cfg.points.splice(+d.dataset.ptdel, 1); setDirty(); renderChart(status); renderPoints(true); }
+    if (e.target.id === 'pt-add') {
+      const p = cfg.points, last = p[p.length - 1], prev = p[p.length - 2];
+      const t = Math.min(prev ? Math.round((prev.temp + last.temp) / 2) : last.temp - 10, last.temp - 1);
+      p.splice(p.length - 1, 0, { temp: prev && t > prev.temp ? t : last.temp - 5, pct: Math.round(prev ? (prev.pct + last.pct) / 2 : last.pct) });
+      setDirty(); renderChart(status); renderPoints(true);
+    }
+  });
+  document.addEventListener('click', (e) => { const g = e.target.closest('[data-nav-go]'); if (g) show(g.dataset.navGo); });
+  $('discard-fan').onclick = () => { cfg = JSON.parse(JSON.stringify(status.config)); dirty.fan = false; built.fan = ''; $('save-msg').textContent = 'Ungespeicherte Änderungen'; buildFanForm(); };
+  $('save-fan').onclick = async () => {
+    const r = await post(cfg);
+    if (r.ok) { cfg = r.body; dirty.fan = false; dirty.led = false; built.fan = ''; built.led = ''; $('save-msg').textContent = 'Ungespeicherte Änderungen'; updateSaveBar(); }
+    else $('save-msg').textContent = 'Nicht gespeichert: ' + r.body.error;
+  };
   $('ctl-on').onchange = async (e) => {
     const want = e.target.checked;
     if (want && !confirm('Der Dienst schreibt dann alle 2 Sekunden in den Lüfterchip und gibt die Werte beim Beenden an den Chip zurück. Einschalten?')) { e.target.checked = false; return; }

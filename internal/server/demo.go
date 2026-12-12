@@ -1,7 +1,9 @@
 package server
 
 import (
+	"fmt"
 	"math"
+	"sync"
 	"time"
 
 	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/control"
@@ -63,9 +65,31 @@ func (d Demo) Control() *control.Status {
 	return &control.Status{Enabled: true, Active: true, TargetPct: &t, AppliedPct: &a, Reason: "curve follows the CPU"}
 }
 
+var demoIdent sync.Map // bay LED to the moment its identify blink ends
+
 func (d Demo) LED() *led.Status {
-	return &led.Status{Enabled: true, Mode: "status", Looks: map[string]string{
-		"power": "#ffffff static", "netdev": "#2f7fd1 static", "disk1": "#2e9d4f static", "disk2": "#e0a000 static"}}
+	st := &led.Status{Enabled: true, Mode: "status", Looks: map[string]string{
+		"power": "#ffffff static", "netdev": "#2f7fd1 static", "disk1": "#2e9d4f static", "disk2": "#e0a000 static"}, Identify: map[string]int{}}
+	demoIdent.Range(func(k, v any) bool {
+		if left := int((time.Until(v.(time.Time)) + time.Second - 1) / time.Second); left > 0 {
+			st.Identify[k.(string)] = left
+			st.Looks[k.(string)] = "#ffffff blink"
+		}
+		return true
+	})
+	return st
+}
+
+func (d Demo) Identify(name string, on bool) error {
+	if name != "disk1" && name != "disk2" {
+		return fmt.Errorf("%q is not a bay LED", name)
+	}
+	if on {
+		demoIdent.Store(name, time.Now().Add(led.IdentifyFor))
+	} else {
+		demoIdent.Delete(name)
+	}
+	return nil
 }
 
 func (d Demo) Hardware() *sensors.Hardware {

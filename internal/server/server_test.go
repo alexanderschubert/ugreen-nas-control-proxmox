@@ -296,3 +296,32 @@ func TestPlusInTicketSurvives(t *testing.T) {
 		t.Errorf("a + in the signature must survive the renewal: %q", why)
 	}
 }
+
+func TestIdentifyRoute(t *testing.T) {
+	ts, _ := newServer(t)
+	defer ts.Close()
+	post := func(body string) int {
+		resp, err := http.Post(ts.URL+"/api/led/identify", "application/json", strings.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return resp.StatusCode
+	}
+	if c := post(`{"led":"disk1","on":true}`); c != 200 {
+		t.Errorf("identify gave %d", c)
+	}
+	resp, _ := http.Get(ts.URL + "/api/status")
+	var s Status
+	json.NewDecoder(resp.Body).Decode(&s)
+	if s.LEDState == nil || s.LEDState.Identify["disk1"] == 0 {
+		t.Errorf("status shows no running identify: %+v", s.LEDState)
+	}
+	if c := post(`{"led":"disk1","on":false}`); c != 200 {
+		t.Errorf("stop gave %d", c)
+	}
+	for _, bad := range []string{`{"led":"power","on":true}`, `{"led":"disk1","on":true,"x":1}`, `nonsense`} {
+		if c := post(bad); c != 400 {
+			t.Errorf("%s gave %d", bad, c)
+		}
+	}
+}

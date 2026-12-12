@@ -4,6 +4,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"log"
@@ -65,6 +66,13 @@ func (r real) LED() *led.Status {
 	}
 	st := r.leds.Status()
 	return &st
+}
+
+func (r real) Identify(name string, on bool) error {
+	if r.leds == nil {
+		return errors.New("LED control is not available on this device")
+	}
+	return r.leds.Identify(name, on)
 }
 
 func (r real) Disks() []sensors.Disk { return r.disks.Get() }

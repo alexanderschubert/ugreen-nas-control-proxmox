@@ -286,9 +286,13 @@ function updateOverview(s) {
   const nvme = (s.hardware && s.hardware.nvme) || [];
   const warmSsd = (n) => (n.readings || []).some((r) => r.c >= TEMP_AT.nvme[0]) || (n.temp != null && n.temp >= TEMP_AT.nvme[0]);
   const m2 = nvme.map((n) => `<span class="ov-m2">${ico('m2')}<small>${esc((n.slot || 'm2').toUpperCase().replace('M2-', 'M.2-'))}</small>${tempB(n.temp, 'nvme')}${warmSsd(n) ? `<span class="ov-warn" title="Ein Sensor der SSD ist warm">${ico('alert')}</span>` : ''}</span>`).join('');
-  const l = s.config.led, ledText = s.led && s.led.enabled ? `LEDs ${l.mode === 'manual' ? 'Manuell' : 'Status'} · ${l.brightness} %${l.night.enabled ? ' · Nachtmodus ' + String(l.night.from).padStart(2, '0') + '–' + String(l.night.to).padStart(2, '0') : ''}` : 'LEDs aus';
+  const l = s.config.led, hr = (h) => String(h).padStart(2, '0') + ':00', night = !!(s.led && s.led.enabled && s.led.night);
+  const ledText = s.led && s.led.enabled ? (night ? `LEDs · Nachtmodus aktiv bis ${hr(l.night.to)}${l.night.brightness === 0 ? ', aus' : ', ' + l.night.brightness + ' %'}` : `LEDs ${l.mode === 'manual' ? 'Manuell' : 'Status'} · ${l.brightness} %${l.night.enabled ? ' · Nachtmodus ' + hr(l.night.from) + '–' + hr(l.night.to) : ''}`) : 'LEDs aus';
+  const np = $('night');
+  np.hidden = !night;
+  if (night) np.innerHTML = `${ico('clock')} Nachtmodus bis ${hr(l.night.to)}`;
   $('ovfoot').innerHTML = (m2 ? `<div class="ov-m2row">${m2}</div>` : '') +
-    `<div class="ov-linkrow"><button type="button" class="led-link" data-nav-go="drives">Laufwerksdetails</button><span class="pillrow">${s.control ? U.pill({ tone: s.control.active ? 'ok' : 'plain', text: s.control.active ? 'Lüfter: Dienst regelt' : 'Lüfter: Chip-Automatik' }) : ''}${s.led ? `<button type="button" class="unc-pill is-btn${s.led.enabled ? ' is-ok' : ''}" data-nav-go="leds">${ico('bulb')} ${esc(ledText)}</button>` : ''}</span></div>`;
+    `<div class="ov-linkrow"><button type="button" class="led-link" data-nav-go="drives">Laufwerksdetails</button><span class="pillrow">${s.control ? U.pill({ tone: s.control.active ? 'ok' : 'plain', text: s.control.active ? 'Lüfter: Dienst regelt' : 'Lüfter: Chip-Automatik' }) : ''}${s.led ? `<button type="button" class="unc-pill is-btn${night ? ' is-night' : s.led.enabled ? ' is-ok' : ''}" data-nav-go="leds">${ico('bulb')} ${esc(ledText)}</button>` : ''}</span></div>`;
 
   $('fantiles').innerHTML = fanTiles(s);
   $('fanhint').textContent = s.fan.target_pct == null ? 'Modus BIOS: der Dienst regelt nicht.' : `Die Kurve würde ${Math.round(s.fan.target_pct)} % einstellen: ${REASONS[s.fan.reason] || s.fan.reason}.`;

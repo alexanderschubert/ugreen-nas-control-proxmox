@@ -130,7 +130,7 @@ function buildViews() {
          ${U.switchRow({ id: 'led-on', title: 'Front-LEDs mit diesem Dienst steuern', hint: '', hintId: 'led-state' })}
          <p class="unc-note" id="led-na" hidden>Für dieses Gerät gibt es keine LED-Steuerung.</p>
          <p class="unc-muted">Beim Ausschalten behalten die LEDs ihren letzten Zustand, bis der Strom getrennt wird.</p></article>
-       <div id="led-body">
+       <div id="led-body" class="led-grid"><div class="led-col">
          <article class="unc-card"><h2 id="led-mode-title">Modus</h2>
            <select id="led-mode" aria-labelledby="led-mode-title"><option value="status">Laufwerksstatus anzeigen</option><option value="manual">Manuell</option></select>
            <p class="unc-muted" id="led-mode-hint"></p></article>
@@ -149,11 +149,12 @@ function buildViews() {
            <div id="led-drives"></div>
            <details class="led-bays"><summary>Einzelne Schächte</summary><div id="led-bays"></div></details>
            <div id="fx-drv-wrap"><h3>Effekt</h3><div class="unc-effects" id="fx-drv"></div></div></article>
+         </div><div class="led-col led-side">
          <article class="unc-card"><h2>Vorschau</h2>
            <div class="unc-hero led-preview" id="led-hero"></div>
            <p class="unc-muted" id="led-night-note" hidden></p>
            <div class="ctl-row">${U.btn({ label: 'Speichern', ico: 'check', tone: 'primary', attrs: 'id="save-led"' })}${U.btn({ label: 'Auf Standard zurücksetzen', ico: 'reset', attrs: 'id="reset-led"' })}<span id="msg-led" role="status"></span></div></article>
-       </div>
+         </div></div>
      </section>`,
     `<section class="unc-view" data-view="drives">
        <article class="unc-card">${U.cardHead('Zuordnung und Status', { ico: 'drives' })}

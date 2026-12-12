@@ -115,3 +115,12 @@ svg.curve.editable { touch-action: none; user-select: none; }
 .unc .led-link { color: var(--unc-accent); text-decoration: underline; background: none; border: 0; padding: 0; cursor: pointer; font: inherit; }
 svg.curve .cv-floor { stroke: none; }
 svg.curve .cv-bg { stroke: var(--unc-border); }
+/* LED overview: like the plugin, the preview sits beside the settings when there is room. */
+#views { container-type: inline-size; container-name: views; }
+.led-grid { margin-top: var(--card-gap, 20px); display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--card-gap, 20px); align-items: start; }
+.led-col { display: grid; gap: var(--card-gap, 20px); min-width: 0; }
+.led-col > .unc-card, .led-col > article { margin: 0; }
+@container views (min-width: 1000px) {
+  .led-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .led-side { position: sticky; top: 16px; }
+}

@@ -112,7 +112,7 @@ func TestDownloadVerifies(t *testing.T) {
 	g := newGitHub(t)
 	c := g.client(t, okRun("ugreen-nas-control-pbs", "1.1.0"))
 	rel, _ := c.Latest(context.Background(), Stable)
-	path, err := c.Download(context.Background(), rel)
+	path, err := c.Download(context.Background(), rel, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -125,7 +125,7 @@ func TestDownloadVerifies(t *testing.T) {
 
 	bad := rel
 	bad.SHA256 = strings.Repeat("a", 64)
-	if _, err := c.Download(context.Background(), bad); err == nil || !strings.Contains(err.Error(), "SHA-256") {
+	if _, err := c.Download(context.Background(), bad, nil); err == nil || !strings.Contains(err.Error(), "SHA-256") {
 		t.Errorf("a wrong sum is refused: %v", err)
 	}
 	if _, err := os.Stat(path); err == nil {
@@ -141,14 +141,14 @@ func TestDownloadVerifies(t *testing.T) {
 	} {
 		r := rel
 		mod(&r)
-		if _, err := c.Download(context.Background(), r); err == nil {
+		if _, err := c.Download(context.Background(), r, nil); err == nil {
 			t.Errorf("%s must be refused", name)
 		}
 	}
 	// the control data of the package is checked as well
 	for _, w := range []Runner{okRun("some-other-package", "1.1.0"), okRun("ugreen-nas-control-pbs", "9.9.9"), okRun("ugreen-nas-control-pve", "1.1.0")} {
 		c2 := g.client(t, w)
-		if _, err := c2.Download(context.Background(), rel); err == nil {
+		if _, err := c2.Download(context.Background(), rel, nil); err == nil {
 			t.Error("a package with other control data is refused")
 		}
 	}
@@ -189,7 +189,7 @@ func TestInstallStartsATransientUnit(t *testing.T) {
 	}
 	c := g.client(t, run)
 	rel, _ := c.Latest(context.Background(), Stable)
-	if err := c.Install(context.Background(), rel); err != nil {
+	if err := c.Install(context.Background(), rel, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	last := calls[len(calls)-1]
@@ -260,5 +260,38 @@ func TestStateErrorWhenGitHubIsNotReachable(t *testing.T) {
 	st := m.State(context.Background())
 	if st.Error == "" || !strings.Contains(st.Error, "public") || st.Stable != nil {
 		t.Errorf("a 404 says the repository may be private: %+v", st)
+	}
+}
+
+func TestProgressAndStages(t *testing.T) {
+	g := newGitHub(t)
+	c := g.client(t, okRun("ugreen-nas-control-pbs", "1.1.0"))
+	rel, _ := c.Latest(context.Background(), Stable)
+	var seen []int64
+	if _, err := c.Download(context.Background(), rel, func(n int64) { seen = append(seen, n) }); err != nil {
+		t.Fatal(err)
+	}
+	if len(seen) == 0 || seen[len(seen)-1] != rel.Size {
+		t.Errorf("the progress ends at the size %d: %v", rel.Size, seen)
+	}
+	for i := 1; i < len(seen); i++ {
+		if seen[i] < seen[i-1] {
+			t.Errorf("the progress never goes back: %v", seen)
+		}
+	}
+	// the script says what it is doing; the manager shows it
+	script := c.Script("/x/y.deb")
+	for _, want := range []string{"echo installing >", "echo restarting >", "/stage"} {
+		if !strings.Contains(script, want) {
+			t.Errorf("the script lacks %q:\n%s", want, script)
+		}
+	}
+	m := &Manager{Client: c, Current: "1.0.0", Enabled: true, TTL: time.Hour, busy: "installing"}
+	if st := m.State(context.Background()); st.Busy != "installing" {
+		t.Errorf("no stage file yet: %+v", st)
+	}
+	os.WriteFile(filepath.Join(c.Dir, "stage"), []byte("restarting\n"), 0o600)
+	if st := m.State(context.Background()); st.Busy != "restarting" {
+		t.Errorf("the script is restarting the service: %+v", st)
 	}
 }

@@ -221,7 +221,7 @@ func (c Client) check(rel Release) error {
 }
 
 // Download fetches the package, checks size and sum and the control data of the package itself, and returns the path of the file.
-func (c Client) Download(ctx context.Context, rel Release) (string, error) {
+func (c Client) Download(ctx context.Context, rel Release, progress func(done int64)) (string, error) {
 	if err := c.check(rel); err != nil {
 		return "", err
 	}
@@ -247,7 +247,7 @@ func (c Client) Download(ctx context.Context, rel Release) (string, error) {
 		return "", err
 	}
 	h := sha256.New()
-	n, err := io.Copy(io.MultiWriter(f, h), io.LimitReader(resp.Body, rel.Size+1))
+	n, err := io.Copy(io.MultiWriter(f, h, &counter{fn: progress}), io.LimitReader(resp.Body, rel.Size+1))
 	if cerr := f.Close(); err == nil {
 		err = cerr
 	}
@@ -282,6 +282,20 @@ func (c Client) Download(ctx context.Context, rel Release) (string, error) {
 	return path, nil
 }
 
+// counter reports how many bytes were written.
+type counter struct {
+	n  int64
+	fn func(int64)
+}
+
+func (c *counter) Write(p []byte) (int, error) {
+	c.n += int64(len(p))
+	if c.fn != nil {
+		c.fn(c.n)
+	}
+	return len(p), nil
+}
+
 // Script is what the transient unit runs: install the package, put the page into the web interface again if it was there, restart the
 // service, remove the file, and leave a line about the result for the page.
 func (c Client) Script(path string) string {
@@ -291,18 +305,23 @@ func (c Client) Script(path string) string {
 	if c.GuiState != "" {
 		gui = fmt.Sprintf("if [ -f %s ]; then /usr/bin/ugreen-nas-proxmox -gui-install || true; fi; ", shellQuote(c.GuiState))
 	}
-	return fmt.Sprintf("if dpkg -i %s; then %ssystemctl restart ugreen-nas-control-proxmox; echo ok > %s; else echo 'dpkg failed' > %s; fi; rm -f %s", q, gui, result, result, q)
+	stage := shellQuote(filepath.Join(c.Dir, "stage"))
+	return fmt.Sprintf("echo installing > %s; if dpkg -i %s; then %secho restarting > %s; systemctl restart ugreen-nas-control-proxmox; echo ok > %s; else echo 'dpkg failed' > %s; fi; rm -f %s %s", stage, q, gui, stage, result, result, q, stage)
 }
 
 func shellQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
 
 // Install downloads the package and starts the installation in a transient unit that survives the restart of the service.
-func (c Client) Install(ctx context.Context, rel Release) error {
-	path, err := c.Download(ctx, rel)
+func (c Client) Install(ctx context.Context, rel Release, progress func(done int64), stage func(string)) error {
+	path, err := c.Download(ctx, rel, progress)
 	if err != nil {
 		return err
 	}
 	_ = os.Remove(filepath.Join(c.Dir, "result"))
+	_ = os.Remove(filepath.Join(c.Dir, "stage"))
+	if stage != nil {
+		stage("installing")
+	}
 	if _, err := c.Run(ctx, "systemd-run", "--unit=ugreen-nas-update", "--collect", "--no-block", "/bin/sh", "-c", c.Script(path)); err != nil {
 		os.Remove(path)
 		return fmt.Errorf("cannot start the installation: %w", err)
@@ -313,6 +332,15 @@ func (c Client) Install(ctx context.Context, rel Release) error {
 // Result is what the last installation left: "ok", an error line or "" when there is none.
 func (c Client) Result() string {
 	b, err := os.ReadFile(filepath.Join(c.Dir, "result"))
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(b))
+}
+
+// Stage is what the installation script says it is doing: "installing", "restarting" or "".
+func (c Client) Stage() string {
+	b, err := os.ReadFile(filepath.Join(c.Dir, "stage"))
 	if err != nil {
 		return ""
 	}
@@ -330,8 +358,11 @@ type Manager struct {
 	next    *Release
 	checked time.Time
 	err     string
-	busy    string // what is going on: "", "downloading" or "installing"
+	busy    string // what is going on: "", "downloading", "verifying", "installing" or "restarting"
+	done    int64  // bytes downloaded so far
+	total   int64  // bytes to download
 	failed  string
+	target  string // the version being installed
 }
 
 // State is what the page shows.
@@ -346,6 +377,9 @@ type State struct {
 	Checked      int64    `json:"checked_at,omitempty"`
 	Error        string   `json:"error,omitempty"`
 	Busy         string   `json:"busy,omitempty"`
+	Done         int64    `json:"done,omitempty"`   // bytes downloaded
+	Total        int64    `json:"total,omitempty"`  // bytes to download
+	Target       string   `json:"target,omitempty"` // the version being installed
 	Failed       string   `json:"failed,omitempty"`
 	LastResult   string   `json:"last_result,omitempty"`
 	UpdateOnThis bool     `json:"update_available"` // a newer package exists on the channel this version is on
@@ -361,8 +395,12 @@ func (m *Manager) State(ctx context.Context) State {
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	busy := m.busy
+	if busy == "installing" && m.Client.Stage() == "restarting" {
+		busy = "restarting"
+	}
 	st := State{Enabled: m.Enabled, Version: m.Current, Channel: ChannelOf(m.Current), Flavor: m.Client.Flavor, Repo: m.Client.Repo, Stable: m.stable, Next: m.next,
-		Error: m.err, Busy: m.busy, Failed: m.failed, LastResult: m.Client.Result()}
+		Error: m.err, Busy: busy, Done: m.done, Total: m.total, Target: m.target, Failed: m.failed, LastResult: m.Client.Result()}
 	if !m.checked.IsZero() {
 		st.Checked = m.checked.Unix()
 	}
@@ -426,12 +464,23 @@ func (m *Manager) Switch(ch Channel) error {
 		return fmt.Errorf("no %s package known: check for updates first", ch)
 	}
 	r := *rel
-	m.busy, m.failed = "downloading", ""
+	m.busy, m.failed, m.done, m.total, m.target = "downloading", "", 0, r.Size, r.Version
 	m.mu.Unlock()
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 		defer cancel()
-		err := m.Client.Install(ctx, r)
+		err := m.Client.Install(ctx, r, func(n int64) {
+			m.mu.Lock()
+			m.done = n
+			if n >= m.total && m.busy == "downloading" {
+				m.busy = "verifying"
+			}
+			m.mu.Unlock()
+		}, func(st string) {
+			m.mu.Lock()
+			m.busy = st
+			m.mu.Unlock()
+		})
 		m.mu.Lock()
 		defer m.mu.Unlock()
 		if err != nil {

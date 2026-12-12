@@ -8,7 +8,7 @@ const ico = (name) => `<span class="unc-ico">${U.icon(name)}</span>`;
 const VIEWS = [
   ['Cockpit', [['overview', 'Übersicht', 'home', 'Gehäuse, Kühlung und Temperaturen auf einen Blick.'], ['case', 'Gehäuse', 'box', 'Die Laufwerke im Einzelnen, die Rückseite und der Innenraum.'], ['sensors', 'Sensoren', 'thermo', 'Temperaturen, Platten und der Lüfterchip.']]],
   ['Lüfter', [['fans', 'Lüfter', 'curve', 'Modus, Kurve und die Lüftersteuerung dieses Dienstes.']]],
-  ['LEDs', [['leds', 'LED-Übersicht', 'bulb', 'Farben, Effekte und Laufwerksstatus der Front-LEDs.'], ['night', 'Nachtmodus', 'clock', 'Die LEDs zu festen Zeiten dimmen oder ausschalten.']]],
+  ['LEDs', [['leds', 'LED-Übersicht', 'bulb', 'Farben, Effekte und Laufwerksstatus der Front-LEDs.'], ['drives', 'Laufwerksstatus', 'drives', 'Welche Platte in welchem Schacht steckt und was die LED dazu zeigt.'], ['night', 'Nachtmodus', 'clock', 'Die LEDs zu festen Zeiten dimmen oder ausschalten.']]],
   ['System', [['about', 'Über', 'info', 'Was der Dienst erkannt hat.']]],
 ];
 const MODES = [['bios', 'BIOS', 'bios', 'Feste Werte, keine Regelung'], ['quiet', 'Leise', 'leaf', 'Zurückhaltend, ab 20 %'], ['standard', 'Standard', 'gauge', 'Ausgewogen, ab 25 %'],
@@ -128,6 +128,16 @@ function buildViews() {
            <p class="unc-muted" id="led-night-note" hidden></p>
            <div class="ctl-row">${U.btn({ label: 'Speichern', ico: 'check', tone: 'primary', attrs: 'id="save-led"' })}${U.btn({ label: 'Auf Standard zurücksetzen', ico: 'reset', attrs: 'id="reset-led"' })}<span id="msg-led" role="status"></span></div></article>
        </div>
+     </section>`,
+    `<section class="unc-view" data-view="drives">
+       <article class="unc-card">${U.cardHead('Zuordnung und Status', { ico: 'drives' })}
+         <p class="unc-muted">Welche Platte in welchem Schacht steckt und was die LED des Schachts zeigt. „Identifizieren“ lässt die LED eines Schachts 30 Sekunden weiß blinken.</p>
+         <p class="unc-note is-warn" id="bay-hint">Die Zuordnung der Schächte folgt der Reihenfolge der SATA-Anschlüsse und ist für dieses Modell noch nicht bestätigt. Kontrolliere sie mit „Identifizieren“: Blinkt der richtige Schacht?</p>
+         <div class="led-bays-list" id="bay-list"></div></article>
+       <article class="unc-card">${U.cardHead('Statusanzeige', { ico: 'bulb' })}
+         <p class="unc-muted">Im Statusmodus zeigt die LED eines Schachts:</p>
+         <div class="legend" id="bay-legend"></div>
+         <p class="unc-muted">Warnschwellen: gelb ab 45 °C, rot ab der Platten-Grenze (<span id="bay-limit">55</span> °C, unter Lüfter einstellbar). Optionen wie SMART-Warnungen oder Blinken bei Plattenaktivität gibt es noch nicht.</p></article>
      </section>`,
     `<section class="unc-view" data-view="night">
        <article class="unc-card">${U.cardHead('Nachtmodus', { ico: 'clock' })}
@@ -376,6 +386,39 @@ function updateLeds(s) {
   else paintPreview();
 }
 
+const LEGEND = [['#2e9d4f', 'Grün', 'Platte läuft, Temperatur in Ordnung (die Farbe stellst du unter LED-Übersicht ein)'], ['#e0a000', 'Gelb', 'Platte ab 45 °C'], ['#d9352b', 'Rot', 'Platte an oder über der Platten-Grenze'],
+  ['#2e9d4f66', 'Gedimmt', 'Platte im Standby'], ['#3d444c', 'Aus', 'kein Laufwerk im Schacht']];
+
+function updateDrives(s) {
+  const hw = s.hardware, st = s.led;
+  const bays = (hw && hw.bays) || [];
+  $('bay-limit').textContent = (s.config.limits && s.config.limits.disk) || 55;
+  $('bay-legend').innerHTML = LEGEND.map(([c, n, t]) => `<div class="legend-row"><i style="background:${c}"></i><b>${n}</b><span>${t}</span></div>`).join('');
+  const ident = (st && st.identify) || {};
+  const canId = !!(st && st.enabled);
+  const key = JSON.stringify([bays, ident, canId, st && st.looks]);
+  if (built.drives === key) return;
+  built.drives = key;
+  $('bay-hint').hidden = !bays.length;
+  if (!bays.length) { $('bay-list').innerHTML = '<p class="unc-empty">Keine Schächte erkannt.</p>'; return; }
+  $('bay-list').innerHTML = bays.map((b) => {
+    const led = 'disk' + b.bay, look = (st && st.looks && st.looks[led]) || '', color = look.startsWith('#') ? look.split(' ')[0] : '#3d444c';
+    const left = ident[led];
+    const state = !b.present ? U.pill({ text: 'leer' }) : b.standby ? U.pill({ text: 'Standby' }) : b.temp == null ? U.pill({ text: 'läuft' })
+      : b.temp >= ((s.config.limits && s.config.limits.disk) || 55) ? U.pill({ tone: 'bad', text: Math.round(b.temp) + ' °C, zu heiß' }) : b.temp >= 45 ? U.pill({ tone: 'warn', text: Math.round(b.temp) + ' °C, warm' }) : U.pill({ tone: 'ok', text: Math.round(b.temp) + ' °C' });
+    const size = b.size_bytes ? (b.size_bytes >= 1e12 ? Math.round(b.size_bytes / 1e12) + ' TB' : Math.round(b.size_bytes / 1e9) + ' GB') : '';
+    const btn = st && look !== undefined && st.looks && led in st.looks
+      ? (left ? U.btn({ label: `Stopp (${left} s)`, ico: 'check', attrs: `data-ident="${led}" data-on="0"` }) : U.btn({ label: 'Identifizieren', ico: 'bulb', attrs: `data-ident="${led}" data-on="1"${canId ? '' : ' disabled title="Schalte erst die LED-Steuerung ein"'}` }))
+      : '';
+    return `<div class="bay-row"><b class="d-bay">${String(b.bay).padStart(2, '0')}</b>
+      <span class="bay-disk">${b.present ? `<strong>${esc(b.model || '–')}</strong><small class="unc-muted">${esc([b.device && '/dev/' + b.device, size, b.hdd ? 'HDD' : 'SSD'].filter(Boolean).join(' · '))}</small>` : '<span class="unc-muted">kein Laufwerk erkannt</span>'}</span>
+      <span class="bay-state">${state}</span>
+      <span class="bay-led"><i class="led-dot${left ? ' fx-blink' : ''}" style="--c:${color}"></i><small class="unc-muted">${esc(look || 'LED aus oder nicht gesteuert')}</small></span>
+      <span class="bay-act">${btn}</span></div>`;
+  }).join('');
+  if (!canId) $('bay-list').insertAdjacentHTML('beforeend', '<p class="unc-muted led-small">„Identifizieren“ geht nur, wenn die LED-Steuerung eingeschaltet ist (LED-Übersicht).</p>');
+}
+
 function updateAbout(s) {
   const p = s.probe || {}, led = p.led || {}, sio = p.superio || {}, mon = s.monitor;
   const row = (l, v) => `<div class="kv"><span>${l}</span><b>${esc(v)}</b></div>`;
@@ -406,6 +449,14 @@ function bindEvents() {
     if (!r.ok) { e.target.checked = !want; $('ctl-state').textContent = r.body.error; return; }
     cfg.control = want;
   };
+  $('bay-list').addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-ident]');
+    if (!b || b.disabled) return;
+    b.disabled = true;
+    const r = await fetch('api/led/identify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ led: b.dataset.ident, on: b.dataset.on === '1' }) });
+    if (!r.ok) alert((await r.json()).error || 'Fehler');
+    built.drives = ''; poll();
+  });
   const touch = () => { dirty.led = true; paintPreview(); };
   const setColor = (keys, v) => { for (const k of keys) ledOf(k).color = v.toLowerCase(); touch(); };
   $('led-mode').onchange = (e) => { cfg.led.mode = e.target.value; dirty.led = true; built.led = ''; buildLedForm(); };
@@ -458,7 +509,7 @@ async function poll() {
     $('demo').hidden = !s.demo;
     if (!cfg) cfg = s.config;
     if (!dirty.fan && !dirty.led) cfg = s.config;
-    updateOverview(s); updateCase(s); updateSensors(s); updateFans(s); updateLeds(s); updateAbout(s);
+    updateOverview(s); updateCase(s); updateSensors(s); updateFans(s); updateLeds(s); updateDrives(s); updateAbout(s);
   } catch (e) { $('online').textContent = 'Offline'; $('online').className = 'unc-pill is-lg is-bad'; }
 }
 

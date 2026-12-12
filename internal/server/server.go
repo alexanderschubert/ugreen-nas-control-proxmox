@@ -31,6 +31,8 @@ type Source interface {
 	Control() *control.Status
 	// LED is the state of the LED manager, nil where LED control is not available on this device.
 	LED() *led.Status
+	// Identify makes the LED of a bay blink for a while (on) or stops it (off).
+	Identify(led string, on bool) error
 	// Hardware is what the case drawings show.
 	Hardware() *sensors.Hardware
 	// Platform is "pbs", "pve", "proxmox" or "".
@@ -104,6 +106,24 @@ func Handler(src Source, store *config.Store, static fs.FS, o Options) http.Hand
 			return
 		}
 		write(w, http.StatusOK, store.Get())
+	})
+	mux.HandleFunc("POST /api/led/identify", func(w http.ResponseWriter, r *http.Request) {
+		r.Body = http.MaxBytesReader(w, r.Body, 4<<10)
+		var q struct {
+			LED string `json:"led"`
+			On  bool   `json:"on"`
+		}
+		dec := json.NewDecoder(r.Body)
+		dec.DisallowUnknownFields()
+		if err := dec.Decode(&q); err != nil {
+			write(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+		if err := src.Identify(q.LED, q.On); err != nil {
+			write(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+		write(w, http.StatusOK, map[string]bool{"ok": true})
 	})
 	mux.Handle("GET /", http.FileServerFS(static))
 	var h http.Handler = mux

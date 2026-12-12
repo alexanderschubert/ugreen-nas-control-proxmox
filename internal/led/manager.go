@@ -43,8 +43,9 @@ type Settings struct {
 	Brightness int    // percent 1..100
 	Manual     map[string]ManualLook
 	Night      Night
-	WarmC      float64 // a bay at or above this temperature shows amber
-	HotC       float64 // red
+	WarmC      float64  // a bay at or above this temperature shows amber
+	HotC       float64  // red
+	Identify   []string // bays whose LED blinks white at full brightness, whatever the mode or the night mode says
 }
 
 // Status is what the page shows.
@@ -53,7 +54,9 @@ type Status struct {
 	Mode    string            `json:"mode"`
 	Night   bool              `json:"night"`
 	Looks   map[string]string `json:"looks"` // LED name to "#rrggbb effect"
-	Error   string            `json:"error,omitempty"`
+	// Identify is the bays that blink white right now and the seconds that are left.
+	Identify map[string]int `json:"identify,omitempty"`
+	Error    string         `json:"error,omitempty"`
 }
 
 // Manager decides what each LED shows and writes only what changed. When the switch is off it writes nothing: the LEDs
@@ -65,6 +68,34 @@ type Manager struct {
 	last  map[string]Look
 	st    Status
 	lock  func() (func(), error)
+	ident map[string]time.Time // bay to the moment its identify blink ends
+	now   func() time.Time
+}
+
+// IdentifyFor is how long a bay blinks after "Identify".
+const IdentifyFor = 30 * time.Second
+
+// Identify makes the LED of a bay blink white (on) or hands it back (off), so the person at the NAS can tell which bay it is.
+// It works only while the LED control is on and only for bays.
+func (m *Manager) Identify(name string, on bool) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	known := false
+	for _, n := range m.names {
+		known = known || n == name
+	}
+	if !known || !strings.HasPrefix(name, "disk") {
+		return fmt.Errorf("%q is not a bay LED", name)
+	}
+	if !on {
+		delete(m.ident, name)
+		return nil
+	}
+	if !m.st.Enabled {
+		return fmt.Errorf("LED control is off: switch it on first")
+	}
+	m.ident[name] = m.now().Add(IdentifyFor)
+	return nil
 }
 
 // NewManager builds a manager for the LEDs names (power, netdev, disk1, ...). lock may be nil.
@@ -72,7 +103,7 @@ func NewManager(ctl *Controller, names []string, lock func() (func(), error)) *M
 	if lock == nil {
 		lock = func() (func(), error) { return func() {}, nil }
 	}
-	return &Manager{ctl: ctl, names: names, last: map[string]Look{}, lock: lock, st: Status{Looks: map[string]string{}}}
+	return &Manager{ctl: ctl, names: names, last: map[string]Look{}, lock: lock, st: Status{Looks: map[string]string{}}, ident: map[string]time.Time{}, now: time.Now}
 }
 
 // Status is a copy of the last tick.
@@ -83,6 +114,12 @@ func (m *Manager) Status() Status {
 	st.Looks = map[string]string{}
 	for k, v := range m.st.Looks {
 		st.Looks[k] = v
+	}
+	st.Identify = map[string]int{}
+	for k, until := range m.ident {
+		if left := int((until.Sub(m.now()) + time.Second - 1) / time.Second); left > 0 {
+			st.Identify[k] = left
+		}
 	}
 	return st
 }
@@ -134,6 +171,11 @@ func Looks(names []string, s Settings, in Inputs) (map[string]Look, bool) {
 		}
 		if pct == 0 {
 			l.Effect = "off"
+		}
+		for _, id := range s.Identify {
+			if id == n {
+				l = Look{R: 255, G: 255, B: 255, Effect: "blink", Brightness: 255}
+			}
 		}
 		out[n] = l
 	}
@@ -212,7 +254,16 @@ func (m *Manager) Step(s Settings, in Inputs) {
 	m.st.Enabled, m.st.Mode, m.st.Error = s.Enabled, s.Mode, ""
 	if !s.Enabled {
 		m.last = map[string]Look{} // after switching on again everything is written afresh
+		m.ident = map[string]time.Time{}
 		return
+	}
+	s.Identify = nil
+	for n, until := range m.ident {
+		if m.now().Before(until) {
+			s.Identify = append(s.Identify, n)
+		} else {
+			delete(m.ident, n) // over: the next write puts the normal look back
+		}
 	}
 	want, night := Looks(m.names, s, in)
 	m.st.Night = night

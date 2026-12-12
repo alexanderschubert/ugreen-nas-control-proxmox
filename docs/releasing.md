@@ -26,14 +26,13 @@ SemVer `X.Y.Z`.
 - Patch: fixes. Minor: features and models. Major: breaking changes only (a settings file that cannot be read any more).
 - Fragment types map to the size: `fix` patch, `feat` and `model` minor, `docs` and `chore` none.
 - The package version is the tag without the `v`. `make deb VERSION=X.Y.Z` builds a local one: one package per product, `ugreen-nas-control-pbs` and `ugreen-nas-control-pve`.
-- A release has a name, one word, given when the fragments are folded (`scripts/changes.sh fold X.Y.Z Name`). It is the CHANGELOG heading `## X.Y.Z "Name" - date` and becomes the release title.
 
 ## Release
 
 1. Check `next` is green and the fragments in `.changes/` read well.
-2. Branch `release/X.Y.Z` from `next`, run `scripts/changes.sh fold X.Y.Z Name`, set `VERSION ?=` in the `Makefile` and the file names in the README, commit, open a PR into `main`.
+2. Branch `release/X.Y.Z` from `next`, run `scripts/changes.sh fold X.Y.Z`, set `VERSION ?=` in the `Makefile` and the file names in the README, commit, open a PR into `main`.
 3. Review, then merge with a **merge commit** (`main` and `next` then share history). Merge `main` back into `next` if the release PR changed anything else.
-4. Tag the merge commit `vX.Y.Z` on `main`. The Release workflow runs the tests, builds `ugreen-nas-control-pbs_X.Y.Z_amd64.deb` and `ugreen-nas-control-pve_X.Y.Z_amd64.deb` and creates the GitHub release: title `vX.Y.Z "Name"`, a table of the two packages and the CHANGELOG section as notes.
+4. Tag the merge commit twice on `main`: `pbs-vX.Y.Z` and `pve-vX.Y.Z`. Each tag is its own release. The Release workflow runs the tests, builds that product's `ugreen-nas-control-<product>_X.Y.Z_amd64.deb` and creates the GitHub release: title `ugreen-nas-control-<product> X.Y.Z`, the CHANGELOG section as notes.
 5. Close the issues labelled `waiting for release` with a link to the release and remove the label.
 
 Rollback: release a new patch with the fix; a published asset is never replaced.

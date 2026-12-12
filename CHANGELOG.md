@@ -1,4 +1,4 @@
-## 1.0.0 "Aurora" - 2026-12-12
+## 1.0.0 - 2026-12-12
 
 ### Features
 - Fans: a controller applies the fan curve on the DXP2800 (header 3) with emergency limits, a floor of 25 percent and hand-back to the chip's automatic mode on every exit; off by default.

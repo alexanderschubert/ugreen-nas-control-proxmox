@@ -16,7 +16,7 @@ func newServer(t *testing.T) (*httptest.Server, *config.Store) {
 	t.Helper()
 	store, _ := config.Open("")
 	static := fstest.MapFS{"index.html": {Data: []byte("<h1>ok</h1>")}}
-	return httptest.NewServer(Handler(Demo{Start: time.Now()}, store, true, static)), store
+	return httptest.NewServer(Handler(Demo{Start: time.Now()}, store, static, Options{Demo: true})), store
 }
 
 func TestStatus(t *testing.T) {
@@ -77,7 +77,7 @@ func TestGuard(t *testing.T) {
 		t.Errorf("text/plain POST gave %d", resp.StatusCode)
 	}
 	store, _ := config.Open("")
-	h := Handler(Demo{Start: time.Now()}, store, true, fstest.MapFS{"index.html": {Data: []byte("x")}}, "nas.lan")
+	h := Handler(Demo{Start: time.Now()}, store, fstest.MapFS{"index.html": {Data: []byte("x")}}, Options{Demo: true, AllowedHosts: []string{"nas.lan"}})
 	srv := httptest.NewServer(h)
 	defer srv.Close()
 	req, _ = http.NewRequest("GET", srv.URL+"/api/status", nil)
@@ -96,5 +96,106 @@ func TestControlSwitch(t *testing.T) {
 	resp, _ := http.Post(ts.URL+"/api/config", "application/json", strings.NewReader(string(b)))
 	if resp.StatusCode != 200 || !store.Get().Control {
 		t.Errorf("demo has fan control: %d", resp.StatusCode)
+	}
+}
+
+func fakeProxmox(t *testing.T, valid string) *httptest.Server {
+	t.Helper()
+	return httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		c, err := r.Cookie("PBSAuthCookie")
+		if r.URL.Path != checkPath || err != nil || c.Value != valid {
+			w.WriteHeader(401)
+			return
+		}
+		w.Write([]byte(`{"data":{"version":"4"}}`))
+	}))
+}
+
+func authedServer(t *testing.T, ticket string) (*httptest.Server, *config.Store) {
+	t.Helper()
+	pbs := fakeProxmox(t, ticket)
+	t.Cleanup(pbs.Close)
+	store, _ := config.Open("")
+	a := &Auth{Kind: "pbs", API: pbs.URL, Admins: []string{"root@pam"}}
+	h := Handler(Demo{Start: time.Now()}, store, fstest.MapFS{"index.html": {Data: []byte("x")}}, Options{Demo: true, Auth: a})
+	srv := httptest.NewTLSServer(h)
+	t.Cleanup(srv.Close)
+	return srv, store
+}
+
+func doReq(t *testing.T, srv *httptest.Server, method, path, cookie, origin, body string) int {
+	t.Helper()
+	req, _ := http.NewRequest(method, srv.URL+path, strings.NewReader(body))
+	if cookie != "" {
+		req.AddCookie(&http.Cookie{Name: "PBSAuthCookie", Value: cookie})
+	}
+	if body != "" {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	if origin != "" {
+		req.Header.Set("Origin", origin)
+	}
+	resp, err := srv.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return resp.StatusCode
+}
+
+func TestAuthTicket(t *testing.T) {
+	good := "PBS%3Aroot%40pam%3A6575AB%3A%3Asig"
+	srv, store := authedServer(t, good)
+	if c := doReq(t, srv, "GET", "/api/status", "", "", ""); c != 401 {
+		t.Errorf("no cookie gave %d", c)
+	}
+	if c := doReq(t, srv, "GET", "/api/status", "PBS%3Aroot%40pam%3A00%3A%3Aforged", "", ""); c != 401 {
+		t.Errorf("a ticket the API rejects gave %d", c)
+	}
+	if c := doReq(t, srv, "GET", "/api/status", good, "", ""); c != 200 {
+		t.Errorf("valid ticket gave %d", c)
+	}
+	c := store.Get()
+	c.Mode = "quiet"
+	b, _ := json.Marshal(c)
+	own := srv.URL
+	if code := doReq(t, srv, "POST", "/api/config", good, "https://evil.example", string(b)); code != 403 {
+		t.Errorf("foreign origin gave %d", code)
+	}
+	if code := doReq(t, srv, "POST", "/api/config", good, own, string(b)); code != 200 || store.Get().Mode != "quiet" {
+		t.Errorf("admin from own origin gave %d", code)
+	}
+}
+
+func TestAuthOnlyAdminsWrite(t *testing.T) {
+	user := "PBS%3Aalice%40pbs%3A6575AB%3A%3Asig"
+	srv, _ := authedServer(t, user)
+	if c := doReq(t, srv, "GET", "/api/status", user, "", ""); c != 200 {
+		t.Errorf("a valid non-admin may read: %d", c)
+	}
+	if c := doReq(t, srv, "POST", "/api/config", user, srv.URL, "{}"); c != 403 {
+		t.Errorf("a non-admin must not write: %d", c)
+	}
+}
+
+func TestUserOf(t *testing.T) {
+	if userOf("PBS%3Aroot%40pam%3A6575AB%3A%3Asig") != "root@pam" || userOf("garbage") != "" {
+		t.Error("user from ticket")
+	}
+}
+
+func TestSelfTest(t *testing.T) {
+	pbs := fakeProxmox(t, "PBS%3Aroot%40pam%3A6575AB%3A%3Asig")
+	defer pbs.Close()
+	a := &Auth{Kind: "pbs", API: pbs.URL}
+	if err := a.SelfTest(); err != nil {
+		t.Errorf("a proper API must pass: %v", err)
+	}
+	open := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("{}")) }))
+	defer open.Close()
+	if err := (&Auth{Kind: "pbs", API: open.URL}).SelfTest(); err == nil {
+		t.Error("an endpoint that answers 200 to everyone must fail the self test")
+	}
+	if err := (&Auth{Kind: "pbs", API: "https://127.0.0.1:1"}).SelfTest(); err == nil {
+		t.Error("an unreachable API must fail")
 	}
 }

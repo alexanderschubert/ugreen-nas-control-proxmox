@@ -1,0 +1,43 @@
+# Page inside the Proxmox Backup Server web interface
+
+The page is a service of its own. `ugreen-nas-proxmox -gui-install` makes it appear **inside** the Backup Server web interface:
+a menu entry "UGREEN NAS Control" in the navigation tree and a small button at the bottom left that opens the page in a window. The entry shows the page in a frame.
+
+Status: **not yet confirmed on a Backup Server.** The interface has no plug-in mechanism, so the entry is a patch of its script and may need
+adjustments to the real interface. Reports of what you see (and of the browser console) belong in a model report.
+
+## What `-gui-install` does
+
+1. Appends a block of JavaScript, between the markers `BEGIN`/`END ugreen-nas-control-proxmox`, to
+   `/usr/share/javascript/proxmox-backup/js/proxmox-backup-gui.js`. The original is kept in `/var/lib/ugreen-nas-control-proxmox/gui-backup/`.
+2. Writes an apt hook (`/etc/apt/apt.conf.d/99ugreen-nas-control-proxmox`) that puts the block back after a package update replaced the script.
+3. Switches the service to HTTPS on port 8444 with the server's certificate (`/etc/proxmox-backup/proxy.pem` and `proxy.key`) and the
+   Proxmox login: `/etc/default/ugreen-nas-control-proxmox`.
+
+Then `systemctl restart ugreen-nas-control-proxmox` and reload the web interface (Ctrl+F5).
+
+## Login
+
+The browser sends the Proxmox ticket cookie (cookies are shared between the ports of one host). The service asks the local API
+(`/api2/json/access/permissions`) whether the ticket is valid and who the user is.
+
+- Reading the page needs a valid ticket.
+- Changing settings needs a user from `-admin` (default `root@pam`) and a request from the page's own origin.
+- At start the service checks that the API refuses a request without a ticket and one with a made-up ticket; if not, it does not start with this login.
+- Only the web interface of the same host may frame the page (`frame-ancestors`).
+
+Open `https://<server>:8444/` once in the browser if it warns about the certificate, then reload the web interface.
+Port 8444 has to be reachable from the browser; without the Proxmox login nothing is shown.
+
+## Remove
+
+```bash
+ugreen-nas-proxmox -gui-remove
+systemctl restart ugreen-nas-control-proxmox
+```
+
+This restores the script, removes the apt hook and puts the service back on `127.0.0.1:8444`. Removing the package does the same.
+
+## Proxmox VE
+
+Not built yet. Node menu and panels of the VE interface are structured differently; `-auth pve` is the login for it.

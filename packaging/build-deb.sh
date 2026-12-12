@@ -9,6 +9,7 @@ chmod 0755 "$root"
 install -D -m 0755 "$bin" "$root/usr/bin/ugreen-nas-proxmox"
 install -D -m 0644 packaging/ugreen-nas-control-proxmox.service "$root/lib/systemd/system/ugreen-nas-control-proxmox.service"
 install -d -m 0755 "$root/etc/ugreen-nas-control"
+install -D -m 0644 packaging/ugreen-nas-control-proxmox.default "$root/etc/default/ugreen-nas-control-proxmox"
 install -d "$root/DEBIAN"
 cat > "$root/DEBIAN/control" <<CTL
 Package: ugreen-nas-control-proxmox
@@ -20,6 +21,16 @@ Description: Fan and LED status page for UGREEN NAS on Proxmox VE (prototype)
  Read-only prototype: shows temperatures, fan chip and I2C state and what the
  fan curve would set. Nothing is written to the fan chip or the LEDs.
 CTL
+echo /etc/default/ugreen-nas-control-proxmox > "$root/DEBIAN/conffiles"
+cat > "$root/DEBIAN/prerm" <<'PR'
+#!/bin/sh
+# Take the page out of the web interface before the program goes away.
+set -e
+if [ "$1" = remove ] || [ "$1" = purge ]; then
+  /usr/bin/ugreen-nas-proxmox -gui-remove || true
+fi
+PR
+chmod 0755 "$root/DEBIAN/prerm"
 cat > "$root/DEBIAN/postinst" <<'PI'
 #!/bin/sh
 set -e

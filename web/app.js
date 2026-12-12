@@ -235,6 +235,7 @@ function draw() { renderForm(); renderChart(cfg, status); }
 async function poll() {
   try {
     const s = await (await fetch('api/status')).json();
+    if (s.error) { $('why').textContent = s.error; $('model').textContent = ''; return; }
     s.disks = s.disks || []; s.fans = s.fans || []; s.leds.i2c_buses = s.leds.i2c_buses || [];
     status = s;
     $('model').textContent = s.model || 'Modell unbekannt';

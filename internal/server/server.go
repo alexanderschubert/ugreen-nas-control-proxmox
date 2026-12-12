@@ -59,8 +59,16 @@ type FanDecision struct {
 	Applied   bool     `json:"applied"`
 }
 
+// Options of the handler beyond the source and the settings.
+type Options struct {
+	Demo         bool
+	AllowedHosts []string
+	Auth         *Auth // nil: no login, for loopback use
+}
+
 // Handler builds the routes. static is the web page (index.html at its root).
-func Handler(src Source, store *config.Store, demo bool, static fs.FS, allowedHosts ...string) http.Handler {
+func Handler(src Source, store *config.Store, static fs.FS, o Options) http.Handler {
+	demo, allowedHosts := o.Demo, o.AllowedHosts
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/status", func(w http.ResponseWriter, r *http.Request) {
 		write(w, http.StatusOK, snapshot(src, store.Get(), demo))
@@ -92,7 +100,11 @@ func Handler(src Source, store *config.Store, demo bool, static fs.FS, allowedHo
 		write(w, http.StatusOK, store.Get())
 	})
 	mux.Handle("GET /", http.FileServerFS(static))
-	return guard(noStore(mux), allowedHosts)
+	var h http.Handler = mux
+	if o.Auth != nil {
+		h = o.Auth.middleware(h)
+	}
+	return guard(noStore(h), allowedHosts, o.Auth != nil)
 }
 
 func snapshot(src Source, c config.Config, demo bool) Status {
@@ -133,7 +145,7 @@ func noStore(h http.Handler) http.Handler {
 // guard keeps other websites and other hosts away from a page that can change settings: the Host header must be
 // a loopback name (or one given with -allow-host), which stops DNS rebinding, and a POST must be application/json,
 // which a web page of another origin cannot send without a preflight this server never answers.
-func guard(h http.Handler, extra []string) http.Handler {
+func guard(h http.Handler, extra []string, behindProxmox bool) http.Handler {
 	ok := map[string]bool{"127.0.0.1": true, "localhost": true, "::1": true}
 	for _, e := range extra {
 		ok[strings.ToLower(e)] = true
@@ -144,7 +156,11 @@ func guard(h http.Handler, extra []string) http.Handler {
 			host = hh
 		}
 		host = strings.Trim(strings.ToLower(host), "[]")
-		if !ok[host] {
+		if behindProxmox {
+			// The Proxmox login protects the page; it may be opened by the host's own name. Only the Proxmox web interface of the
+			// same host may frame it.
+			w.Header().Set("Content-Security-Policy", "frame-ancestors https://"+host+":8007 https://"+host+":8006")
+		} else if !ok[host] {
 			http.Error(w, "host not allowed (start with -allow-host "+host+")", http.StatusForbidden)
 			return
 		}

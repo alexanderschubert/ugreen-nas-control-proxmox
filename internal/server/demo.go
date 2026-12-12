@@ -96,8 +96,8 @@ func (d Demo) Hardware() *sensors.Hardware {
 	t := func(v float64) *float64 { return &v }
 	return &sensors.Hardware{Model: "DXP2800", CPU: "Intel(R) N100", Threads: 4,
 		Bays: []sensors.Bay{
-			{Bay: 1, Present: true, Device: "sda", Model: "ST8000VN004", SizeBytes: 8e12, HDD: true, ID: "sda", Temp: t(36)},
-			{Bay: 2, Present: true, Device: "sdb", Model: "ST8000VN004", SizeBytes: 8e12, HDD: true, ID: "sdb", Standby: true},
+			{Bay: 1, AtaPort: 1, Present: true, Device: "sda", Model: "ST8000VN004", SizeBytes: 8e12, HDD: true, ID: "sda", Temp: t(36)},
+			{Bay: 2, AtaPort: 2, Present: true, Device: "sdb", Model: "ST8000VN004", SizeBytes: 8e12, HDD: true, ID: "sdb", Standby: true},
 		},
 		Net: []sensors.NetPort{{Name: "eno1", Link: true, SpeedMbit: 2500, TempC: t(46)}},
 		NVMe: []sensors.NVMe{

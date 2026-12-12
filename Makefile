@@ -12,8 +12,10 @@ test:
 demo:
 	go run ./cmd/ugreen-nas-proxmox -demo -config /tmp/ugreen-nas-proxmox-demo.json
 
+# One package per product: build/ugreen-nas-control-pbs_<version>_amd64.deb and ..._pve_...
 deb: build
-	VERSION=$(VERSION) packaging/build-deb.sh $(BIN)
+	VERSION=$(VERSION) packaging/build-deb.sh $(BIN) pbs
+	VERSION=$(VERSION) packaging/build-deb.sh $(BIN) pve
 
 clean:
 	rm -rf build

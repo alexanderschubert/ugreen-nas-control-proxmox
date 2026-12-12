@@ -39,15 +39,30 @@ make test
 make deb
 ```
 
-`make deb` erzeugt `build/ugreen-nas-control-proxmox_0.4.0_amd64.deb`. Installation auf dem Proxmox-Node:
+`make deb` erzeugt je Produkt ein Paket in `build/`. Die Releases haben dieselben zwei Dateien:
+
+| Produkt | Paket |
+|---|---|
+| Proxmox Backup Server | `ugreen-nas-control-pbs_<Version>_amd64.deb` |
+| Proxmox VE | `ugreen-nas-control-pve_<Version>_amd64.deb` |
+
+Beide hängen vom jeweiligen Produkt ab (`proxmox-backup-server`, `pve-manager`) und schließen sich gegenseitig aus.
+
+**Backup Server:**
 
 ```bash
-apt install ./ugreen-nas-control-proxmox_0.4.0_amd64.deb
+apt install ./ugreen-nas-control-pbs_<Version>_amd64.deb
 systemctl enable --now ugreen-nas-control-proxmox
+ugreen-nas-proxmox -gui-install
+systemctl restart ugreen-nas-control-proxmox
 ```
 
-Die Seite lauscht auf `127.0.0.1:8444` und hat keine Anmeldung. Von außen erreichst du sie per SSH-Tunnel oder hinter einem
-Reverse-Proxy mit Anmeldung, nie direkt im Netz.
+**Proxmox VE:** die Seite läuft auf `https://<Host>:8444` hinter der Proxmox-Anmeldung, ein Eintrag in der Oberfläche fehlt noch und die Anmeldung ist noch nicht auf einem PVE bestätigt.
+
+```bash
+apt install ./ugreen-nas-control-pve_<Version>_amd64.deb
+systemctl enable --now ugreen-nas-control-proxmox
+```
 
 ## API
 

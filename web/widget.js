@@ -105,9 +105,16 @@ document.addEventListener('click', (e) => {
   parent.postMessage({ type: 'ugreen-nas-open', view: a.dataset.nav }, '*');
 });
 
-let theme = 'dark';
-try { theme = localStorage.getItem('ugreen-theme') || (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'); } catch (e) { /* ignore */ }
-$('#w').dataset.theme = theme;
-document.documentElement.style.background = theme === 'dark' ? '#262626' : 'transparent';
+// Same rule as the page: follow the system unless "light" or "dark" was chosen there (the page and the tile share the setting).
+const lightMq = matchMedia('(prefers-color-scheme: light)');
+function applyTheme() {
+  let pref = 'auto';
+  try { pref = localStorage.getItem('ugreen-theme') || 'auto'; } catch (e) { /* ignore */ }
+  const theme = pref === 'light' || pref === 'dark' ? pref : (lightMq.matches ? 'light' : 'dark');
+  $('#w').dataset.theme = theme;
+  document.documentElement.style.background = theme === 'dark' ? '#262626' : 'transparent';
+}
+applyTheme();
+lightMq.addEventListener('change', applyTheme);
 poll();
 setInterval(poll, 5000);

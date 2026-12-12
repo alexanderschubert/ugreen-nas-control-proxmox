@@ -1,10 +1,10 @@
 name: 'Release'
 
-# A stable release is a tag vX.Y.Z on main (docs/releasing.md). The workflow builds one .deb per product (Backup Server, VE) and attaches both to the GitHub release.
-# Title and notes come from the CHANGELOG.md section `## X.Y.Z "Name" - date`.
+# A stable release per product is a tag pbs-vX.Y.Z or pve-vX.Y.Z on main (docs/releasing.md). The workflow builds that product's .deb and attaches it to its GitHub release.
+# The notes come from the CHANGELOG.md section `## X.Y.Z - date`.
 on:
   push:
-    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+    tags: ['pbs-v[0-9]+.[0-9]+.[0-9]+', 'pve-v[0-9]+.[0-9]+.[0-9]+']
 
 permissions: {}
 
@@ -23,21 +23,14 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           make test
-          make deb VERSION="${TAG#v}"
+          make deb VERSION="${TAG#*-v}"
       - name: Create the release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
-          v="${TAG#v}"
-          name=$(sed -n "s/^## $v \"\(.*\)\" - .*/\1/p" CHANGELOG.md | head -n1)
-          title="$TAG${name:+ \"$name\"}"
-          {
-            echo "| Product | Package |"
-            echo "|---|---|"
-            echo "| Proxmox Backup Server | \`ugreen-nas-control-pbs_${v}_amd64.deb\` |"
-            echo "| Proxmox VE | \`ugreen-nas-control-pve_${v}_amd64.deb\` |"
-            echo
-            sed -n "/^## $v /,/^## /{/^## /d;p}" CHANGELOG.md
-          } > notes.md
-          gh release create "$TAG" build/*.deb --verify-tag --notes-file notes.md --title "$title"
+          product="${TAG%%-v*}"
+          v="${TAG#*-v}"
+          title="ugreen-nas-control-$product $v"
+          sed -n "/^## $v /,/^## /{/^## /d;p}" CHANGELOG.md > notes.md
+          gh release create "$TAG" "build/ugreen-nas-control-${product}_${v}_amd64.deb" --verify-tag --notes-file notes.md --title "$title"

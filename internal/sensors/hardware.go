@@ -14,14 +14,15 @@ type NetPort struct {
 	Name      string `json:"name"`
 	Link      bool   `json:"link"`
 	SpeedMbit int    `json:"speed_mbit"`
-	// TempC is the temperature of the network card's chip; nil where the driver has no sensor.
-	TempC *float64 `json:"temp_c,omitempty"`
+	// TempC is the highest temperature of the network card's chip, Temps all of them (PHY, MAC); nil where the driver has no sensor.
+	TempC *float64      `json:"temp_c,omitempty"`
+	Temps []TempReading `json:"temps,omitempty"`
 }
 
 // NetPorts lists the physical network ports (virtual interfaces such as bridges and taps have no device link), sorted by name.
 func (r Reader) NetPorts() []NetPort {
 	out := []NetPort{}
-	temps := r.nicTemps()
+	temps := r.nicReadings()
 	ifs, _ := filepath.Glob(filepath.Join(r.Sys, "class/net/*"))
 	sort.Strings(ifs)
 	for _, i := range ifs {
@@ -29,8 +30,8 @@ func (r Reader) NetPorts() []NetPort {
 			continue
 		}
 		p := NetPort{Name: filepath.Base(i)}
-		if t, ok := temps[p.Name]; ok {
-			p.TempC = &t
+		if rs, ok := temps[p.Name]; ok {
+			p.Temps, p.TempC = rs, maxOf(rs)
 		}
 		p.Link = read(filepath.Join(i, "carrier")) == "1"
 		if v, err := strconv.Atoi(read(filepath.Join(i, "speed"))); err == nil && v > 0 && p.Link {
@@ -48,6 +49,7 @@ type Dimm struct {
 	SpeedMT      int    `json:"speed_mt"`
 	ConfiguredMT int    `json:"configured_mt"`
 	Manufacturer string `json:"manufacturer"`
+	PartNumber   string `json:"part_number,omitempty"`
 }
 
 var memoryTypes = map[byte]string{0x18: "DDR3", 0x1A: "DDR4", 0x1B: "LPDDR", 0x1C: "LPDDR2", 0x1D: "LPDDR3", 0x1E: "LPDDR4", 0x22: "DDR5", 0x23: "LPDDR5"}
@@ -93,6 +95,9 @@ func parseDimm(b []byte) (Dimm, bool) {
 		d.ConfiguredMT = int(binary.LittleEndian.Uint16(b[32:34]))
 	}
 	d.Manufacturer = smbiosString(b, n, int(b[23]))
+	if n > 0x1a {
+		d.PartNumber = smbiosString(b, n, int(b[0x1a]))
+	}
 	return d, true
 }
 
@@ -134,6 +139,8 @@ type NVMe struct {
 	Temp      *float64 `json:"temp"`
 	Boot      bool     `json:"boot"`
 	Role      string   `json:"role,omitempty"`
+	// Readings are the temperatures of the SSD's sensor chip (Composite, Sensor 1, ...).
+	Readings []TempReading `json:"readings,omitempty"`
 }
 
 // Hardware is what the case drawings of the page show: bays with their drives, network ports, SSDs and memory.
@@ -145,6 +152,11 @@ type Hardware struct {
 	Net     []NetPort `json:"net"`
 	NVMe    []NVMe    `json:"nvme"`
 	Memory  []Dimm    `json:"memory"`
+	// Board, graphics and CPU chip, for the Sensors page.
+	CPUChip string   `json:"cpu_chip,omitempty"`
+	BoardC  *float64 `json:"board_c,omitempty"`
+	GPUC    *float64 `json:"gpu_c,omitempty"`
+	GPUChip string   `json:"gpu_chip,omitempty"`
 }
 
 // BuildHardware puts the pieces together. order maps SATA disks to bay numbers, the ATA port numbers (ATABays); bays is the number of
@@ -193,4 +205,17 @@ func (r Reader) Platform() string {
 		return "pve"
 	}
 	return ""
+}
+
+// FillTemps adds the sensor temperatures for the Sensors page: the chips of the CPU, board and graphics, and the readings of the SSDs.
+func (r Reader) FillTemps(h *Hardware) {
+	h.CPUChip, h.BoardC, h.GPUC, h.GPUChip = r.boardTemps()
+	nv := r.nvmeReadings()
+	for i := range h.NVMe {
+		ctrl := h.NVMe[i].ID
+		if k := strings.LastIndex(ctrl, "n"); k > 4 { // nvme0n1 -> nvme0
+			ctrl = ctrl[:k]
+		}
+		h.NVMe[i].Readings = nv[ctrl]
+	}
 }

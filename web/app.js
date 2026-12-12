@@ -96,9 +96,13 @@ function buildViews() {
        ${card('Innenraum', 'board', '<div class="unc-stage board-svg" id="inside"></div><p class="unc-note" id="insidenote"></p>')}
      </section>`,
     `<section class="unc-view" data-view="sensors">
-       ${card('Laufwerke', 'drives', '<div class="unc-table-wrap"><table class="unc-table" id="t-disks"><thead><tr><th>Gerät</th><th>Modell</th><th>Größe</th><th>Temperatur</th></tr></thead><tbody></tbody></table></div>')}
-       ${card('Lüfterchip IT8613E', 'fan', '<div class="unc-table-wrap"><table class="unc-table" id="t-mon"><thead><tr><th>Anschluss</th><th>U/min</th><th>Leistung</th><th>Modus</th><th>Hinweis</th></tr></thead><tbody></tbody></table></div><p class="unc-muted" id="mon-note"></p>')}
-       ${card('Temperaturen', 'thermo', '<div id="t-temps"></div>')}
+       <div class="sn-top" id="sn-top"></div>
+       <article class="unc-card">${U.cardHead('Prozessor und Mainboard', { ico: 'chip' })}<div class="sn-list sn-two" id="sn-cpu"></div></article>
+       <article class="unc-card" id="sn-nvme-card">${U.cardHead('NVMe-SSDs', { ico: 'm2' })}<div class="sn-list" id="sn-nvme"></div></article>
+       <article class="unc-card">${U.cardHead('Laufwerke', { ico: 'drives' })}<div class="sn-list sn-two" id="sn-disks"></div><p class="unc-note" id="sn-disk-note"></p></article>
+       <article class="unc-card">${U.cardHead('Netzwerk', { ico: 'net' })}<div class="sn-list" id="sn-net"></div></article>
+       <article class="unc-card">${U.cardHead('Arbeitsspeicher', { ico: 'ram' })}<div class="sn-list sn-two" id="sn-ram"></div><p class="unc-note">Die Speichermodule haben keinen Temperatursensor, es gibt also nichts zu lesen.</p></article>
+       <article class="unc-card">${U.cardHead('Lüfterchip IT8613E', { ico: 'fan' })}<div class="unc-table-wrap"><table class="unc-table" id="t-mon"><thead><tr><th>Anschluss</th><th>U/min</th><th>Leistung</th><th>Modus</th><th>Hinweis</th></tr></thead><tbody></tbody></table></div><p class="unc-muted" id="mon-note"></p><div id="t-temps"></div></article>
      </section>`,
     `<section class="unc-view" data-view="fans">
        <article class="unc-card">${U.cardHead('Lüftersteuerung', { ico: 'gear' })}
@@ -261,10 +265,8 @@ function updateOverview(s) {
   if (s.control) pills.push(U.pill({ tone: s.control.active ? 'ok' : 'plain', text: s.control.active ? 'Lüfter: Dienst regelt' : 'Lüfter: Chip-Automatik' }));
   if (s.led) pills.push(U.pill({ tone: s.led.enabled ? 'ok' : 'plain', text: s.led.enabled ? 'LEDs: Dienst steuert' : 'LEDs: aus' }));
   const nvme = (s.hardware && s.hardware.nvme) || [];
-  const ssdWarm = 60, ssdHot = 75;
-  const ssdT = (t) => (t == null ? '<b class="unc-t na">–</b>' : `<b class="unc-t ${t >= ssdHot ? 'hot' : t >= ssdWarm ? 'warm' : 'ok'}">${Math.round(t)} °C</b>`);
-  const warmSsd = (n) => (n.readings || []).some((r) => r.c >= ssdWarm) || (n.temp != null && n.temp >= ssdWarm);
-  const m2 = nvme.map((n) => `<span class="ov-m2">${ico('m2')}<small>${esc((n.slot || 'm2').toUpperCase().replace('M2-', 'M.2-'))}</small>${ssdT(n.temp)}${warmSsd(n) ? `<span class="ov-warn" title="Ein Sensor der SSD ist warm">${ico('alert')}</span>` : ''}</span>`).join('');
+  const warmSsd = (n) => (n.readings || []).some((r) => r.c >= TEMP_AT.nvme[0]) || (n.temp != null && n.temp >= TEMP_AT.nvme[0]);
+  const m2 = nvme.map((n) => `<span class="ov-m2">${ico('m2')}<small>${esc((n.slot || 'm2').toUpperCase().replace('M2-', 'M.2-'))}</small>${tempB(n.temp, 'nvme')}${warmSsd(n) ? `<span class="ov-warn" title="Ein Sensor der SSD ist warm">${ico('alert')}</span>` : ''}</span>`).join('');
   const l = s.config.led, ledText = s.led && s.led.enabled ? `LEDs ${l.mode === 'manual' ? 'Manuell' : 'Status'} · ${l.brightness} %${l.night.enabled ? ' · Nachtmodus ' + String(l.night.from).padStart(2, '0') + '–' + String(l.night.to).padStart(2, '0') : ''}` : 'LEDs aus';
   $('ovfoot').innerHTML = (m2 ? `<div class="ov-m2row">${m2}</div>` : '') +
     `<div class="ov-linkrow"><button type="button" class="led-link" data-nav-go="drives">Laufwerksdetails</button><span class="pillrow">${s.control ? U.pill({ tone: s.control.active ? 'ok' : 'plain', text: s.control.active ? 'Lüfter: Dienst regelt' : 'Lüfter: Chip-Automatik' }) : ''}${s.led ? `<button type="button" class="unc-pill is-btn${s.led.enabled ? ' is-ok' : ''}" data-nav-go="leds">${ico('bulb')} ${esc(ledText)}</button>` : ''}</span></div>`;
@@ -316,13 +318,38 @@ function driveCard(b) {
     <div class="d-temp">${U.meter(!b.standby && b.temp != null ? Math.min(100, b.temp) : 0)}${t}</div></div>`;
 }
 
+const TEMP_AT = { cpu: [70, 85], disk: [45, 55], nvme: [60, 75], other: [60, 80] };
+const tempB = (t, kind) => (t == null ? '<b class="unc-t na">–</b>' : `<b class="unc-t ${t >= TEMP_AT[kind][1] ? 'hot' : t >= TEMP_AT[kind][0] ? 'warm' : 'ok'}">${Math.round(t)} °C</b>`);
+const snRow = (ico, name, sub, right) => `<div class="sn-row"><span class="sn-ico">${ico}</span><div class="sn-name"><strong>${name}</strong><small class="unc-muted">${sub}</small></div><div class="sn-val">${right}</div></div>`;
+const snRead = (label, v, kind) => `<span class="sn-read"><small>${esc(label)}</small>${tempB(v, kind)}</span>`;
+
 function updateSensors(s) {
-  $('t-disks').tBodies[0].innerHTML = (s.disks || []).map((d) => `<tr><td>/dev/${esc(d.dev)}</td><td>${esc(d.model)}</td><td>${esc(d.size)}</td><td>${d.standby ? 'Standby' : fmt(d.temp_c, '°C')}</td></tr>`).join('');
+  const hw = s.hardware || {}, mon = s.monitor, led = (s.probe || {}).led || {}, inf = s.info || {};
+  const chip = (ic, title, found, name, sub) => `<div class="sn-chip"><span class="sn-ico lg">${ic}</span><div><small class="unc-muted">${title}</small><strong>${name}</strong><small class="unc-muted">${sub}</small></div>${U.pill({ tone: found ? 'ok' : 'bad', text: found ? 'Gefunden' : 'Nicht gefunden' })}</div>`;
+  $('sn-top').innerHTML = chip(U.icon('fan'), 'Lüfterchip', !!(mon && mon.base), mon && mon.base ? 'ITE IT8613E' : '–', mon && mon.base ? 'Basisadresse ' + esc(mon.base) : esc((mon && mon.error) || 'Der Dienst läuft ohne -monitor'))
+    + chip(U.icon('bulb'), 'LED-Controller', !!led.chip_id, led.chip_id ? 'I²C-Controller' : '–', led.chip_id ? `Kennung ${esc(led.chip_id)} · Adresse ${esc(led.addr)}${led.bus ? ' · ' + esc(led.bus) : ''}` : 'nicht gelesen')
+    + `<div class="sn-chip"><span class="sn-ico lg">${U.icon('board')}</span><div><small class="unc-muted">Modell</small><strong>${esc(s.model || 'unbekannt')}</strong><small class="unc-muted">${esc([inf.bios && 'BIOS ' + inf.bios, inf.bios_date].filter(Boolean).join(' · '))}</small><small class="unc-muted">${esc([shortCpu(hw.cpu), hw.threads && hw.threads + ' Threads'].filter(Boolean).join(' · '))}</small></div></div>`;
+  $('sn-cpu').innerHTML = snRow(U.icon('chip'), 'CPU', esc(hw.cpu_chip || 'coretemp'), tempB(s.cpu_c, 'cpu'))
+    + (hw.gpu_c != null ? snRow(U.icon('pcie'), 'Grafik (iGPU)', esc(hw.gpu_chip || ''), tempB(hw.gpu_c, 'cpu')) : '')
+    + (hw.board_c != null ? snRow(U.icon('board'), 'Mainboard', 'acpitz', tempB(hw.board_c, 'other')) : '');
+  const nv = hw.nvme || [];
+  $('sn-nvme-card').hidden = !nv.length;
+  $('sn-nvme').innerHTML = nv.map((n) => snRow(U.icon('m2'), (n.slot || 'm2').toUpperCase().replace('M2-', 'M.2-'), esc(n.model || n.id),
+    (n.readings && n.readings.length ? n.readings : [{ label: 'Temperatur', c: n.temp }]).map((r) => snRead(r.label, r.c, 'nvme')).join(''))).join('');
+  $('sn-disks').innerHTML = (hw.bays || []).filter((b) => b.present).map((b) => snRow(U.icon('drives'), 'Schacht ' + b.bay, esc([b.model, b.device && '/dev/' + b.device].filter(Boolean).join(' · ')),
+    b.standby ? '<b class="unc-t na">Standby</b>' : tempB(b.temp, 'disk'))).join('') || '<p class="unc-empty">Keine SATA-Laufwerke erkannt.</p>';
+  $('sn-disk-note').textContent = 'Die Temperaturen kommen von smartctl; Platten im Standby werden nicht geweckt.';
+  const net = hw.net || [];
+  $('sn-net').innerHTML = net.map((n) => snRow(U.icon('net'), 'LAN', esc(n.name) + (n.link ? ' · ' + (n.speed_mbit >= 1000 ? String(n.speed_mbit / 1000).replace('.', ',') + ' Gbit/s' : n.speed_mbit + ' Mbit/s') : ' · kein Link'),
+    (n.temps || []).map((r) => snRead(r.label, r.c, 'other')).join(''))).join('') || '<p class="unc-empty">Kein Netzwerkanschluss erkannt.</p>';
+  const mods = hw.memory || [];
+  $('sn-ram').innerHTML = mods.map((m, i) => snRow(U.icon('ram'), 'RAM-Slot ' + (i + 1), m.size_mb ? esc([m.manufacturer, m.part_number].filter(Boolean).join(' · ')) : 'leer',
+    m.size_mb ? `<strong>${ramText(m.size_mb)} ${esc(m.type || '')}</strong><span class="sn-read"><small>Takt</small><b class="unc-t">${m.configured_mt || m.speed_mt || '–'} MT/s</b></span>` : '')).join('') || '<p class="unc-empty">Die Speichermodule sind nicht lesbar.</p>';
   const m = s.monitor;
-  $('t-mon').tBodies[0].innerHTML = m && m.fans ? m.fans.map((f) => `<tr><td>${f.header}</td><td>${f.rpm || '–'}</td><td>${f.duty_pct == null ? '–' : f.duty_pct + ' %'}</td><td>${f.auto == null ? '–' : f.auto ? 'automatisch' : 'manuell'}</td><td>${f.note ? 'kein PWM-Ausgang bekannt' : f.confirmed ? (f.rpm ? 'Lüfter dreht' : 'kein Lüfter erkannt') : 'im Unraid-Projekt unbestätigt'}</td></tr>`).join('') : '';
+  $('t-mon').tBodies[0].innerHTML = m && m.fans ? m.fans.map((f) => `<tr><td>${f.header}</td><td>${f.rpm || '–'}</td><td>${f.duty_pct == null ? '–' : f.duty_pct + ' %'}</td><td>${f.auto == null ? '–' : f.auto ? 'automatisch' : 'manuell'}</td><td>${f.note ? 'kein PWM-Ausgang bekannt' : f.confirmed ? (f.rpm ? 'Lüfter dreht' : 'kein Lüfter erkannt') : 'im Unraid-Plugin noch unbestätigt'}</td></tr>`).join('') : '';
   $('mon-note').textContent = m ? (m.error || '') : 'Der Lüfterchip wird nur gelesen, wenn der Dienst mit -monitor läuft.';
   const temps = (m && m.temps) || [];
-  $('t-temps').innerHTML = `<div class="kv"><span>CPU</span><b>${fmt(s.cpu_c, '°C')}</b></div>` + temps.map((t, i) => `<div class="kv"><span>Chip-Eingang ${i + 1}</span><b>${t == null ? '–' : t + ' °C'}</b></div>`).join('');
+  $('t-temps').innerHTML = temps.length ? '<h3>Chip-Eingänge</h3>' + temps.map((t, i) => `<div class="kv"><span>Eingang ${i + 1}</span><b>${t == null ? '–' : t + ' °C'}</b></div>`).join('') : '';
 }
 
 const CH = { x0: 56, x1: 586, y0: 14, y1: 226, t0: 20, t1: 100 };

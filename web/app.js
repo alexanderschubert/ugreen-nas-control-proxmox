@@ -707,6 +707,14 @@ function updateFeedbackLink() {
 // ---------- updates and channel ----------
 let updTimer = null, updLast = null;
 const ago = (iso) => { const s = (Date.now() - new Date(iso).getTime()) / 1000; return s < 3600 ? Math.max(1, Math.round(s / 60)) + ' min' : s < 172800 ? Math.round(s / 3600) + ' h' : Math.round(s / 86400) + ' Tagen'; };
+// The same order as internal/update: X.Y.Z~dev before X.Y.Z, X.Y.Z+next.N after it and before the next X.Y.Z.
+function verCmp(a, b) {
+  const p = (v) => { const m = /^(\d+)\.(\d+)\.(\d+)(.*)$/.exec(v || ''); return m ? [+m[1], +m[2], +m[3], m[4].startsWith('~') ? -1 : m[4].startsWith('+next.') ? 1 : 0, m[4].startsWith('+next.') ? +m[4].slice(6) : 0] : null; };
+  const x = p(a), y = p(b);
+  if (!x || !y) return 0;
+  for (let i = 0; i < 5; i++) if (x[i] !== y[i]) return x[i] < y[i] ? -1 : 1;
+  return 0;
+}
 const CH_PILL = { stable: ['ok', 'Stable'], next: ['violet', 'Testkanal (next)'], '': ['plain', 'Lokaler Build'] };
 
 async function loadUpdate() {
@@ -730,7 +738,8 @@ function renderUpdate(st) {
   const can = (r) => !!r;
   let acts = `<button type="button" class="unc-btn" data-upd="check"${st.busy ? ' disabled' : ''}>Nach Updates suchen</button>`;
   if (ch !== 'next' && can(st.stable)) acts += btn(st.update_available && ch === 'stable' ? `Auf ${esc(st.stable.version)} aktualisieren` : ch === 'stable' ? 'Stable neu installieren' : `Zu stable ${esc(st.stable.version)} wechseln`, 'data-upd="switch" data-ch="stable"', st.update_available);
-  if (ch === 'next' && can(st.stable)) acts += btn('Zurück zu stable ' + esc(st.stable.version), 'data-upd="switch" data-ch="stable"', true);
+  const older = st.stable && verCmp(st.stable.version, st.version) < 0;
+  if (ch === 'next' && can(st.stable)) acts += btn('Zurück zu stable ' + esc(st.stable.version), `data-upd="switch" data-ch="stable" data-older="${older ? 1 : 0}" data-v="${esc(st.stable.version)}" data-now="${esc(st.version)}"`, !older);
   if (ch === 'next' && can(st.next) && st.update_available) acts += btn('Auf ' + esc(st.next.version) + ' aktualisieren', 'data-upd="switch" data-ch="next"', true);
   if (ch !== 'next' && can(st.next)) acts += btn('Zu next wechseln', 'data-upd="switch" data-ch="next"', false);
   box.innerHTML = `<div class="kv"><span>Installierte Version</span><b>${esc(st.version)} ${U.pill({ tone: CH_PILL[ch][0], text: CH_PILL[ch][1] })}${st.update_available ? ' ' + U.pill({ tone: 'warn', text: 'Update verfügbar' }) : ''}</b></div>` +
@@ -742,7 +751,7 @@ function renderUpdate(st) {
     (busyText ? `<p class="unc-note">${busyText}</p>` : '') +
     (!st.enabled ? '<p class="unc-note">Der Wechsel aus der Oberfläche ist aus. Er braucht die Proxmox-Anmeldung (-auth) und den Schalter -update on; angemeldet ist nur root@pam berechtigt.</p>' : '') +
     `<div class="ctl-row">${acts}</div>` +
-    (ch === 'next' ? '<p class="unc-note is-warn">Du bist im Testkanal: der neueste Stand von „next“, nicht für den Dauerbetrieb. Deine Einstellungen bleiben erhalten, „Zurück zu stable“ geht jederzeit.</p>' : '<p class="unc-muted upd-small">Stable sind die Releases auf GitHub. Der Testkanal liefert den neuesten Stand von „next“, bevor er veröffentlicht ist; die Einstellungen bleiben beim Wechsel erhalten.</p>');
+    (ch === 'next' && st.stable && verCmp(st.stable.version, st.version) < 0 ? `<p class="unc-note is-warn">Die neueste stabile Version ${esc(st.stable.version)} ist älter als dein Testkanal-Build: „Zurück zu stable“ spielt eine ältere Version ein, ohne die neueren Seiten.</p>` : '') + (ch === 'next' ? '<p class="unc-note is-warn">Du bist im Testkanal: der neueste Stand von „next“, nicht für den Dauerbetrieb. Deine Einstellungen bleiben erhalten, „Zurück zu stable“ geht jederzeit.</p>' : '<p class="unc-muted upd-small">Stable sind die Releases auf GitHub. Der Testkanal liefert den neuesten Stand von „next“, bevor er veröffentlicht ist; die Einstellungen bleiben beim Wechsel erhalten.</p>');
 }
 
 const MODEL_STATUS = {
@@ -852,7 +861,8 @@ function bindEvents() {
     if (!b || b.disabled) return;
     b.disabled = true;
     const sw = b.dataset.upd === 'switch', ch = b.dataset.ch;
-    if (sw && !confirm(ch === 'next' ? 'Zum Testkanal wechseln? Der Dienst lädt den neuesten Stand von next herunter, installiert ihn und startet neu. Das ist nicht für den Dauerbetrieb.' : 'Stable installieren? Der Dienst lädt das Paket herunter, installiert es und startet neu.')) { b.disabled = false; return; }
+    const note = b.dataset.older === '1' ? `\n\nAchtung: Stable ${b.dataset.v} ist älter als die installierte Version ${b.dataset.now}. Neuere Seiten und Funktionen fehlen dort, bis ein neues stabiles Release erscheint.` : '';
+    if (sw && !confirm((ch === 'next' ? 'Zum Testkanal wechseln? Der Dienst lädt den neuesten Stand von next herunter, installiert ihn und startet neu. Das ist nicht für den Dauerbetrieb.' : 'Stable installieren? Der Dienst lädt das Paket herunter, installiert es und startet neu.') + note)) { b.disabled = false; return; }
     const r = await fetch('api/update', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(sw ? { action: 'switch', channel: ch } : { action: 'check' }) });
     const j = await r.json();
     if (!r.ok) { alert(j.error || 'Fehler'); b.disabled = false; return; }

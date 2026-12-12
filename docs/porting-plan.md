@@ -21,3 +21,24 @@ in Schritten übernommen. Welche Teile eng an Unraid hängen, zeigt die Spalte �
 Reihenfolge: (1) `hw` und `fan/ite*` übernehmen und die eigenen Kopien in `internal/sensors` ablösen, (2) die Probe statt `fantest`,
 (3) den Regler mit Kurven und Sicherheitsgrenzen, (4) LEDs, (5) die Oberfläche aus `web/src`.
 Jeder Schritt bleibt ein Commit und läuft mit den Tests des Originals.
+
+## Seiten und Funktionen des Plugins: Stand in Proxmox
+
+Verglichen mit der Oberfläche des Unraid-Plugins (Seitenleiste „Cockpit, Lüfter, LEDs, System“). ✓ vorhanden, ◐ teilweise, ○ fehlt.
+
+| Seite im Plugin | Stand | Was in Proxmox fehlt |
+|---|---|---|
+| Übersicht, Gehäuse, Sensoren | ✓ | weitere Modelle (nur DXP2800 gezeichnet), Zeichnungen pro Modell |
+| Lüfter (Kurven) | ◐ | Kurven je Lüfterkopf und je Eingang, Kurveneditor mit Ziehen der Punkte, Eingangsquellen (CPU, Platten, Chipeingänge), Zeitplan, Lüfter-Probe mit Zuordnung unbekannter Verdrahtung |
+| Verlauf | ○ | Verlaufsdiagramme für Drehzahl und Temperatur |
+| Sicherheitsgrenzen | ◐ | zwei Notfall-Grenzen gibt es; es fehlen Grenzen je Eingang, Hysterese, Watchdog-Fütterung |
+| LED-Übersicht | ◐ | Farbe und Effekt Statisch/Atmen/Blinken/Aus und Helligkeit sind da. Es fehlen: Helligkeit je LED, Effekte Regenbogen und Temperatur samt Geschwindigkeit und Richtung, Netzwerk-LED nach Link/Verkehr/Geschwindigkeit, Test-Knopf |
+| Laufwerksstatus | ○ | Tabelle Schacht und Platte, Identifizieren, SMART-Warnungen, Standby-Verhalten, Anzeige bei Scrub/Resilver (ZFS), Fehlerfarbe, Blinken bei Aktivität |
+| Nachtmodus | ✓ | Beginn, Ende, Dimmen oder Ausschalten |
+| Hinweise und Herunterfahren | ○ | Power-LED bei offenen Meldungen (PBS-Aufgabenfehler) und beim Herunterfahren |
+| Frontpanel | ○ | Tasten und Signalton |
+| Einstellungen | ○ | Einheit °C/°F, Sprache, Kanal |
+| Rückmeldung, Über | ◐ | Über ja; Rückmeldung (Modellbericht mit einem Klick) fehlt |
+| Sprachen | ○ | sieben Sprachen, jetzt nur Deutsch |
+| MQTT | ○ | Status an Home Assistant, nur lesen |
+| Modelle | ◐ | nur DXP2800; andere Modelle lesen Werte, schreiben nichts |

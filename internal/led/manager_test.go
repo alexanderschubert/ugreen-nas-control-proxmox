@@ -127,3 +127,32 @@ func TestErrorRetries(t *testing.T) {
 		t.Errorf("the next tick must retry: %+v", m.Status())
 	}
 }
+
+func TestStatusUsesTheChosenColours(t *testing.T) {
+	s := settings()
+	s.Manual = map[string]ManualLook{
+		"power":  {Color: "#ff8000", Effect: "breath"},
+		"netdev": {Color: "#00ff00", Effect: "blink"}, // the effect counts for the power LED only
+		"disk1":  {Color: "#112233"},
+		"disk2":  {Color: "nonsense"}, // not a colour: the default stays
+	}
+	got, _ := Looks(names, s, fixture())
+	if p := got["power"]; p.R != 0xff || p.G != 0x80 || p.B != 0 || p.Effect != "breath" {
+		t.Errorf("power %+v", p)
+	}
+	if n := got["netdev"]; n.G != 0xff || n.Effect != "static" {
+		t.Errorf("network link up uses its colour, static: %+v", n)
+	}
+	if d := got["disk1"]; d.R != 0x11 || d.G != 0x22 || d.B != 0x33 {
+		t.Errorf("a fine bay uses its colour: %+v", d)
+	}
+	if d := got["disk2"]; d.R != 0xe0 { // 47 C stays amber, the warning colour is not configurable
+		t.Errorf("warm bay stays amber: %+v", d)
+	}
+	i := fixture()
+	i.link = b(false)
+	got, _ = Looks(names, s, i)
+	if got["netdev"].R != 0xd9 {
+		t.Errorf("no link stays red: %+v", got["netdev"])
+	}
+}

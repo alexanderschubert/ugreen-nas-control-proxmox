@@ -39,3 +39,27 @@ svg.curve { width: 100%; height: auto; max-height: 300px; }
 .logo .tag { position: absolute; right: -9px; bottom: -5px; padding: 1px 6px; border-radius: 8px; border: 2px solid var(--unc-side, #10151b);
   background: var(--unc-accent); color: #fff; font-size: 9px; font-weight: 800; letter-spacing: .04em; line-height: 1.3; text-transform: uppercase; }
 .logo .tag[hidden] { display: none; }
+/* LED page: rows with colour and hex field, like the plugin's LED overview. */
+.led-row { display: grid; grid-template-columns: 220px minmax(0, 1fr) auto; gap: 14px; align-items: center; padding: 10px 0; }
+.led-row + .led-row { border-top: 1px solid var(--unc-border); }
+.led-name { display: flex; gap: 10px; align-items: center; color: var(--unc-text); }
+.led-name .unc-ico { width: 18px; height: 18px; color: var(--unc-muted); }
+.led-dot { width: 22px; height: 6px; border-radius: 3px; background: var(--c, #fff); box-shadow: 0 0 6px var(--c, #fff); display: inline-block; flex: none; }
+.led-color { display: flex; align-items: center; gap: 0; border: 1px solid var(--unc-border); border-radius: 8px; background: var(--unc-card-2); overflow: hidden; max-width: 520px; }
+.led-color input[type=color] { width: 44px; height: 38px; padding: 6px; border: 0; background: none; cursor: pointer; flex: none; }
+.led-color input[type=color]::-webkit-color-swatch-wrapper { padding: 0; }
+.led-color input[type=color]::-webkit-color-swatch { border: 0; border-radius: 5px; }
+.led-hex { flex: 1; min-width: 0; height: 38px; padding: 0 12px 0 4px; border: 0; background: none; color: var(--unc-text); font: 600 14px/1 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .02em; }
+.led-hex.bad { color: var(--unc-red); }
+.led-hex:focus { outline: none; }
+.led-color:focus-within { border-color: var(--unc-accent); }
+.led-row.led-bright { grid-template-columns: 220px minmax(0, 1fr); }
+.led-small { margin: 0 0 10px; font-size: 13px; }
+.led-bays { margin: 10px 0; }
+.led-bays summary { cursor: pointer; color: var(--unc-muted); padding: 6px 0; }
+.led-link { background: none; border: 0; padding: 0; color: var(--unc-accent); text-decoration: underline; cursor: pointer; font: inherit; }
+.led-night { display: grid; grid-template-columns: 220px minmax(0, 320px); gap: 14px; align-items: center; margin: 14px 0; }
+.led-night select, #led-mode { padding: 9px 12px; border: 1px solid var(--unc-border); border-radius: 8px; background: var(--unc-card-2); color: var(--unc-text); min-width: 260px; }
+.led-preview { display: flex; justify-content: center; padding: 18px 0; background: var(--unc-card-2); border-radius: 12px; }
+.led-preview [data-front], .led-preview .unc-front { max-width: 320px; }
+@media (max-width: 720px) { .led-row, .led-row.led-bright, .led-night { grid-template-columns: 1fr; gap: 8px; } }

@@ -27,7 +27,7 @@ Es wird nur geschrieben, was sich geändert hat. Ein Fehler wird beim nächsten 
 ## Noch nicht auf Hardware belegt
 
 - Das Schreiben der LEDs überhaupt (belegt ist nur das Lesen der Kennung).
-- Die **Schachtzuordnung**: Schacht 1 und 2 folgen der Reihenfolge der ATA-Ports der SATA-Platten. Das ist eine Annahme, wie im Unraid-Plugin.
+- Die **Schachtzuordnung**: Schacht n ist die SATA-Platte am ATA-Port ataN (Schacht 2 ist ata2, ein leerer Schacht 1 verschiebt sie nicht), wie im Unraid-Plugin. Auf dem DXP2800 noch nicht mit „Identifizieren“ bestätigt; die Seite Laufwerksstatus zeigt den Port.
 - Blinken und Atmen: die Zeiten werden auf die Mindestwerte der UGREEN-Treiber angehoben.
 
 Fehlt: Identifizieren einzelner Schächte, Warnungen aus Proxmox, das Signal beim Herunterfahren (Original: `internal/led/ledctl`, siehe [porting-plan.md](porting-plan.md)).

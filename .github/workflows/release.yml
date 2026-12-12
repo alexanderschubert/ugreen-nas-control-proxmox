@@ -1,12 +1,18 @@
 name: 'Release'
 
-# A stable release per product is a tag pbs-vX.Y.Z or pve-vX.Y.Z on main (docs/releasing.md). The workflow builds that product's .deb and attaches it to its GitHub release.
-# The notes come from the CHANGELOG.md section `## X.Y.Z - date`.
+# A stable release is whatever lands on main (docs/releasing.md): the PR next -> main. On every push to main the workflow reads
+# `VERSION ?=` from the Makefile and, for each product (pbs, pve) that has no release of that version yet, builds its .deb and creates the
+# release ugreen-nas-control-<product> <version> with the tag <product>-v<version> on the pushed commit. A push that does not change the
+# version finds both releases and does nothing. The notes come from the CHANGELOG.md section `## <version> - date`.
 on:
   push:
-    tags: ['pbs-v[0-9]+.[0-9]+.[0-9]+', 'pve-v[0-9]+.[0-9]+.[0-9]+']
+    branches: [main]
 
 permissions: {}
+
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 jobs:
   deb:
@@ -19,18 +25,21 @@ jobs:
         with:
           persist-credentials: false
       - name: Tests and package
-        env:
-          TAG: ${{ github.ref_name }}
         run: |
+          v="$(sed -n 's/^VERSION ?= //p' Makefile)"
+          echo "$v" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || { echo "::error::VERSION in the Makefile is not X.Y.Z"; exit 1; }
           make test
-          make deb VERSION="${TAG#*-v}"
-      - name: Create the release
+          make deb VERSION="$v"
+      - name: Create the releases that do not exist yet
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
+          GH_REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
         run: |
-          product="${TAG%%-v*}"
-          v="${TAG#*-v}"
-          title="ugreen-nas-control-$product $v"
+          v="$(sed -n 's/^VERSION ?= //p' Makefile)"
           sed -n "/^## $v /,/^## /{/^## /d;p}" CHANGELOG.md > notes.md
-          gh release create "$TAG" "build/ugreen-nas-control-${product}_${v}_amd64.deb" --verify-tag --notes-file notes.md --title "$title"
+          for product in pbs pve; do
+            tag="$product-v$v"
+            if gh release view "$tag" >/dev/null 2>&1; then echo "$tag exists, skipped"; continue; fi
+            gh release create "$tag" "build/ugreen-nas-control-${product}_${v}_amd64.deb" --target "$SHA" --notes-file notes.md --title "ugreen-nas-control-$product $v"
+          done

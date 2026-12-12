@@ -29,6 +29,8 @@ type SuperIOProbe struct {
 	ChipID  string `json:"chip_id,omitempty"`
 	Chip    string `json:"chip,omitempty"`
 	Error   string `json:"error,omitempty"`
+	// Monitor is the hardware monitor of an IT8613E: fan speeds, duty values and temperatures.
+	Monitor *Monitor `json:"monitor,omitempty"`
 }
 
 // Probe is both results.
@@ -92,6 +94,10 @@ func (r Reader) ProbeSuperIO(io PortIO) SuperIOProbe {
 		}
 		p.Port, p.ChipID, p.Error = fmt.Sprintf("0x%02x", base), fmt.Sprintf("0x%04x", id), ""
 		p.Chip = superIOChips[id]
+		if id == 0x8613 {
+			m := readMonitor(io, base)
+			p.Monitor = &m
+		}
 		return p
 	}
 	p.Error = "no Super-I/O chip answered on 0x2e or 0x4e"

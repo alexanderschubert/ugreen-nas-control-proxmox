@@ -24,3 +24,7 @@ Zusatzprüfungen auf demselben Gerät (BIOS `EM_DXP2800_V1.0.26`, Kernel `7.0.14
 | Neustarts | nur saubere Herunterfahr-Einträge, kein Hinweis auf einen Watchdog-Reset |
 
 Offen: Super-I/O-Kennung über `/dev/port` (`-probe-superio`), Verdrahtung der Lüfteranschlüsse.
+
+## Super-I/O auf dem DXP2800 (Prototyp 0.1.2)
+
+`ugreen-nas-proxmox -probe-once -probe-superio`: Chip-ID `0x8613` (IT8613E) an Port `0x2e`. Das LED-Controller-Ergebnis blieb `0xc5b2`.

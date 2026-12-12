@@ -99,6 +99,13 @@ function renderTables(s) {
     el('p', {}, 'I2C-Busse: ' + (l.i2c_buses && l.i2c_buses.length ? l.i2c_buses.join(', ') : 'keine')),
     el('p', { class: 'muted' }, l.note));
   const pr = s.probe || {}, led = pr.led || {}, sio = pr.superio || {};
+  const mon = sio.monitor;
+  if (mon) {
+    box.append(el('p', {}, 'Hardware-Monitor bei ' + (mon.base || '?') + (mon.error ? ' – ' + mon.error : '')));
+    (mon.fans || []).forEach((f) => box.append(el('p', {}, 'Header ' + f.header + ': ' + f.rpm + ' U/min' +
+      (f.duty_pct != null ? ', Leistung ' + f.duty_pct + ' %' + (f.auto ? ' (automatisch)' : ' (manuell)') : '') +
+      (f.confirmed ? '' : ' – im Unraid-Projekt unbestätigt'))));
+  }
   box.append(
     el('p', {}, 'Controller bei ' + (led.addr || '0x3a') + (led.bus ? ' auf ' + led.bus : '') + ': ' +
       (led.chip_id ? 'Kennung ' + led.chip_id + (led.match ? ' – passt zum bekannten LED-Controller' : ' – unbekannt') : 'nicht gelesen' + (led.error ? ' (' + led.error + ')' : ''))),

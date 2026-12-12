@@ -33,10 +33,10 @@ make test
 make deb
 ```
 
-`make deb` erzeugt `build/ugreen-nas-control-proxmox_0.1.2_amd64.deb`. Installation auf dem Proxmox-Node:
+`make deb` erzeugt `build/ugreen-nas-control-proxmox_0.1.3_amd64.deb`. Installation auf dem Proxmox-Node:
 
 ```bash
-apt install ./ugreen-nas-control-proxmox_0.1.2_amd64.deb
+apt install ./ugreen-nas-control-proxmox_0.1.3_amd64.deb
 systemctl enable --now ugreen-nas-control-proxmox
 ```
 
@@ -57,5 +57,9 @@ Reverse-Proxy mit Anmeldung, nie direkt im Netz.
 2. Lüfterchip schreiben (IT8613E, EC), erst nach dem Spike und mit Wiederherstellung der BIOS-Werte.
 3. LED-Controller über I2C, danach der Statusmodus aus `smartctl` und ZFS.
 4. Aufgaben im PVE-Task-System anlegen und einen Link aus der PVE-Oberfläche setzen.
+
+Dank: Registerkarte und Lesewege des IT8613E (Köpfe, Tacho, Duty, Control) stammen aus dem Unraid-Plugin
+[ugreen-nas-control](https://github.com/ugreen-nas-control/ugreen-nas-control) (MIT) und sind dort belegt; das LED-Protokoll baut auf
+[miskcoo/ugreen_leds_controller](https://github.com/miskcoo/ugreen_leds_controller) auf. Der Code hier ist neu geschrieben.
 
 Offen: Lizenz und Umgang mit dem Code des Unraid-Plugins (dort MIT, siehe dessen Repository).

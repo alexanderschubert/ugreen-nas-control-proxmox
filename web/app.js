@@ -98,6 +98,12 @@ function renderTables(s) {
     el('p', {}, 'i2c-dev: ' + (l.i2c_dev_module ? 'verfügbar (Modul oder im Kernel)' : 'nicht verfügbar (modprobe i2c-dev)')),
     el('p', {}, 'I2C-Busse: ' + (l.i2c_buses && l.i2c_buses.length ? l.i2c_buses.join(', ') : 'keine')),
     el('p', { class: 'muted' }, l.note));
+  const pr = s.probe || {}, led = pr.led || {}, sio = pr.superio || {};
+  box.append(
+    el('p', {}, 'Controller bei ' + (led.addr || '0x3a') + (led.bus ? ' auf ' + led.bus : '') + ': ' +
+      (led.chip_id ? 'Kennung ' + led.chip_id + (led.match ? ' – passt zum bekannten LED-Controller' : ' – unbekannt') : 'nicht gelesen' + (led.error ? ' (' + led.error + ')' : ''))),
+    el('p', {}, 'Super-I/O: ' + (!sio.checked ? 'nicht geprüft (Dienst mit -probe-superio starten)'
+      : sio.chip_id ? sio.chip_id + (sio.chip ? ' (' + sio.chip + ')' : '') + ' an Port ' + sio.port : 'nicht gelesen' + (sio.error ? ' (' + sio.error + ')' : ''))));
 }
 
 function draw() { renderForm(); renderChart(cfg, status); }

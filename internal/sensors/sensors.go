@@ -10,6 +10,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/hw"
 )
 
 // Reader reads from the given roots, so tests can point it at a fake tree.
@@ -18,13 +20,15 @@ type Reader struct {
 	Dev  string // /dev
 	Proc string // /proc
 	Run  func(name string, args ...string) ([]byte, error)
+	// ReadWord reads an SMBus word; nil where that is not available.
+	ReadWord func(dev string, addr, cmd uint8) (uint16, error)
 }
 
 // System is the Reader for the real machine.
 func System() Reader {
 	return Reader{Sys: "/sys", Dev: "/dev", Proc: "/proc", Run: func(n string, a ...string) ([]byte, error) {
 		return exec.Command(n, a...).Output()
-	}}
+	}, ReadWord: hw.SMBusReadWord}
 }
 
 func read(path string) string {

@@ -33,10 +33,10 @@ make test
 make deb
 ```
 
-`make deb` erzeugt `build/ugreen-nas-control-proxmox_0.1.1_amd64.deb`. Installation auf dem Proxmox-Node:
+`make deb` erzeugt `build/ugreen-nas-control-proxmox_0.1.2_amd64.deb`. Installation auf dem Proxmox-Node:
 
 ```bash
-apt install ./ugreen-nas-control-proxmox_0.1.1_amd64.deb
+apt install ./ugreen-nas-control-proxmox_0.1.2_amd64.deb
 systemctl enable --now ugreen-nas-control-proxmox
 ```
 

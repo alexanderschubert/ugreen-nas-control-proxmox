@@ -13,4 +13,14 @@ Gelesen, nichts geschrieben.
 | I2C | 14 Busse `/dev/i2c-0` bis `-13`; `i2c_dev` stand nicht in `/proc/modules` (vermutlich im Kernel eingebaut, seit 0.1.1 wird das erkannt) |
 | Kurve | rechnet Standard-Modus bei 46 °C CPU: 34 % (nur Anzeige, `applied: false`) |
 
-Offen: welcher I2C-Bus den LED-Controller trägt (`i2cdetect -l`), ob `it87` mit IT8613E auf dem PBS-Kernel verfügbar ist.
+Zusatzprüfungen auf demselben Gerät (BIOS `EM_DXP2800_V1.0.26`, Kernel `7.0.14-11-pve`):
+
+| Punkt | Ergebnis |
+|---|---|
+| hwmon | nur `acpitz`, `nvme`, `coretemp`; `it87.ko` vorhanden, nicht geladen, keine `dmesg`-Zeile |
+| I2C-Adapter | `i2c-0` ist `SMBus I801` (`00:1f.4`); `i2c-1` bis `-4` DesignWare, `i2c-5` bis `-13` i915 |
+| LED-Controller | `i2cget -y 0 0x3a 0x5a w` gibt `0xc5b2`, die bekannte Kennung |
+| I/O-Ports | `/dev/port` und `/dev/mem` vorhanden; `CONFIG_DEVPORT=y`, `CONFIG_STRICT_DEVMEM=y`; `/proc/ioports` ohne Eintrag für `0x2e`/`0x4e` |
+| Neustarts | nur saubere Herunterfahr-Einträge, kein Hinweis auf einen Watchdog-Reset |
+
+Offen: Super-I/O-Kennung über `/dev/port` (`-probe-superio`), Verdrahtung der Lüfteranschlüsse.

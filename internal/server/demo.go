@@ -36,3 +36,10 @@ func (d Demo) Disks() []sensors.Disk {
 func (d Demo) LEDs() sensors.LEDs {
 	return sensors.LEDs{I2CDevModule: true, Buses: []string{"i2c-0", "i2c-1"}, Note: "demo data"}
 }
+
+func (d Demo) Probe() sensors.Probe {
+	return sensors.Probe{
+		LED:     sensors.LEDProbe{Bus: "i2c-0", Addr: "0x3a", ChipID: "0xc5b2", Match: true},
+		SuperIO: sensors.SuperIOProbe{Checked: true, Port: "0x2e", ChipID: "0x8613", Chip: "IT8613E"},
+	}
+}

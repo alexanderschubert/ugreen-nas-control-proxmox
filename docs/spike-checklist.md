@@ -9,7 +9,7 @@ Ziel: klären, was ohne Zusatzmodule geht. Alles nur lesend, der Reihe nach, jew
    ```
 2. **Prototyp starten**
    ```bash
-   apt install ./ugreen-nas-control-proxmox_0.1.1_amd64.deb
+   apt install ./ugreen-nas-control-proxmox_0.1.2_amd64.deb
    systemctl start ugreen-nas-control-proxmox
    curl -s http://127.0.0.1:8444/api/status
    ```
@@ -32,5 +32,15 @@ Ziel: klären, was ohne Zusatzmodule geht. Alles nur lesend, der Reihe nach, jew
    Läuft ein anderes LED- oder Lüfter-Tool, zuerst stoppen. Zwei Schreiber an einem Chip lassen die Werte springen.
 6. **BIOS-Watchdog notieren**: ob im BIOS aktiv. Er darf nicht deaktiviert werden, solange der Dienst später nicht füttert.
 7. **Ergebnis** als Issue in diesem Repository festhalten: Modell, Kernel, Ausgaben aus 1 bis 5.
+
+8. **Hardware-Probe des Dienstes** (nur lesend, Dienst vorher stoppen oder in einem zweiten Aufruf laufen lassen):
+   ```bash
+   ugreen-nas-proxmox -probe-once
+   ugreen-nas-proxmox -probe-once -probe-superio
+   ```
+   Die erste Zeile liest die Kennung des LED-Controllers bei `0x3a` am SMBus I801 (erwartet `0xc5b2`). Die zweite liest zusätzlich die
+   Kennung des Super-I/O-Chips über `/dev/port` (IT8613E: `0x8613`). Dafür schreibt der Dienst den üblichen Schlüssel und den Index
+   an Port `0x2e`, liest die zwei ID-Register und verlässt den Konfigurationsmodus wieder; es wird keine Einstellung verändert.
+   Nur mit `-probe-superio`, nie automatisch.
 
 Erst wenn 3 und 4 klar sind, lohnt sich der Schreibzugriff.

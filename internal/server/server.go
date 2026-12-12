@@ -19,6 +19,7 @@ type Source interface {
 	Fans() []sensors.Fan
 	Disks() []sensors.Disk
 	LEDs() sensors.LEDs
+	Probe() sensors.Probe
 }
 
 // Status is the answer of GET /api/status.
@@ -30,6 +31,7 @@ type Status struct {
 	Disks  []sensors.Disk `json:"disks"`
 	Fans   []sensors.Fan  `json:"fans"`
 	LEDs   sensors.LEDs   `json:"leds"`
+	Probe  sensors.Probe  `json:"probe"`
 	Config config.Config  `json:"config"`
 	Fan    FanDecision    `json:"fan"`
 }
@@ -89,7 +91,7 @@ func snapshot(src Source, c config.Config, demo bool) Status {
 		fd.Reason = "BIOS mode: the plugin does not regulate"
 	}
 	return Status{Time: time.Now().Format(time.RFC3339), Demo: demo, Model: src.Model(), CPUC: cpu, Disks: disks,
-		Fans: src.Fans(), LEDs: src.LEDs(), Config: c, Fan: fd}
+		Fans: src.Fans(), LEDs: src.LEDs(), Probe: src.Probe(), Config: c, Fan: fd}
 }
 
 func write(w http.ResponseWriter, code int, v any) {

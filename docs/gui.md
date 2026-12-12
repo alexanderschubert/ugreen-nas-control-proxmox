@@ -19,8 +19,8 @@ Then `systemctl restart ugreen-nas-control-proxmox` and reload the web interface
 ## Dashboard widget
 
 `-gui-install` also adds a tile "UGREEN NAS Control" to the dashboard of the Backup Server (`pbsDashboard`, a panel with a column layout; the tile is
-added at the end). It is a frame on `widget.html` of the service, as wide as the other tiles: the case front with the LED colours on the left in its tall form (as on the
-Overview page), the fan, the temperatures, the SSDs and the links to the pages beside it; in a narrow frame everything stands in one column. A click on a link asks the web interface (`postMessage`, only from the page's own origin) to open the page in a window at that view, and the
+added at the end). It is a frame on `widget.html` of the service, as wide as the other tiles and in the grey of their panels (#262626 in the dark theme, no border or rounded corners): the case front with the LED colours on the left in its tall form (as on the
+Overview page, at most 300 px wide), the fan, the temperatures, the SSDs and the links to the pages beside it, centred against the height of the case; in a narrow frame everything stands in one column. A click on a link asks the web interface (`postMessage`, only from the page's own origin) to open the page in a window at that view, and the
 tile reports its height so the panel fits. The tile follows the design of the Unraid plugin's dashboard tile.
 
 ## Login

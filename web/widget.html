@@ -5,25 +5,32 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>UGREEN NAS Control</title>
 <link rel="stylesheet" href="vendor/plugin.css">
-<style>html, body { margin: 0; background: transparent; overflow: hidden; } .unc.unc-dash { padding: 10px 12px 12px; margin: 0 !important; }
-/* Wide frame (as wide as the other tiles): the case front in its own size on the left, the values beside it. Narrow: one column. */
-@media (min-width: 640px) {
-  .unc.unc-dash { grid-template-columns: minmax(300px, 400px) minmax(0, 1fr); column-gap: 18px; align-items: start; }
-  .unc.unc-dash > [data-front] { grid-column: 1; grid-row: 1 / span 6; }
-  .unc.unc-dash > :not([data-front]) { grid-column: 2; }
-}
+<style>
+html, body { margin: 0; overflow: hidden; }
+/* No border, no rounded corners: the frame sits in a panel of the Proxmox interface and must not show a lighter edge. */
+.unc.unc-dash { padding: 12px 14px 14px; margin: 0 !important; border: 0 !important; border-radius: 0 !important; }
+/* Dark: the grey of the panels of the Proxmox interface (#262626 body, #333 header). */
+.unc.unc-dash[data-theme="dark"] { --unc-bg: #262626; --unc-card: #2b2b2b; --unc-card-2: #2f2f2f; --unc-border: #3d3d3d; background: #262626 !important; }
 a.unc-hero, a.unc-hero *, a.unc-pill, a.unc-pill * { text-decoration: none !important; }
+.side { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+/* Wide frame: the case front, not too large, on the left; the values beside it, centred against its height. Narrow: one column. */
+@media (min-width: 640px) {
+  .unc.unc-dash { grid-template-columns: minmax(240px, 300px) minmax(0, 1fr); column-gap: 22px; align-items: center; }
+}
+.unc.unc-dash > [data-front] { max-width: 300px; width: 100%; justify-self: center; }
 </style>
 <script src="vendor/plugin-ui.js"></script>
 </head>
 <body>
 <div class="unc unc-dash unc-dash-solid" data-theme="dark" id="w">
-  <p class="unc-note is-bad is-box" data-alert hidden></p>
   <a class="unc-hero" href="#" data-nav="overview" data-front hidden></a>
-  <div class="unc-fantiles" data-fans hidden></div>
-  <div class="unc-heat" data-temps></div>
-  <div class="unc-m2" data-nvme hidden></div>
-  <nav class="unc-dash-links" data-links></nav>
+  <div class="side">
+    <p class="unc-note is-bad is-box" data-alert hidden></p>
+    <div class="unc-fantiles" data-fans hidden></div>
+    <div class="unc-heat" data-temps></div>
+    <div class="unc-m2" data-nvme hidden></div>
+    <nav class="unc-dash-links" data-links></nav>
+  </div>
 </div>
 <script src="widget.js"></script>
 </body>

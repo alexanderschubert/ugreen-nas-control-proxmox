@@ -165,6 +165,15 @@ svg.curve .cv-bg { stroke: var(--unc-border); }
   .led-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .led-side { position: sticky; top: 16px; }
 }
+/* Feedback page */
+.fb-n { color: var(--unc-accent); margin-right: 4px; }
+.fb-items { display: grid; gap: 8px; margin: 10px 0 16px; }
+.fb-item { display: flex; justify-content: space-between; align-items: center; gap: 14px; flex-wrap: wrap; padding: 10px 14px; border: 1px solid var(--unc-border); border-radius: 10px; background: var(--unc-card-2); }
+.fb-seg { display: inline-flex; gap: 6px; flex-wrap: wrap; }
+.fb-label { display: block; margin: 8px 0 6px; font-size: 12px; color: var(--unc-muted); }
+.fb-text { width: 100%; box-sizing: border-box; padding: 10px 12px; border: 1px solid var(--unc-border); border-radius: 8px; background: var(--unc-card-2); color: var(--unc-text); font: inherit; resize: vertical; }
+.fb-pre { margin: 10px 0; padding: 12px 14px; border: 1px solid var(--unc-border); border-radius: 10px; background: var(--unc-card-2); font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; overflow-x: auto; white-space: pre-wrap; }
+a.unc-btn { text-decoration: none; display: inline-flex; align-items: center; gap: 8px; }
 /* Overview and case: SSD chips, links */
 .ov-m2row { display: flex; flex-wrap: wrap; gap: 14px; margin: 10px 0 2px; }
 .ov-m2 { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }

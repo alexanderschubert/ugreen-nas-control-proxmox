@@ -9,7 +9,7 @@ const VIEWS = [
   ['Cockpit', [['overview', 'Übersicht', 'home', 'Gehäuse, Kühlung und Temperaturen auf einen Blick.'], ['case', 'Gehäuse', 'box', 'Die Laufwerke im Einzelnen, die Rückseite und der Innenraum.'], ['sensors', 'Sensoren', 'thermo', 'Temperaturen, Platten und der Lüfterchip.']]],
   ['Lüfter', [['fans', 'Lüfter', 'curve', 'Modus und Kurve. Gespeichert wird mit „Speichern“ unten.'], ['history', 'Verlauf', 'activity', 'Was der Lüfter getan hat und welche Temperatur ihn gesteuert hat.'], ['safety', 'Sicherheit', 'shield', 'Grenzen, die immer vor den Kurven gelten (nicht im BIOS-Modus).']]],
   ['LEDs', [['leds', 'LED-Übersicht', 'bulb', 'Farben, Effekte und Laufwerksstatus der Front-LEDs.'], ['drives', 'Laufwerksstatus', 'drives', 'Welche Platte in welchem Schacht steckt und was die LED dazu zeigt.'], ['night', 'Nachtmodus', 'clock', 'Die LEDs zu festen Zeiten dimmen oder ausschalten.']]],
-  ['System', [['about', 'Über', 'info', 'Was der Dienst erkannt hat.']]],
+  ['System', [['feedback', 'Rückmeldung', 'chat', 'Sag, was auf deinem Gerät funktioniert, und schick die Daten in wenigen Klicks.'], ['about', 'Über', 'info', 'Was der Dienst erkannt hat.']]],
 ];
 const MODES = [['bios', 'BIOS', 'bios', 'Feste Werte, keine Regelung'], ['quiet', 'Leise', 'leaf', 'Zurückhaltend, ab 20 %'], ['standard', 'Standard', 'gauge', 'Ausgewogen, ab 25 %'],
   ['performance', 'Leistung', 'flame', 'Kühler, lauter, ab 35 %'], ['full', 'Volle Drehzahl', 'max', 'Immer 100 %'], ['custom', 'Eigene Kurve', 'pen', 'Deine eigenen Kurven']];
@@ -66,6 +66,7 @@ function show(id) {
   $('subtitle').textContent = meta[3];
   updateSaveBar();
   if (id === 'history') loadHistory();
+  if (id === 'feedback' && status) { $('fb-intro').textContent = `Hast du den Dienst auf deinem ${status.model || 'Gerät'} ausprobiert? Sag, was funktioniert. So lernen wir, was auf deinem Modell läuft.`; buildFeedback(); }
 }
 
 // The look follows the system (light or dark) as long as nobody chose one; the button cycles Auto, Hell, Dunkel and remembers the choice.
@@ -190,6 +191,24 @@ function buildViews() {
            <label for="night-b" id="night-b-label">Helligkeit in der Nacht</label><div>${range('night-b', 1, 100, 10, '%')}</div>
          </div>
          <div class="ctl-row">${U.btn({ label: 'Speichern', ico: 'check', tone: 'primary', attrs: 'id="save-night"' })}<span id="msg-night" role="status"></span></div></article>
+     </section>`,
+    `<section class="unc-view" data-view="feedback">
+       <article class="unc-card">${U.cardHead('Rückmeldung', { ico: 'chat' })}
+         <h3><span class="fb-n">1.</span> Dein Gerät</h3>
+         <p class="unc-muted" id="fb-intro"></p>
+         <div class="fb-items" id="fb-items"></div>
+         <label class="fb-label" for="fb-comment">Kommentar (optional)</label>
+         <textarea id="fb-comment" class="fb-text" rows="3" maxlength="1500"></textarea>
+         <p class="unc-note">@Namen und #Nummern werden als einfacher Text gesendet: niemand wird benachrichtigt und nichts verlinkt.</p>
+         <h3><span class="fb-n">2.</span> Daten sammeln</h3>
+         <p class="unc-muted">Fasst Modell, Versionen, LEDs, Lüfter und Busse dieses NAS zusammen. Nur lesend, es verlässt nichts das NAS.</p>
+         <div class="ctl-row">${U.btn({ label: 'Daten sammeln', ico: 'activity', attrs: 'id="fb-collect"' })}</div>
+         <pre class="fb-pre" id="fb-pre" hidden></pre>
+         <div class="ctl-row" id="fb-copyrow" hidden>${U.btn({ label: 'Kopieren', ico: 'copy', small: true, attrs: 'id="fb-copy"' })}<span id="fb-copied" role="status"></span></div>
+         <h3><span class="fb-n">3.</span> Senden</h3>
+         <p class="unc-muted">Öffnet ein vorausgefülltes GitHub-Issue. Gesendet wird erst, wenn du es dort abschickst.</p>
+         <div class="ctl-row"><a class="unc-btn primary" id="fb-issue" target="_blank" rel="noopener noreferrer"><span class="unc-ico">${U.icon('check')}</span>GitHub-Issue erstellen</a><a class="unc-btn" href="https://github.com/alexanderschubert/ugreen-nas-control-proxmox/issues/new/choose" target="_blank" rel="noopener noreferrer"><span class="unc-ico">${U.icon('alert')}</span>Problem melden</a></div>
+         <p class="unc-note">Im Issue stehen Modell, Dienst-, Proxmox- und Kernelversion, deine Antworten, die Kurzfassung der Prüfung und dein Kommentar. Die vollständigen Daten gehen nur hinaus, wenn du sie selbst einfügst: Sie enthalten keine Seriennummern, IP- oder MAC-Adressen, Rechner- oder Plattennamen.</p></article>
      </section>`,
     `<section class="unc-view" data-view="about">
        <article class="unc-card">${U.cardHead('Dein Gerät', { ico: 'box' })}<div id="about-dev"></div></article>
@@ -647,6 +666,39 @@ function renderHistory(r) {
   $('hist-charts').innerHTML = svg + '</svg>';
   $('hist-rows').innerHTML = smp.slice(-80).reverse().map((x) => `<tr><td>${hh(x.t)}</td><td>${x.duty == null ? '–' : x.duty}</td><td>${x.rpm == null ? '–' : x.rpm}</td><td>${x.cpu == null ? '–' : Math.round(x.cpu)}</td><td>${x.disk == null ? '–' : Math.round(x.disk)}</td><td>${x.driver && DRIVER[x.driver] ? DRIVER[x.driver][0] : '–'}</td></tr>`).join('');
 }
+// ---------- feedback ----------
+const FB_ITEMS = [['leds', 'LEDs: Farben und Effekte funktionieren, bei „Identifizieren“ blinkt der richtige Schacht'], ['fan', 'Lüftersteuerung: Modi und Kurven funktionieren, die Lüfter reagieren'], ['case', 'Gehäuseansicht: Vorderseite, Rückseite und Innenraum sehen aus wie mein Gerät'], ['sensors', 'Sensoren: Temperaturen und die Kachel im Dashboard zeigen die richtigen Werte']];
+const FB_ANS = [['ok', 'Funktioniert'], ['bad', 'Funktioniert nicht'], ['none', 'Nicht probiert']];
+const fb = { ans: Object.fromEntries(FB_ITEMS.map(([k]) => [k, 'none'])), summary: '' };
+
+// What the check says without anything that identifies the box: no serials, addresses, host names or drive names.
+function fbSummary(s) {
+  const p = s.probe || {}, led = p.led || {}, sio = p.superio || {}, mon = s.monitor, inf = s.info || {}, hw = s.hardware || {};
+  const yes = (b) => (b ? 'ja' : 'nein');
+  return [
+    `Modell: ${s.model || 'unbekannt'}`, `Dienst: ${s.version || 'unbekannt'}`, `Plattform: ${s.platform || '-'} ${inf.product_version || ''}`.trim(), `Betriebssystem: ${inf.os || '-'}`, `Kernel: ${inf.kernel || '-'}`, `BIOS: ${[inf.bios, inf.bios_date].filter(Boolean).join(' ') || '-'}`,
+    `Lüfterchip: ${mon && mon.base ? 'IT8613E gelesen' : 'nicht gelesen'}`, `Super-I/O: ${sio.checked ? (sio.chip_id || sio.error || 'nicht gelesen') : 'nicht geprüft'}`,
+    `LED-Controller: ${led.chip_id ? 'Kennung ' + led.chip_id + (led.match ? ' (passt)' : '') + ' bei ' + led.addr : 'nicht gelesen'}`,
+    `i2c-dev: ${yes(s.leds && s.leds.i2c_dev_module)}, I2C-Busse: ${(s.leds && s.leds.i2c_buses || []).length}`,
+    `LED-Steuerung: ${s.led ? (s.led.enabled ? 'an' : 'aus') : 'nicht verfügbar'}`, `Lüfterregler: ${s.control ? (s.control.active ? 'regelt' : s.config.control ? 'an, wartet' : 'aus') : 'nicht verfügbar'}`,
+    `Schächte: ${(hw.bays || []).filter((b) => b.present).map((b) => b.bay + (b.ata_port ? '=ata' + b.ata_port : '')).join(', ') || 'keine'}`,
+    `Sensoren: CPU ${s.cpu_c != null ? 'ja' : 'nein'}, Mainboard ${yes(hw.board_c != null)}, Grafik ${yes(hw.gpu_c != null)}, SSDs ${(hw.nvme || []).length}, Netzwerkkarten-Sensor ${yes((hw.net || []).some((n) => n.temp_c != null))}`,
+    `Speichermodule: ${(hw.memory || []).filter((m) => m.size_mb > 0).length}`,
+  ].join('\n');
+}
+
+function buildFeedback() {
+  $('fb-items').innerHTML = FB_ITEMS.map(([k, t]) => `<div class="fb-item"><span>${t}</span><span class="fb-seg">${FB_ANS.map(([a, n]) => `<button type="button" class="unc-btn small${fb.ans[k] === a ? ' primary' : ''}" data-fb="${k}" data-a="${a}" aria-pressed="${fb.ans[k] === a}">${n}</button>`).join('')}</span></div>`).join('');
+  updateFeedbackLink();
+}
+
+function updateFeedbackLink() {
+  if (!status) return;
+  const lines = FB_ITEMS.map(([k, t]) => `- ${t.split(':')[0]}: ${{ ok: 'funktioniert', bad: 'funktioniert nicht', none: 'nicht probiert' }[fb.ans[k]]}`);
+  const body = `**Modell:** ${status.model || 'unbekannt'}\n**Dienst:** ${status.version || '-'}\n**Proxmox:** ${(status.info && status.info.product_version) || '-'} (${status.platform || '-'})\n**Kernel:** ${(status.info && status.info.kernel) || '-'}\n\n## Antworten\n${lines.join('\n')}\n\n## Kommentar\n${$('fb-comment').value || '-'}\n\n## Prüfung\n\`\`\`\n${fb.summary || fbSummary(status)}\n\`\`\`\n`;
+  $('fb-issue').href = 'https://github.com/alexanderschubert/ugreen-nas-control-proxmox/issues/new?title=' + encodeURIComponent('Rückmeldung: ' + (status.model || 'Gerät')) + '&body=' + encodeURIComponent(body);
+}
+
 const MODEL_STATUS = {
   DXP2800: [
     ['LEDs', 'reported', 'Auf dem DXP2800 unter Proxmox Backup Server 4.2 vom Maintainer bedient und für gut befunden. Einzelheiten wie die Reihenfolge der Schächte sind noch offen.'],
@@ -745,6 +797,10 @@ function bindEvents() {
     built.drives = ''; poll();
   });
   $('hist-range').onclick = (e) => { const b = e.target.closest('[data-range]'); if (b) { histRange = b.dataset.range; loadHistory(); } };
+  $('fb-items').addEventListener('click', (e) => { const b = e.target.closest('[data-fb]'); if (!b) return; fb.ans[b.dataset.fb] = b.dataset.a; buildFeedback(); });
+  $('fb-comment').addEventListener('input', updateFeedbackLink);
+  $('fb-collect').onclick = () => { fb.summary = fbSummary(status); $('fb-pre').textContent = fb.summary; $('fb-pre').hidden = false; $('fb-copyrow').hidden = false; updateFeedbackLink(); };
+  $('fb-copy').onclick = async () => { try { await navigator.clipboard.writeText(fb.summary); $('fb-copied').textContent = 'Kopiert'; } catch (e) { $('fb-copied').textContent = 'Kopieren nicht möglich: markiere den Text von Hand'; } };
   const touch = () => { dirty.led = true; paintPreview(); };
   const setColor = (keys, v) => { for (const k of keys) ledOf(k).color = v.toLowerCase(); touch(); };
   $('led-mode').onchange = (e) => { cfg.led.mode = e.target.value; dirty.led = true; built.led = ''; buildLedForm(); };

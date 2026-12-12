@@ -22,8 +22,8 @@
         document.head.appendChild(st);
     }
 
-    function frame() {
-        return { xtype: 'component', autoEl: { tag: 'iframe', src: src(), style: 'border:0;width:100%;height:100%' } };
+    function frame(view) {
+        return { xtype: 'component', autoEl: { tag: 'iframe', src: src() + (view ? '#' + view : ''), style: 'border:0;width:100%;height:100%' } };
     }
 
     function define() {
@@ -40,7 +40,7 @@
         return true;
     }
 
-    function openWindow() {
+    function openWindow(view) {
         Ext.create('Ext.window.Window', {
             title: TITLE,
             width: Math.min(1100, window.innerWidth - 40),
@@ -48,7 +48,7 @@
             modal: true,
             maximizable: true,
             layout: 'fit',
-            items: [frame()],
+            items: [frame(typeof view === 'string' ? view : '')],
         }).show();
     }
 
@@ -105,6 +105,36 @@
         b.onkeydown = function (e) { if (e.key === 'Enter' || e.key === ' ') { openWindow(); } };
         document.body.appendChild(b);
     }
+
+    // A tile on the dashboard: a frame on the small page of the service (widget.html). The page asks for its height and for a link to be opened.
+    function addWidget() {
+        var dash = Ext.ComponentQuery.query('pbsDashboard')[0];
+        if (!dash || dash.down('#ugreenNasWidget')) { return; }
+        dash.add({
+            xtype: 'panel',
+            itemId: 'ugreenNasWidget',
+            title: TITLE,
+            iconCls: 'ugreen-nas-icon',
+            height: 320,
+            bodyPadding: 0,
+            layout: 'fit',
+            tools: [{ type: 'maximize', tooltip: TITLE, handler: function () { openWindow(); } }],
+            items: [{ xtype: 'component', autoEl: { tag: 'iframe', src: src() + 'widget.html', style: 'border:0;width:100%;height:100%' } }],
+        });
+    }
+
+    window.addEventListener('message', function (e) {
+        if (e.origin !== 'https://' + window.location.hostname + ':' + PORT || !e.data) { return; }
+        if (e.data.type === 'ugreen-nas-open') { openWindow(String(e.data.view || '')); }
+        if (e.data.type === 'ugreen-nas-height' && e.data.height > 0) {
+            var w = Ext.ComponentQuery.query('#ugreenNasWidget')[0];
+            if (w) { w.setHeight(Math.min(600, Math.round(e.data.height) + 32)); }
+        }
+    });
+
+    setInterval(function () {
+        try { if (define()) { addWidget(); } } catch (e) { if (window.console) { console.warn('ugreen-nas-control-proxmox:', e); } }
+    }, 1500);
 
     var done = false;
     var timer = setInterval(function () {

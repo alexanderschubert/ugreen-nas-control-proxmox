@@ -13,6 +13,10 @@ Light and dark follow the system; the button at the bottom of the side bar switc
 | LEDs | the LED switch, status or manual mode, colours and effects, night mode |
 | Über | what the service detected |
 
+## Widget
+
+`widget.html` is the compact tile for the dashboard of the Backup Server ([gui.md](gui.md#dashboard-widget)); it uses the same vendored files.
+
 ## Vendored files
 
 `web/vendor/plugin.css` and `web/vendor/plugin-ui.js` come from the Unraid plugin and are generated, not edited:

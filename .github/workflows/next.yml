@@ -1,0 +1,44 @@
+name: 'Next channel'
+
+# Every push to next builds the packages and publishes them as the rolling prerelease "next" (the test channel the service can switch to,
+# docs/releasing.md). The version is the Makefile version plus +next.<run>, so it is newer than the last stable release and older than the
+# next one. The prerelease is replaced on every push; stable releases are never replaced (release.yml).
+on:
+  push:
+    branches: [next]
+
+permissions: {}
+
+concurrency:
+  group: next-channel
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Tests and packages
+        env:
+          RUN: ${{ github.run_number }}
+        run: |
+          v="$(sed -n 's/^VERSION ?= //p' Makefile)"
+          echo "$v" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || { echo "::error::VERSION in the Makefile is not X.Y.Z"; exit 1; }
+          make test
+          make deb VERSION="$v+next.$RUN"
+          (cd build && sha256sum ./*.deb | sed 's| \./| |' > SHA256SUMS)
+          cat build/SHA256SUMS
+      - name: Publish the rolling prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          gh release delete next --yes --cleanup-tag >/dev/null 2>&1 || true
+          gh release create next build/*.deb build/SHA256SUMS --prerelease --target "$SHA" --title "Testkanal (next)" \
+            --notes "Build of the branch next at ${SHA}. Not for production: use the stable releases. The service can switch to this channel and back on the About page."

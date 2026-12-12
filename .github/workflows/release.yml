@@ -39,7 +39,8 @@ jobs:
           v="$(sed -n 's/^VERSION ?= //p' Makefile)"
           sed -n "/^## $v /,/^## /{/^## /d;p}" CHANGELOG.md > notes.md
           for product in pbs pve; do
+            (cd build && sha256sum "ugreen-nas-control-${product}_${v}_amd64.deb" > "SHA256SUMS-${product}")
             tag="$product-v$v"
             if gh release view "$tag" >/dev/null 2>&1; then echo "$tag exists, skipped"; continue; fi
-            gh release create "$tag" "build/ugreen-nas-control-${product}_${v}_amd64.deb" --target "$SHA" --notes-file notes.md --title "ugreen-nas-control-$product $v"
+            gh release create "$tag" "build/ugreen-nas-control-${product}_${v}_amd64.deb" "build/SHA256SUMS-${product}#SHA256SUMS" --target "$SHA" --notes-file notes.md --title "ugreen-nas-control-$product $v"
           done

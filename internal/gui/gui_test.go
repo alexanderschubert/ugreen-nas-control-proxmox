@@ -67,7 +67,7 @@ func TestRemoveWithoutBlock(t *testing.T) {
 
 func TestBlockHasBothMarkers(t *testing.T) {
 	js := JS()
-	if !strings.HasPrefix(js, Begin) || !strings.Contains(js, End) || !strings.Contains(js, "navigationtree") {
+	if !strings.HasPrefix(js, Begin) || !strings.Contains(js, End) || !strings.Contains(js, "navigationtree") || !strings.Contains(js, "container[region=north]") {
 		t.Error("the embedded block must carry its markers")
 	}
 }

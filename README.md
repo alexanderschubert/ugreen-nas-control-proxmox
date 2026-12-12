@@ -37,10 +37,10 @@ Runs on x86 UGREEN NAS with Proxmox Backup Server 4 or Proxmox VE 9 (Debian 13).
 
 | Model | Read | Fan test | Web page | Fan controller | LEDs |
 |---|---|---|---|---|---|
-| DXP2800 | ● PBS 4.2 | ● PBS 4.2 | ● PBS 4.2 | ○ simulated chip only | ○ simulated chip only |
+| DXP2800 | ● PBS 4.2 | ● PBS 4.2 | ● PBS 4.2 | ○ simulated chip only | ◐ PBS 4.2, details open |
 | other UGREEN models | ○ expected to read | not supported | ○ expected | not supported | not supported |
 
-● verified on a device · ○ not yet. Other models read their values but write nothing until a model is added and tested.
+● verified on a device · ◐ used on a device and reported to work, single steps not recorded ([test log](docs/test-log.md)) · ○ not yet. Other models read their values but write nothing until a model is added and tested.
 
 Your model is missing? Open an [issue](https://github.com/alexanderschubert/ugreen-nas-control-proxmox/issues/new/choose) with the output of `ugreen-nas-proxmox -probe-once`.
 

@@ -1,4 +1,4 @@
-VERSION ?= 0.1.0
+VERSION ?= 0.1.1
 BIN := build/ugreen-nas-proxmox
 
 .PHONY: build test demo deb clean

@@ -1,6 +1,7 @@
 package sensors
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"testing"
@@ -54,5 +55,20 @@ func TestMissingTree(t *testing.T) {
 	r := Reader{Sys: "/nonexistent", Dev: "/nonexistent", Proc: "/nonexistent", Run: func(string, ...string) ([]byte, error) { return nil, os.ErrNotExist }}
 	if r.Model() != "" || r.CPUTemp() != nil || len(r.Fans()) != 0 || len(r.Disks()) != 0 || r.LEDs().I2CDevModule {
 		t.Error("a missing tree must give empty values")
+	}
+	// The page reads .length: empty lists must be [] in JSON, never null.
+	for name, v := range map[string]any{"fans": r.Fans(), "disks": r.Disks(), "buses": r.LEDs().Buses} {
+		if b, _ := json.Marshal(v); string(b) != "[]" {
+			t.Errorf("%s encodes as %s, want []", name, b)
+		}
+	}
+}
+
+func TestI2CBuiltIn(t *testing.T) {
+	root := t.TempDir()
+	write(t, root, "sys/class/i2c-dev/i2c-0/name", "x")
+	r := Reader{Sys: filepath.Join(root, "sys"), Dev: filepath.Join(root, "dev"), Proc: filepath.Join(root, "proc")}
+	if !r.LEDs().I2CDevModule {
+		t.Error("i2c-dev built into the kernel must count as available")
 	}
 }

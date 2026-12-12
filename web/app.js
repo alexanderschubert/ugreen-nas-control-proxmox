@@ -95,7 +95,7 @@ function renderTables(s) {
   $('nofans').hidden = s.fans.length > 0;
   const l = s.leds, box = $('leds');
   box.replaceChildren(
-    el('p', {}, 'Kernelmodul i2c_dev: ' + (l.i2c_dev_module ? 'geladen' : 'nicht geladen (modprobe i2c-dev)')),
+    el('p', {}, 'i2c-dev: ' + (l.i2c_dev_module ? 'verfügbar (Modul oder im Kernel)' : 'nicht verfügbar (modprobe i2c-dev)')),
     el('p', {}, 'I2C-Busse: ' + (l.i2c_buses && l.i2c_buses.length ? l.i2c_buses.join(', ') : 'keine')),
     el('p', { class: 'muted' }, l.note));
 }
@@ -105,6 +105,7 @@ function draw() { renderForm(); renderChart(cfg, status); }
 async function poll() {
   try {
     const s = await (await fetch('api/status')).json();
+    s.disks = s.disks || []; s.fans = s.fans || []; s.leds.i2c_buses = s.leds.i2c_buses || [];
     status = s;
     $('model').textContent = s.model || 'Modell unbekannt';
     $('demo').hidden = !s.demo;

@@ -69,7 +69,7 @@ type Fan struct {
 
 // Fans lists fan*_input files with their pwm* value when present.
 func (r Reader) Fans() []Fan {
-	var out []Fan
+	out := []Fan{}
 	dirs, _ := filepath.Glob(filepath.Join(r.Sys, "class/hwmon/hwmon*"))
 	sort.Strings(dirs)
 	for _, d := range dirs {
@@ -107,7 +107,7 @@ type Disk struct {
 func (r Reader) Disks() []Disk {
 	b, err := r.Run("lsblk", "-J", "-d", "-o", "NAME,MODEL,SIZE,ROTA,TYPE")
 	if err != nil {
-		return nil
+		return []Disk{}
 	}
 	var doc struct {
 		Blockdevices []struct {
@@ -119,9 +119,9 @@ func (r Reader) Disks() []Disk {
 		} `json:"blockdevices"`
 	}
 	if json.Unmarshal(b, &doc) != nil {
-		return nil
+		return []Disk{}
 	}
-	var out []Disk
+	out := []Disk{}
 	for _, d := range doc.Blockdevices {
 		if d.Type != "disk" {
 			continue
@@ -155,8 +155,12 @@ type LEDs struct {
 
 // LEDs only checks; writing is not part of the prototype.
 func (r Reader) LEDs() LEDs {
-	l := LEDs{Note: "read only: no LED frame is sent"}
+	l := LEDs{Note: "read only: no LED frame is sent", Buses: []string{}}
+	// i2c-dev can be a module or built into the kernel (then it is not in /proc/modules); the class directory shows both.
 	l.I2CDevModule = strings.Contains(read(filepath.Join(r.Proc, "modules")), "i2c_dev")
+	if _, err := os.Stat(filepath.Join(r.Sys, "class/i2c-dev")); err == nil {
+		l.I2CDevModule = true
+	}
 	buses, _ := filepath.Glob(filepath.Join(r.Dev, "i2c-*"))
 	for _, b := range buses {
 		l.Buses = append(l.Buses, filepath.Base(b))

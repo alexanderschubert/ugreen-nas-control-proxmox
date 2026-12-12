@@ -749,12 +749,13 @@ function renderUpdate(st) {
   if (!st.flavor) { box.innerHTML = '<p class="unc-muted">Für diese Installation gibt es keine Aktualisierung aus der Oberfläche (weder Backup Server noch Proxmox VE erkannt).</p>'; return; }
   const run = updRun();
   if (run && !st.busy) {
-    if (st.version === run.to) {
+    // done when the target runs or a newer build (the test channel moves on); without a known target: when the version changed
+    if (run.to ? verCmp(st.version, run.to) >= 0 : st.version !== run.from) {
       sessionStorage.removeItem('ugreen-upd'); sessionStorage.setItem('ugreen-upd-done', JSON.stringify({ v: st.version, at: Date.now() }));
       box.innerHTML = stepper('done', null).replace('<div class="upd-bar indet"><span></span></div>', '') + `<p class="unc-note is-ok">✓ Aktualisierung abgeschlossen: Version ${esc(st.version)} läuft. Die Seite lädt neu …</p>`;
       setTimeout(() => location.reload(), 2500); return;
     }
-    if (Date.now() - run.at > 25000) { sessionStorage.removeItem('ugreen-upd'); st.failed = st.failed || 'Die Version hat sich nicht geändert' + (st.last_result && st.last_result !== 'ok' ? ': ' + st.last_result : '') + '.'; }
+    if (Date.now() - run.at > 25000) { sessionStorage.removeItem('ugreen-upd'); st.failed = st.failed || `Die Version hat sich nicht geändert: erwartet ${run.to}, installiert ${st.version}` + (st.last_result && st.last_result !== 'ok' ? ' (' + st.last_result + ')' : '') + '. Das Journal zeigt den Grund: journalctl -u ugreen-nas-update'; }
   }
   updLast = st;
   const doneNote = (() => { try { const d = JSON.parse(sessionStorage.getItem('ugreen-upd-done') || 'null'); return d && d.v === st.version && Date.now() - d.at < 180000 ? d : null; } catch (e) { return null; } })();
@@ -892,7 +893,7 @@ function bindEvents() {
     const r = await fetch('api/update', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(sw ? { action: 'switch', channel: ch } : { action: 'check' }) });
     const j = await r.json();
     if (!r.ok) { alert(j.error || 'Fehler'); b.disabled = false; return; }
-    sessionStorage.removeItem('ugreen-upd-done'); sessionStorage.setItem('ugreen-upd', JSON.stringify({ to: j.target, at: Date.now() }));
+    sessionStorage.removeItem('ugreen-upd-done'); sessionStorage.setItem('ugreen-upd', JSON.stringify({ from: updLast && updLast.version, to: j.target, at: Date.now() }));
     renderUpdate(j); clearTimeout(updTimer); updTimer = setTimeout(loadUpdate, 700);
   });
   const touch = () => { dirty.led = true; paintPreview(); };

@@ -120,6 +120,8 @@ type Bay struct {
 	ID        string   `json:"id,omitempty"`
 	Temp      *float64 `json:"temp"`
 	Standby   bool     `json:"standby"`
+	// AtaPort is the number N of the ATA port ataN the disk sits on, which is the bay.
+	AtaPort int `json:"ata_port,omitempty"`
 }
 
 // NVMe is an SSD in an M.2 slot. Slots are assigned in the order of the device names (m2-1, m2-2): an assumption until
@@ -145,11 +147,13 @@ type Hardware struct {
 	Memory  []Dimm    `json:"memory"`
 }
 
-// BuildHardware puts the pieces together. order maps SATA disks to bay numbers (ATABays); bays is the number of bays of the
-// model (0: as many as there are SATA disks).
+// BuildHardware puts the pieces together. order maps SATA disks to bay numbers, the ATA port numbers (ATABays); bays is the number of
+// bays of the model (0: the highest port number there is).
 func BuildHardware(model string, disks []Disk, order map[string]int, bays int, net []NetPort, mem []Dimm) Hardware {
 	if bays == 0 {
-		bays = len(order)
+		for _, n := range order {
+			bays = max(bays, n)
+		}
 	}
 	h := Hardware{Model: model, Bays: make([]Bay, bays), Net: net, NVMe: []NVMe{}, Memory: mem}
 	for i := range h.Bays {
@@ -162,7 +166,7 @@ func BuildHardware(model string, disks []Disk, order map[string]int, bays int, n
 			continue
 		}
 		if n := order[d.Dev]; n >= 1 && n <= bays {
-			h.Bays[n-1] = Bay{Bay: n, Present: true, Device: d.Dev, Model: d.Model, SizeBytes: d.SizeBytes, HDD: d.Rotary, ID: d.Dev, Temp: d.TempC, Standby: d.Standby}
+			h.Bays[n-1] = Bay{Bay: n, AtaPort: n, Present: true, Device: d.Dev, Model: d.Model, SizeBytes: d.SizeBytes, HDD: d.Rotary, ID: d.Dev, Temp: d.TempC, Standby: d.Standby}
 		}
 	}
 	sort.Slice(nvmes, func(i, j int) bool { return nvmes[i].Dev < nvmes[j].Dev })

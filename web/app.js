@@ -158,7 +158,7 @@ function buildViews() {
     `<section class="unc-view" data-view="drives">
        <article class="unc-card">${U.cardHead('Zuordnung und Status', { ico: 'drives' })}
          <p class="unc-muted">Welche Platte in welchem Schacht steckt und was die LED des Schachts zeigt. „Identifizieren“ lässt die LED eines Schachts 30 Sekunden weiß blinken.</p>
-         <p class="unc-note is-warn" id="bay-hint">Die Zuordnung der Schächte folgt der Reihenfolge der SATA-Anschlüsse und ist für dieses Modell noch nicht bestätigt. Kontrolliere sie mit „Identifizieren“: Blinkt der richtige Schacht?</p>
+         <p class="unc-note is-warn" id="bay-hint">Schacht n ist der SATA-Anschluss ataN (wie im Unraid-Plugin; die Zeile unter dem Namen zeigt den Anschluss). Für dieses Modell ist das noch nicht mit „Identifizieren“ bestätigt. Kontrolliere sie mit „Identifizieren“: Blinkt der richtige Schacht?</p>
          <div class="led-bays-list" id="bay-list"></div></article>
        <article class="unc-card">${U.cardHead('Statusanzeige', { ico: 'bulb' })}
          <p class="unc-muted">Im Statusmodus zeigt die LED eines Schachts:</p>
@@ -524,7 +524,7 @@ function updateDrives(s) {
       ? (left ? U.btn({ label: `Stopp (${left} s)`, ico: 'check', attrs: `data-ident="${led}" data-on="0"` }) : U.btn({ label: 'Identifizieren', ico: 'bulb', attrs: `data-ident="${led}" data-on="1"${canId ? '' : ' disabled title="Schalte erst die LED-Steuerung ein"'}` }))
       : '';
     return `<div class="bay-row"><b class="d-bay">${String(b.bay).padStart(2, '0')}</b>
-      <span class="bay-disk">${b.present ? `<strong>${esc(b.model || '–')}</strong><small class="unc-muted">${esc([b.device && '/dev/' + b.device, size, b.hdd ? 'HDD' : 'SSD'].filter(Boolean).join(' · '))}</small>` : '<span class="unc-muted">kein Laufwerk erkannt</span>'}</span>
+      <span class="bay-disk">${b.present ? `<strong>${esc(b.model || '–')}</strong><small class="unc-muted">${esc([b.device && '/dev/' + b.device, b.ata_port && 'ata' + b.ata_port, size, b.hdd ? 'HDD' : 'SSD'].filter(Boolean).join(' · '))}</small>` : '<span class="unc-muted">kein Laufwerk erkannt</span>'}</span>
       <span class="bay-state">${state}</span>
       <span class="bay-led"><i class="led-dot${left ? ' fx-blink' : ''}" style="--c:${color}"></i><small class="unc-muted">${esc(look || 'LED aus oder nicht gesteuert')}</small></span>
       <span class="bay-act">${btn}</span></div>`;

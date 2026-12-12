@@ -6,6 +6,7 @@ import (
 	"testing"
 )
 
+// A bay without a disk does not move the others up: the disk on ata2 is bay 2, whatever sits in bay 1.
 func TestATABays(t *testing.T) {
 	root := t.TempDir()
 	sys := filepath.Join(root, "sys")
@@ -19,7 +20,7 @@ func TestATABays(t *testing.T) {
 	os.MkdirAll(nv, 0o755)
 	os.Symlink(nv, filepath.Join(sys, "block/nvme0n1"))
 	got := Reader{Sys: sys}.ATABays()
-	if got["sda"] != 1 || got["sdb"] != 2 || got["nvme0n1"] != 0 || len(got) != 2 {
+	if got["sda"] != 2 || got["sdb"] != 4 || got["nvme0n1"] != 0 || len(got) != 2 {
 		t.Errorf("bays %v", got)
 	}
 }

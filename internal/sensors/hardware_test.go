@@ -156,3 +156,14 @@ func TestNICTempAndCPUInfo(t *testing.T) {
 		t.Errorf("no cpuinfo, no numbers: %q %d", name, n)
 	}
 }
+
+func TestBayIsTheAtaPort(t *testing.T) {
+	disks := []Disk{{Dev: "sdb", Model: "ST8000"}}
+	h := BuildHardware("DXP2800", disks, map[string]int{"sdb": 2}, 2, nil, nil)
+	if h.Bays[0].Present || !h.Bays[1].Present || h.Bays[1].Device != "sdb" || h.Bays[1].AtaPort != 2 {
+		t.Errorf("a disk alone on ata2 is bay 2: %+v", h.Bays)
+	}
+	if h := BuildHardware("X", disks, map[string]int{"sdb": 4}, 0, nil, nil); len(h.Bays) != 4 || !h.Bays[3].Present {
+		t.Errorf("without a bay count the highest port counts: %+v", h.Bays)
+	}
+}

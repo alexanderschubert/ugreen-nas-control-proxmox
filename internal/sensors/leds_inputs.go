@@ -4,21 +4,17 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"sort"
 	"strconv"
 	"strings"
 )
 
 var ataRe = regexp.MustCompile(`/ata(\d+)/`)
 
-// ATABays maps SATA disks (sda, sdb, ...) to bay numbers 1, 2, ... in the order of their ATA ports, the way the
-// Unraid plugin assigns bays "by SATA port". The order is an assumption until a bay test confirms it on the device.
+// ATABays maps SATA disks (sda, sdb, ...) to bay numbers: bay n is the disk on the ATA port ataN, as the Unraid plugin assigns bays
+// for the models without a special table (bayPortsLoad in its ledctl). A bay without a disk stays empty and does not move the
+// others up: a disk alone on ata2 is bay 2. The mapping is the plugin's; a bay test with Identify confirms it per model.
 func (r Reader) ATABays() map[string]int {
-	type pd struct {
-		port int
-		dev  string
-	}
-	var found []pd
+	out := map[string]int{}
 	devs, _ := filepath.Glob(filepath.Join(r.Sys, "block", "*"))
 	for _, d := range devs {
 		real, err := filepath.EvalSymlinks(d)
@@ -27,13 +23,8 @@ func (r Reader) ATABays() map[string]int {
 		}
 		if m := ataRe.FindStringSubmatch(real); m != nil {
 			n, _ := strconv.Atoi(m[1])
-			found = append(found, pd{n, filepath.Base(d)})
+			out[filepath.Base(d)] = n
 		}
-	}
-	sort.Slice(found, func(i, j int) bool { return found[i].port < found[j].port })
-	out := map[string]int{}
-	for i, f := range found {
-		out[f.dev] = i + 1
 	}
 	return out
 }

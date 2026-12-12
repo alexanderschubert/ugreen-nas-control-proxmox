@@ -105,3 +105,23 @@ func TestBuildHardware(t *testing.T) {
 		t.Error("sizes")
 	}
 }
+
+func TestPlatform(t *testing.T) {
+	root := t.TempDir()
+	r := Reader{Etc: root}
+	if r.Platform() != "" {
+		t.Errorf("plain Debian: %q", r.Platform())
+	}
+	os.MkdirAll(filepath.Join(root, "proxmox-backup"), 0o755)
+	if r.Platform() != "pbs" {
+		t.Errorf("backup server: %q", r.Platform())
+	}
+	os.MkdirAll(filepath.Join(root, "pve"), 0o755)
+	if r.Platform() != "proxmox" {
+		t.Errorf("both: %q", r.Platform())
+	}
+	os.RemoveAll(filepath.Join(root, "proxmox-backup"))
+	if r.Platform() != "pve" {
+		t.Errorf("virtual environment: %q", r.Platform())
+	}
+}

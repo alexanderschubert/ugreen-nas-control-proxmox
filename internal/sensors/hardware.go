@@ -167,3 +167,18 @@ func BuildHardware(model string, disks []Disk, order map[string]int, bays int, n
 	}
 	return h
 }
+
+// Platform says which Proxmox product runs on this machine: "pbs" (Backup Server), "pve" (Virtual Environment), "proxmox" (both) or ""
+// (neither, for example plain Debian). It follows the configuration directories the products create.
+func (r Reader) Platform() string {
+	has := func(dir string) bool { i, err := os.Stat(filepath.Join(r.Etc, dir)); return err == nil && i.IsDir() }
+	switch pbs, pve := has("proxmox-backup"), has("pve"); {
+	case pbs && pve:
+		return "proxmox"
+	case pbs:
+		return "pbs"
+	case pve:
+		return "pve"
+	}
+	return ""
+}

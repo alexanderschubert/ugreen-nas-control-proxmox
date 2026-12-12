@@ -16,6 +16,7 @@ import (
 
 // Reader reads from the given roots, so tests can point it at a fake tree.
 type Reader struct {
+	Etc  string // /etc
 	Sys  string // /sys
 	Dev  string // /dev
 	Proc string // /proc
@@ -26,7 +27,7 @@ type Reader struct {
 
 // System is the Reader for the real machine.
 func System() Reader {
-	return Reader{Sys: "/sys", Dev: "/dev", Proc: "/proc", Run: func(n string, a ...string) ([]byte, error) {
+	return Reader{Etc: "/etc", Sys: "/sys", Dev: "/dev", Proc: "/proc", Run: func(n string, a ...string) ([]byte, error) {
 		return exec.Command(n, a...).Output()
 	}, ReadWord: hw.SMBusReadWord}
 }

@@ -33,6 +33,8 @@ type Source interface {
 	LED() *led.Status
 	// Hardware is what the case drawings show.
 	Hardware() *sensors.Hardware
+	// Platform is "pbs", "pve", "proxmox" or "".
+	Platform() string
 }
 
 // Status is the answer of GET /api/status.
@@ -40,6 +42,7 @@ type Status struct {
 	Time     string            `json:"time"`
 	Demo     bool              `json:"demo"`
 	Model    string            `json:"model"`
+	Platform string            `json:"platform"`
 	CPUC     *float64          `json:"cpu_c"`
 	Disks    []sensors.Disk    `json:"disks"`
 	Fans     []sensors.Fan     `json:"fans"`
@@ -127,7 +130,7 @@ func snapshot(src Source, c config.Config, demo bool) Status {
 	} else {
 		fd.Reason = "BIOS mode: the plugin does not regulate"
 	}
-	return Status{Time: time.Now().Format(time.RFC3339), Demo: demo, Model: src.Model(), CPUC: cpu, Disks: disks,
+	return Status{Time: time.Now().Format(time.RFC3339), Demo: demo, Model: src.Model(), Platform: src.Platform(), CPUC: cpu, Disks: disks,
 		Fans: src.Fans(), LEDs: src.LEDs(), Probe: src.Probe(), Monitor: src.Monitor(), Control: src.Control(), LEDState: src.LED(), Hardware: src.Hardware(), Config: c, Fan: fd}
 }
 

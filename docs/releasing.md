@@ -11,6 +11,12 @@ For maintainers. Contributors only need [CONTRIBUTING.md](../.github/CONTRIBUTIN
   `.changes/<slug>.md` ([format](../.changes/README.md)) or carries the label `no-changelog`.
 - Required status check for branch protection: `ci-ok`.
 
+## Channels
+
+- **stable**: the releases `pbs-vX.Y.Z` and `pve-vX.Y.Z`, built from `main`. Each has a `SHA256SUMS` file.
+- **next**: every push to `next` is published by the `Next channel` workflow as the rolling prerelease `next` (`ugreen-nas-control-<product>_X.Y.Z+next.<run>_amd64.deb` and `SHA256SUMS`). The version is newer than the last stable and older than the following one. The prerelease is replaced on every push; stable assets never are.
+- The service switches between the two on the About page ([docs/updates.md](updates.md)).
+
 ## When to release
 
 - Next: every push to `next` builds the `.deb` as a workflow artifact (job `go`, artifact `deb`, 14 days). That is the build testers use.

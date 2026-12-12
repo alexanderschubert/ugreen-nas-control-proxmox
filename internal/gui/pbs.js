@@ -63,8 +63,8 @@
         return true;
     }
 
-    // A button with the chip icon in the header at the top right, next to the other buttons (documentation, tasks, user menu): it is
-    // put in front of the first button of the header. Opens the page in a window.
+    // A button with the logo and the name in the header at the top right, next to the other buttons (documentation, tasks, user menu): it is
+    // put in front of the first button of the header and takes its style and size. Opens the page in a window.
     function addHeaderButton() {
         var north = Ext.ComponentQuery.query('container[region=north]')[0];
         if (!north) { return false; }
@@ -73,14 +73,21 @@
         var owner = first ? first.ownerCt : north;
         if (!owner || !owner.insert) { return false; }
         var at = first ? owner.items.indexOf(first) : owner.items.length;
-        owner.insert(at < 0 ? owner.items.length : at, {
+        var cfg = {
             xtype: 'button',
             itemId: 'ugreenNasControlButton',
             iconCls: 'ugreen-nas-icon',
+            text: TITLE,
             tooltip: TITLE,
-            ariaLabel: TITLE,
             handler: openWindow,
-        });
+        };
+        // Look like the buttons next to it: same style, size and spacing as the first one of the header.
+        if (first) {
+            ['ui', 'scale', 'cls', 'margin', 'height', 'iconAlign'].forEach(function (k) {
+                if (first[k] !== undefined && first[k] !== null) { cfg[k] = first[k]; }
+            });
+        }
+        owner.insert(at < 0 ? owner.items.length : at, cfg);
         return true;
     }
 

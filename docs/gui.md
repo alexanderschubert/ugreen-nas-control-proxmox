@@ -1,7 +1,7 @@
 # Page inside the Proxmox Backup Server web interface
 
 The page is a service of its own. `ugreen-nas-proxmox -gui-install` makes it appear **inside** the Backup Server web interface:
-a menu entry "UGREEN NAS Control" in the navigation tree and a button with a chip icon in the header at the top right, next to the other buttons, that opens the page in a window. The entry shows the page in a frame. If the header cannot take a button, a small button at the bottom left is the way in.
+a menu entry "UGREEN NAS Control" in the navigation tree and a button with the logo and the name in the header at the top right, next to the other buttons and in their style and size, that opens the page in a window. The entry shows the page in a frame. If the header cannot take a button, a small button at the bottom left is the way in.
 
 Status: **not yet confirmed on a Backup Server.** The interface has no plug-in mechanism, so the entry is a patch of its script and may need
 adjustments to the real interface. Reports of what you see (and of the browser console) belong in a model report.

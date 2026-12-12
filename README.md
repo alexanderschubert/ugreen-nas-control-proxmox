@@ -53,6 +53,10 @@ Reverse-Proxy mit Anmeldung, nie direkt im Netz.
 | `GET /api/config` | die Einstellungen |
 | `POST /api/config` | Einstellungen setzen; ungültige Werte und unbekannte Felder geben 400 |
 
+## Mitmachen
+
+Beiträge laufen über `next`: [.github/CONTRIBUTING.md](.github/CONTRIBUTING.md), Ablauf und Releases in [docs/releasing.md](docs/releasing.md).
+
 ## Nächste Schritte
 
 1. Spike auf einem PVE-9-Node: [docs/spike-checklist.md](docs/spike-checklist.md).

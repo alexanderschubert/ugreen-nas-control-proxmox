@@ -1,0 +1,15 @@
+# Documents
+
+One line per file.
+
+| File | What it holds |
+|---|---|
+| [development.md](development.md) | layout, recipes, testing on a real NAS, adding a write path |
+| [releasing.md](releasing.md) | branches, versions, the release flow |
+| [controller.md](controller.md) | the fan controller: rules, switching it on, what is missing |
+| [fan-test.md](fan-test.md) | the one-shot fan test and its restore |
+| [leds.md](leds.md) | LED control: frames, modes, what is not confirmed |
+| [architecture.md](architecture.md) | how the parts talk, decisions |
+| [spike-checklist.md](spike-checklist.md) | the first test on a PVE or PBS node |
+| [test-log.md](test-log.md) | results on real devices |
+| [porting-plan.md](porting-plan.md) | taking code over from the Unraid plugin |

@@ -1,0 +1,14 @@
+name: Feature
+description: A change that was agreed or is proposed.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What should change, and why
+    validations:
+      required: true
+  - type: textarea
+    id: hardware
+    attributes:
+      label: Which models and which registers or interfaces are involved

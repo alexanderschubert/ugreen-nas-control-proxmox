@@ -1,0 +1,38 @@
+# Area labels for PRs, by changed path. A path belongs to one component only.
+'area: fans':
+  - changed-files:
+      - any-glob-to-any-file:
+          - internal/control/**
+          - internal/fantest/**
+          - internal/regstate/**
+          - internal/curve/**
+          - internal/hw/**
+          - internal/sensors/**
+          - docs/controller.md
+          - docs/fan-test.md
+'area: leds':
+  - changed-files:
+      - any-glob-to-any-file:
+          - internal/led/**
+          - docs/leds.md
+'area: ui':
+  - changed-files:
+      - any-glob-to-any-file:
+          - web/**
+          - internal/server/**
+          - internal/config/**
+'area: install':
+  - changed-files:
+      - any-glob-to-any-file:
+          - packaging/**
+          - cmd/**
+          - Makefile
+'area: site':
+  - changed-files:
+      - any-glob-to-any-file: [README.md]
+'area: tooling':
+  - changed-files:
+      - any-glob-to-any-file: [.github/**, scripts/**, .changes/README.md, .claude/**]
+documentation:
+  - changed-files:
+      - any-glob-to-any-file: ['docs/*.md']

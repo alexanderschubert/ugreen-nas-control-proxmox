@@ -135,3 +135,12 @@ svg.curve .cv-bg { stroke: var(--unc-border); }
 .about-tile small { display: block; color: var(--unc-muted); font-size: 12px; }
 .about-project .about-kv { margin-top: 14px; }
 @media (max-width: 720px) { .about-srow, .about-kv { grid-template-columns: minmax(0, 1fr); } }
+/* LED overview: like the plugin, the preview sits beside the settings when there is room. */
+#views { container-type: inline-size; container-name: views; }
+.led-grid { margin-top: var(--card-gap, 20px); display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--card-gap, 20px); align-items: start; }
+.led-col { display: grid; gap: var(--card-gap, 20px); min-width: 0; }
+.led-col > .unc-card, .led-col > article { margin: 0; }
+@container views (min-width: 1000px) {
+  .led-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .led-side { position: sticky; top: 16px; }
+}

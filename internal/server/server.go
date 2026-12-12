@@ -37,6 +37,8 @@ type Source interface {
 	Hardware() *sensors.Hardware
 	// Platform is "pbs", "pve", "proxmox" or "".
 	Platform() string
+	// Info is the operating system, kernel, BIOS and the version of the Proxmox product.
+	Info() sensors.SysInfo
 }
 
 // Status is the answer of GET /api/status.
@@ -56,6 +58,8 @@ type Status struct {
 	Hardware *sensors.Hardware `json:"hardware,omitempty"`
 	Config   config.Config     `json:"config"`
 	Fan      FanDecision       `json:"fan"`
+	Info     sensors.SysInfo   `json:"info"`
+	Version  string            `json:"version,omitempty"`
 }
 
 // FanDecision is what the controller would set. Applied stays false: the prototype writes no fan chip.
@@ -71,7 +75,8 @@ type FanDecision struct {
 type Options struct {
 	Demo         bool
 	AllowedHosts []string
-	Auth         *Auth // nil: no login, for loopback use
+	Version      string // of this service, for the About page
+	Auth         *Auth  // nil: no login, for loopback use
 }
 
 // Handler builds the routes. static is the web page (index.html at its root).
@@ -79,7 +84,9 @@ func Handler(src Source, store *config.Store, static fs.FS, o Options) http.Hand
 	demo, allowedHosts := o.Demo, o.AllowedHosts
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/status", func(w http.ResponseWriter, r *http.Request) {
-		write(w, http.StatusOK, snapshot(src, store.Get(), demo))
+		st := snapshot(src, store.Get(), demo)
+		st.Version = o.Version
+		write(w, http.StatusOK, st)
 	})
 	mux.HandleFunc("GET /api/config", func(w http.ResponseWriter, r *http.Request) {
 		write(w, http.StatusOK, store.Get())
@@ -151,7 +158,7 @@ func snapshot(src Source, c config.Config, demo bool) Status {
 		fd.Reason = "BIOS mode: the plugin does not regulate"
 	}
 	return Status{Time: time.Now().Format(time.RFC3339), Demo: demo, Model: src.Model(), Platform: src.Platform(), CPUC: cpu, Disks: disks,
-		Fans: src.Fans(), LEDs: src.LEDs(), Probe: src.Probe(), Monitor: src.Monitor(), Control: src.Control(), LEDState: src.LED(), Hardware: src.Hardware(), Config: c, Fan: fd}
+		Fans: src.Fans(), LEDs: src.LEDs(), Probe: src.Probe(), Monitor: src.Monitor(), Control: src.Control(), LEDState: src.LED(), Hardware: src.Hardware(), Config: c, Fan: fd, Info: src.Info()}
 }
 
 func write(w http.ResponseWriter, code int, v any) {

@@ -3,7 +3,7 @@ BIN := build/ugreen-nas-proxmox
 
 .PHONY: build test demo deb clean
 build:
-	CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o $(BIN) ./cmd/ugreen-nas-proxmox
+	CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=$(VERSION)" -o $(BIN) ./cmd/ugreen-nas-proxmox
 
 test:
 	gofmt -l . | (! grep .) && go vet ./... && go test ./...

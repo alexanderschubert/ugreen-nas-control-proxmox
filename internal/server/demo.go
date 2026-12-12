@@ -109,3 +109,7 @@ func (d Demo) Hardware() *sensors.Hardware {
 }
 
 func (d Demo) Platform() string { return "pbs" }
+
+func (d Demo) Info() sensors.SysInfo {
+	return sensors.SysInfo{OS: "Debian GNU/Linux 13 (trixie)", Kernel: "7.0.14-11-pve", BIOS: "EM_DXP2800_V1.0.26", BIOSDate: "01/02/2025", UptimeS: int64(time.Since(d.Start).Seconds()) + 4*86400 + 15*3600, ProductVersion: "4.2.15"}
+}

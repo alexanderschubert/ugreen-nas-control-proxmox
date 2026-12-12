@@ -1,0 +1,21 @@
+[Unit]
+Description=UGREEN NAS Control for Proxmox VE (prototype, read only)
+After=network.target
+
+[Service]
+ExecStart=/usr/bin/ugreen-nas-proxmox -listen 127.0.0.1:8444 -config /etc/ugreen-nas-control/config.json
+Restart=on-failure
+# Root is needed later for /dev/port and /dev/i2c-N; the prototype only reads.
+User=root
+NoNewPrivileges=yes
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths=/etc/ugreen-nas-control
+PrivateTmp=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+LockPersonality=yes
+
+[Install]
+WantedBy=multi-user.target

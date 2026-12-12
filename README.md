@@ -1,2 +1,61 @@
 # ugreen-nas-control-proxmox
-UGREEN NAS fan and LED control for Proxmox VE (prototype)
+
+Erster Prototyp: Lüfter- und LED-Steuerung für UGREEN-NAS unter **Proxmox VE 9** (Debian 13), als Ableger des Unraid-Plugins
+[ugreen-nas-control](https://github.com/ugreen-nas-control/ugreen-nas-control).
+
+> **Stand: nur lesend.** Der Prototyp liest Sensoren und zeigt, welche Lüfterleistung die Kurve einstellen würde.
+> Er schreibt **nichts** in den Lüfterchip und sendet **keine** LED-Frames. Auf einem echten UGREEN-NAS ist er noch nicht getestet.
+
+## Was drin ist
+
+| Teil | Pfad | Inhalt |
+|---|---|---|
+| Kurven-Logik | `internal/curve` | Interpolation, Notfall-Grenzen, niedrigste Drehzahl; mit Tests |
+| Einstellungen | `internal/config` | Modus, Kurve, Grenzen als JSON, atomar geschrieben, validiert |
+| Sensoren | `internal/sensors` | DMI-Modell, CPU-Temperatur (hwmon), Platten (`lsblk`, `smartctl -n standby`), Lüfterchip (hwmon), I2C-Zustand |
+| Dienst | `internal/server`, `cmd/ugreen-nas-proxmox` | HTTP-API und Weboberfläche, ein statisches Go-Binary ohne Abhängigkeiten |
+| Oberfläche | `web/` | eine Seite aus HTML, CSS und JS ohne Build-Schritt, hell und dunkel |
+| Paket | `packaging/` | systemd-Unit und `.deb`-Bau |
+| Doku | `docs/` | Architektur und Spike-Checkliste für den ersten Test auf echter Hardware |
+
+## Ausprobieren (ohne Hardware, ohne Root)
+
+```bash
+make demo
+```
+
+Dann `http://127.0.0.1:8444` öffnen. Die Zahlen sind erfunden und bewegen sich leicht.
+
+## Bauen und testen
+
+```bash
+make test
+make deb
+```
+
+`make deb` erzeugt `build/ugreen-nas-control-proxmox_0.1.0_amd64.deb`. Installation auf dem Proxmox-Node:
+
+```bash
+apt install ./ugreen-nas-control-proxmox_0.1.0_amd64.deb
+systemctl enable --now ugreen-nas-control-proxmox
+```
+
+Die Seite lauscht auf `127.0.0.1:8444` und hat keine Anmeldung. Von außen erreichst du sie per SSH-Tunnel oder hinter einem
+Reverse-Proxy mit Anmeldung, nie direkt im Netz.
+
+## API
+
+| Aufruf | Antwort |
+|---|---|
+| `GET /api/status` | Modell, CPU, Platten, Lüfter, I2C-Zustand, aktive Einstellungen und die Entscheidung der Kurve |
+| `GET /api/config` | die Einstellungen |
+| `POST /api/config` | Einstellungen setzen; ungültige Werte und unbekannte Felder geben 400 |
+
+## Nächste Schritte
+
+1. Spike auf einem PVE-9-Node: [docs/spike-checklist.md](docs/spike-checklist.md).
+2. Lüfterchip schreiben (IT8613E, EC), erst nach dem Spike und mit Wiederherstellung der BIOS-Werte.
+3. LED-Controller über I2C, danach der Statusmodus aus `smartctl` und ZFS.
+4. Aufgaben im PVE-Task-System anlegen und einen Link aus der PVE-Oberfläche setzen.
+
+Offen: Lizenz und Umgang mit dem Code des Unraid-Plugins (dort MIT, siehe dessen Repository).

@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UGREEN NAS Control für Proxmox VE</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <strong>UGREEN NAS Control</strong>
+  <span id="model" class="muted"></span>
+  <span id="demo" class="badge warn" hidden>Demo-Daten</span>
+  <button id="theme" type="button" class="ghost">Dunkel</button>
+</header>
+<main>
+  <p class="note">Prototyp, nur lesend: Die Seite zeigt, was die Regelung einstellen würde. Es wird nichts in den Lüfterchip oder auf die LEDs geschrieben.</p>
+  <section class="tiles" id="tiles"></section>
+
+  <section class="panel">
+    <h2>Lüfter</h2>
+    <div id="modes" class="seg" role="group" aria-label="Lüftermodus"></div>
+    <div class="cols">
+      <div><svg id="chart" viewBox="0 0 540 230" role="img" aria-label="Lüfterkurve"></svg><p id="why" class="muted"></p></div>
+      <form id="form">
+        <div id="points"></div>
+        <label>Niedrigste Drehzahl <input id="minpct" type="range" min="0" max="50"> <output id="minpct-o"></output> %</label>
+        <label>CPU-Grenze <input id="limcpu" type="range" min="70" max="100"> <output id="limcpu-o"></output> °C</label>
+        <label>Platten-Grenze <input id="limdisk" type="range" min="40" max="65"> <output id="limdisk-o"></output> °C</label>
+        <button type="submit">Speichern</button> <span id="msg" role="status"></span>
+      </form>
+    </div>
+  </section>
+
+  <section class="panel"><h2>Laufwerke</h2><table id="disks"><thead><tr><th>Gerät</th><th>Modell</th><th>Größe</th><th>Temperatur</th></tr></thead><tbody></tbody></table></section>
+  <section class="panel"><h2>Lüfterchip</h2><table id="fans"><thead><tr><th>Chip</th><th>Eingang</th><th>U/min</th><th>PWM</th></tr></thead><tbody></tbody></table><p id="nofans" class="muted" hidden>Kein Lüfterchip im hwmon gefunden. Siehe docs/spike-checklist.md, Schritt 3.</p></section>
+  <section class="panel"><h2>LED-Controller</h2><div id="leds"></div></section>
+</main>
+<script src="app.js"></script>
+</body>
+</html>

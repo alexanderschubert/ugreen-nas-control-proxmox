@@ -1,0 +1,127 @@
+'use strict';
+const $ = (id) => document.getElementById(id);
+const MODES = [['bios', 'BIOS'], ['quiet', 'Leise'], ['standard', 'Standard'], ['performance', 'Leistung'], ['full', 'Volle Drehzahl'], ['custom', 'Eigene Kurve']];
+const PRESETS = {
+  quiet: [[40, 20], [50, 30], [60, 55], [70, 100]], standard: [[40, 25], [50, 40], [60, 65], [70, 100]],
+  performance: [[40, 35], [50, 55], [60, 80], [70, 100]], full: [[0, 100], [100, 100]],
+};
+const REASONS = {
+  'CPU temperature unreadable': 'Notfall: CPU-Temperatur nicht lesbar, alle Lüfter 100 %',
+  'CPU limit reached': 'Notfall: CPU-Grenze erreicht, alle Lüfter 100 %',
+  'disk limit reached': 'Notfall: Platten-Grenze erreicht, alle Lüfter 100 %',
+  'curve follows the CPU': 'Die Kurve folgt der CPU-Temperatur',
+  'curve follows the hottest disk': 'Die Kurve folgt der heißesten Platte',
+  'lowest fan speed held': 'Die niedrigste Drehzahl wird gehalten',
+  'BIOS mode: the plugin does not regulate': 'BIOS-Modus: der Dienst regelt nicht',
+};
+let cfg = null, status = null, dirty = false;
+
+function el(tag, attrs, text) {
+  const e = document.createElement(tag);
+  for (const k in attrs || {}) e.setAttribute(k, attrs[k]);
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+const svg = (tag, attrs) => { const e = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const k in attrs) e.setAttribute(k, attrs[k]); return e; };
+const fmt = (v, unit) => (v == null ? '–' : Math.round(v) + ' ' + unit);
+
+function curveOf(c) {
+  if (c.mode === 'bios') return null;
+  if (c.mode === 'custom') return c.points.map((p) => [p.temp, p.pct]);
+  return PRESETS[c.mode];
+}
+
+function renderTiles(s) {
+  const hot = s.disks.reduce((m, d) => (d.temp_c != null && (m == null || d.temp_c > m) ? d.temp_c : m), null);
+  const rpm = s.fans.length ? s.fans[0].rpm : null;
+  const items = [['CPU', fmt(s.cpu_c, '°C')], ['Heißeste Platte', fmt(hot, '°C')],
+    ['Ziel-Leistung', s.fan.target_pct == null ? 'BIOS' : fmt(s.fan.target_pct, '%')], ['Lüfter 1', fmt(rpm, 'U/min')]];
+  const box = $('tiles');
+  box.replaceChildren(...items.map(([l, v]) => { const t = el('div', { class: 'tile' }); t.append(el('div', { class: 'l' }, l), el('div', { class: 'v' }, v)); return t; }));
+}
+
+function renderChart(c, s) {
+  const root = $('chart');
+  root.replaceChildren();
+  const X = (t) => 40 + (Math.min(Math.max(t, 30), 80) - 30) * 9.6, Y = (v) => 190 - v * 1.8;
+  root.append(svg('rect', { x: 40, y: 10, width: 480, height: 180, class: 'bg' }));
+  const pts = curveOf(c);
+  if (pts) {
+    const all = [[30, pts[0][1]], ...pts, [80, pts[pts.length - 1][1]]].map(([t, v]) => X(t) + ',' + Y(Math.max(v, c.min_pct)));
+    root.append(svg('polyline', { points: all.join(' '), class: 'ln' }));
+  }
+  if (s.cpu_c != null) root.append(svg('line', { x1: X(s.cpu_c), x2: X(s.cpu_c), y1: 10, y2: 190, class: 'now' }));
+  for (const [t, x] of [[30, 40], [50, 232], [70, 424]]) { const e = svg('text', { x, y: 208, class: 'mu' }); e.textContent = t + ' °C'; root.append(e); }
+  $('why').textContent = REASONS[s.fan.reason] || s.fan.reason;
+}
+
+function renderForm() {
+  $('modes').replaceChildren(...MODES.map(([k, l]) => {
+    const b = el('button', { type: 'button', 'aria-pressed': String(cfg.mode === k) }, l);
+    b.onclick = () => { cfg.mode = k; if (k === 'custom' && !cfg.points.length) cfg.points = PRESETS.standard.map(([temp, pct]) => ({ temp, pct })); dirty = true; draw(); };
+    return b;
+  }));
+  const box = $('points');
+  box.replaceChildren();
+  if (cfg.mode === 'custom') {
+    cfg.points.forEach((p, i) => {
+      const o = el('output', {}, p.pct + ' %');
+      const r = el('input', { type: 'range', min: 0, max: 100, value: p.pct, 'aria-label': 'Leistung bei ' + p.temp + ' Grad' });
+      r.oninput = () => { p.pct = +r.value; o.textContent = p.pct + ' %'; dirty = true; renderChart(cfg, status); };
+      const l = el('label'); l.append(el('span', {}, p.temp + ' °C'), r, o); box.append(l);
+    });
+  } else {
+    box.append(el('p', { class: 'muted' }, 'Die Kurve dieses Modus ist fest. Für eigene Werte „Eigene Kurve“ wählen.'));
+  }
+  for (const [id, key, obj] of [['minpct', 'min_pct', cfg], ['limcpu', 'cpu', cfg.limits], ['limdisk', 'disk', cfg.limits]]) {
+    const r = $(id), o = $(id + '-o');
+    r.value = obj[key]; o.textContent = obj[key];
+    r.oninput = () => { obj[key] = +r.value; o.textContent = r.value; dirty = true; };
+  }
+}
+
+function renderTables(s) {
+  $('disks').tBodies[0].replaceChildren(...s.disks.map((d) => {
+    const tr = el('tr');
+    const temp = d.standby ? 'Standby' : fmt(d.temp_c, '°C');
+    tr.append(el('td', {}, '/dev/' + d.dev), el('td', {}, d.model), el('td', {}, d.size), el('td', {}, temp));
+    return tr;
+  }));
+  $('fans').tBodies[0].replaceChildren(...s.fans.map((f) => {
+    const tr = el('tr');
+    tr.append(el('td', {}, f.chip), el('td', {}, f.name), el('td', {}, String(f.rpm)), el('td', {}, f.pwm == null ? '–' : String(f.pwm)));
+    return tr;
+  }));
+  $('nofans').hidden = s.fans.length > 0;
+  const l = s.leds, box = $('leds');
+  box.replaceChildren(
+    el('p', {}, 'Kernelmodul i2c_dev: ' + (l.i2c_dev_module ? 'geladen' : 'nicht geladen (modprobe i2c-dev)')),
+    el('p', {}, 'I2C-Busse: ' + (l.i2c_buses && l.i2c_buses.length ? l.i2c_buses.join(', ') : 'keine')),
+    el('p', { class: 'muted' }, l.note));
+}
+
+function draw() { renderForm(); renderChart(cfg, status); }
+
+async function poll() {
+  try {
+    const s = await (await fetch('api/status')).json();
+    status = s;
+    $('model').textContent = s.model || 'Modell unbekannt';
+    $('demo').hidden = !s.demo;
+    renderTiles(s); renderTables(s);
+    if (!cfg || !dirty) { cfg = s.config; renderForm(); }
+    renderChart(cfg, s);
+  } catch (e) { $('why').textContent = 'Keine Verbindung zum Dienst'; }
+}
+
+$('form').onsubmit = async (ev) => {
+  ev.preventDefault();
+  const r = await fetch('api/config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cfg) });
+  const body = await r.json();
+  $('msg').textContent = r.ok ? 'Gespeichert' : body.error;
+  $('msg').className = r.ok ? '' : 'bad';
+  if (r.ok) { cfg = body; dirty = false; draw(); }
+};
+$('theme').onclick = () => { const dk = document.documentElement.classList.toggle('dk'); $('theme').textContent = dk ? 'Hell' : 'Dunkel'; };
+if (matchMedia('(prefers-color-scheme: dark)').matches) $('theme').click();
+poll(); setInterval(poll, 2000);

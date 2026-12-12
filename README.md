@@ -95,4 +95,4 @@ The register map and read paths of the fan chip (IT8613E), the safety rules, the
 
 ## License
 
-[MIT](LICENSE), copyright as in the original project. UGREEN and Proxmox are trademarks of their owners; this project is not affiliated with either. Use at your own risk: fan and LED writing is off until you switch it on, and the fan chip goes back to automatic when the service stops.
+[MIT](LICENSE), the same license and copyright holders as the Unraid plugin: Alexander Schubert and the UGREEN NAS Control contributors. This project is a sister project of the plugin, maintained by one of its maintainers; it is tested in a private repository first and is meant to move to the [ugreen-nas-control organization](https://github.com/ugreen-nas-control) once it works. UGREEN and Proxmox are trademarks of their owners; this project is not affiliated with either. Use at your own risk: fan and LED writing is off until you switch it on, and the fan chip goes back to automatic when the service stops.

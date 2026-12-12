@@ -36,6 +36,9 @@ const (
 
 // controlHeaders are the models whose fan header is confirmed on hardware with this program: the DXP2800 drives its case
 // fan on header 3 (fan test on a DXP2800 with Proxmox Backup Server). Other models stay with the chip's automatic mode.
+// version is set at build time (Makefile, -X main.version=...).
+var version = "dev"
+
 var controlHeaders = map[string]int{"DXP2800": 3}
 
 // ledModels are the models whose LED controller was read on hardware with this program (chip identity 0xc5b2 at 0x3a on the SMBus
@@ -76,6 +79,8 @@ func (r real) Identify(name string, on bool) error {
 	}
 	return r.leds.Identify(name, on)
 }
+
+func (r real) Info() sensors.SysInfo { return r.SysInfo(r.Platform()) }
 
 func (r real) Disks() []sensors.Disk { return r.disks.Get() }
 
@@ -263,7 +268,7 @@ func main() {
 		}
 	}()
 	rec.Add(server.Sample(src, store.Get(), time.Now()))
-	srv := &http.Server{Addr: *listen, Handler: server.Handler(src, store, web.Files, server.Options{Demo: *demo, AllowedHosts: hosts, Auth: authCfg, History: rec})}
+	srv := &http.Server{Addr: *listen, Handler: server.Handler(src, store, web.Files, server.Options{Demo: *demo, AllowedHosts: hosts, Auth: authCfg, History: rec, Version: version})}
 	go func() {
 		<-ctx.Done()
 		sh, cancel := context.WithTimeout(context.Background(), 3*time.Second)

@@ -188,9 +188,22 @@ function buildViews() {
          <div class="ctl-row">${U.btn({ label: 'Speichern', ico: 'check', tone: 'primary', attrs: 'id="save-night"' })}<span id="msg-night" role="status"></span></div></article>
      </section>`,
     `<section class="unc-view" data-view="about">
-       ${card('Dein Gerät', 'info', '<div id="about-dev"></div>')}
-       ${card('Hardware-Prüfung', 'chip', '<div id="about-probe"></div>')}
-       ${card('Funktionsweise', 'gear', '<p>Ein statisches Go-Programm liest den Lüfterchip über I/O-Ports und die LEDs über I2C, ein systemd-Dienst regelt alle 2 Sekunden. Das Design der Seite stammt aus dem <a href="https://github.com/ugreen-nas-control/ugreen-nas-control" target="_blank" rel="noopener noreferrer">Unraid-Plugin</a> (MIT).</p>')}
+       <article class="unc-card">${U.cardHead('Dein Gerät', { ico: 'box' })}<div id="about-dev"></div></article>
+       <article class="unc-card">${U.cardHead('System', { ico: 'info' })}<div class="about-kv" id="about-sys"></div></article>
+       <article class="unc-card about-project">
+         <div class="about-title"><img src="logo.svg" alt="" width="76" height="76"><div><h2>UGREEN NAS Control für Proxmox</h2><p class="unc-muted">Lüfter- und LED-Steuerung und Systeminfo für UGREEN-NAS unter Proxmox Backup Server und Proxmox VE</p><div class="about-chips" id="about-chips"></div></div></div>
+         <div class="about-tiles">
+           <a class="about-tile" href="https://github.com/alexanderschubert/ugreen-nas-control-proxmox" target="_blank" rel="noopener noreferrer"><span class="unc-ico">${U.icon('download')}</span><span><strong>GitHub</strong><small>Quellcode, Releases und Änderungen</small></span></a>
+           <a class="about-tile" href="https://github.com/alexanderschubert/ugreen-nas-control-proxmox/issues/new/choose" target="_blank" rel="noopener noreferrer"><span class="unc-ico">${U.icon('alert')}</span><span><strong>Problem melden</strong><small>Fehler und Modellberichte als Issue</small></span></a>
+           <a class="about-tile" href="https://github.com/ugreen-nas-control/ugreen-nas-control/discussions" target="_blank" rel="noopener noreferrer"><span class="unc-ico">${U.icon('chat')}</span><span><strong>Fragen und Austausch</strong><small>Diskussionen zum Unraid-Plugin und zu dessen Hardware</small></span></a>
+         </div>
+         <p class="unc-muted">Hilf dem Projekt: Testberichte und Testgeräte werden gebraucht. Bestätige dein Gerät mit einem Issue.</p>
+         <div class="about-kv">
+           <span>Kanal</span><span>Stabil: die Releases auf GitHub. Aktuelle Entwicklungsstände (<code>next</code>) gibt es als Paket in den Actions-Läufen von <code>next</code>, nicht für den Dauerbetrieb.</span>
+           <span>Funktionsweise</span><span>Ein statisches Go-Programm liest den Lüfterchip (ITE IT8613E) direkt über I/O-Ports und den LED-Controller über I²C, ohne Kernelmodul. Ein systemd-Dienst regelt alle 2 Sekunden. Beim Beenden oder Deinstallieren bekommt der Lüfter die Werte des Chips zurück.</span>
+           <span>Betreuer</span><span><a href="https://github.com/alexanderschubert" target="_blank" rel="noopener noreferrer">Alexander Schubert</a></span>
+           <span>Dank an</span><span><a href="https://github.com/miskcoo/ugreen_leds_controller" target="_blank" rel="noopener noreferrer">miskcoo</a> (Protokoll und Schachtzuordnung der LED-Steuerung), das <a href="https://github.com/ugreen-nas-control/ugreen-nas-control" target="_blank" rel="noopener noreferrer">Unraid-Plugin</a> mit seinen Betreuern und alle, die getestet haben.</span>
+         </div></article>
      </section>`,
   ].join('');
 }
@@ -600,13 +613,40 @@ function renderHistory(r) {
   $('hist-charts').innerHTML = svg + '</svg>';
   $('hist-rows').innerHTML = smp.slice(-80).reverse().map((x) => `<tr><td>${hh(x.t)}</td><td>${x.duty == null ? '–' : x.duty}</td><td>${x.rpm == null ? '–' : x.rpm}</td><td>${x.cpu == null ? '–' : Math.round(x.cpu)}</td><td>${x.disk == null ? '–' : Math.round(x.disk)}</td><td>${x.driver && DRIVER[x.driver] ? DRIVER[x.driver][0] : '–'}</td></tr>`).join('');
 }
+const MODEL_STATUS = {
+  DXP2800: [
+    ['LEDs', 'reported', 'Auf dem DXP2800 unter Proxmox Backup Server 4.2 vom Maintainer bedient und für gut befunden. Einzelheiten wie die Reihenfolge der Schächte sind noch offen.'],
+    ['Lüftersteuerung', 'untested', 'Drehzahl lesen und der Einzeltest sind bestätigt. Der Regler selbst lief auf dem Gerät noch nicht; er bleibt aus, bis du ihn einschaltest.'],
+    ['Gehäuseansicht', 'reported', 'Seite und Zeichnungen laufen. Die Zuordnung der Schächte (ataN) und die Nummerierung von RAM und M.2 sind angenommen.'],
+    ['Sensoren', 'confirmed', 'CPU-Temperatur, Plattentemperaturen und der Lüfterchip IT8613E werden gelesen.'],
+  ],
+};
+const STATUS_PILL = { confirmed: ['ok', 'Bestätigt'], reported: ['accent', 'Gemeldet'], untested: ['warn', 'Ungetestet'] };
+const dur = (sec) => { const d = Math.floor(sec / 86400), h = Math.floor(sec % 86400 / 3600), m = Math.floor(sec % 3600 / 60); return d ? `${d} d ${h} h` : h ? `${h} h ${m} min` : `${m} min`; };
 
 function updateAbout(s) {
-  const p = s.probe || {}, led = p.led || {}, sio = p.superio || {}, mon = s.monitor;
-  const row = (l, v) => `<div class="kv"><span>${l}</span><b>${esc(v)}</b></div>`;
-  $('about-dev').innerHTML = row('Modell', s.model || 'unbekannt') + row('Lüfterchip', mon && mon.base ? 'IT8613E bei ' + mon.base : 'nicht gelesen') + row('LED-Controller', led.chip_id ? `Kennung ${led.chip_id}${led.match ? ' (passt)' : ''} bei ${led.addr}${led.bus ? ' auf ' + led.bus : ''}` : 'nicht gelesen');
-  $('about-probe').innerHTML = row('Super-I/O', !sio.checked ? 'nicht geprüft (-probe-superio)' : sio.chip_id ? `${sio.chip_id}${sio.chip ? ' (' + sio.chip + ')' : ''} an Port ${sio.port}` : sio.error || 'nicht gelesen') +
-    row('i2c-dev', (s.leds && s.leds.i2c_dev_module) ? 'verfügbar' : 'nicht verfügbar') + row('I2C-Busse', (s.leds && s.leds.i2c_buses || []).join(', ') || 'keine');
+  const p = s.probe || {}, led = p.led || {}, sio = p.superio || {}, mon = s.monitor, hw = s.hardware || {}, inf = s.info || {};
+  const rows = MODEL_STATUS[s.model];
+  const open = rows ? rows.filter((r) => r[1] === 'untested').map((r) => r[0]) : [];
+  $('about-dev').innerHTML = `<p class="about-model"><strong>${esc(s.model || 'unbekanntes Modell')}</strong> <span class="unc-muted">${/^DXP/.test(s.model || '') ? 'DXP-Serie' : ''}</span></p>` +
+    (rows ? `<div class="about-status">${rows.map(([n, k, t]) => `<div class="about-srow"><strong>${n}</strong>${U.pill({ tone: STATUS_PILL[k][0], text: STATUS_PILL[k][1] })}<span>${esc(t)}</span></div>`).join('')}</div>`
+      : '<p class="unc-note">Für dieses Modell gibt es noch keine Erfahrungswerte: der Dienst liest Werte, schreibt aber nichts. Ein Modellbericht hilft allen Besitzern.</p>') +
+    (open.length ? `<p class="unc-note is-warn">Noch nicht bestätigt auf deinem ${esc(s.model)}: ${open.join(', ')}. Zwei Minuten deiner Zeit helfen jedem Besitzer dieses Modells.</p>` : '') +
+    `<div class="ctl-row"><a class="unc-btn primary" href="https://github.com/alexanderschubert/ugreen-nas-control-proxmox/issues/new/choose" target="_blank" rel="noopener noreferrer"><span class="unc-ico">${U.icon('check')}</span>Mein Gerät bestätigen</a><a class="led-link" href="https://github.com/alexanderschubert/ugreen-nas-control-proxmox#your-model-your-status" target="_blank" rel="noopener noreferrer">Alle unterstützten Modelle</a></div>`;
+  const filled = (hw.memory || []).filter((m) => m.size_mb > 0), ramMb = filled.reduce((n, m) => n + m.size_mb, 0);
+  const kv = (l, v) => (v ? `<span>${l}</span><span>${v}</span>` : '');
+  const product = { pbs: 'Proxmox Backup Server', pve: 'Proxmox VE', proxmox: 'Proxmox' }[s.platform];
+  $('about-sys').innerHTML = kv('Modell', esc(s.model || 'unbekannt')) + kv('BIOS', esc([inf.bios, inf.bios_date].filter(Boolean).join(' · '))) +
+    kv('Prozessor', esc([shortCpu(hw.cpu), hw.threads && hw.threads + ' Threads'].filter(Boolean).join(' · '))) + kv('Speicher', ramMb ? ramText(ramMb) + (filled[0] && filled[0].type ? ' ' + esc(filled[0].type) : '') : '') +
+    kv('Betriebssystem', esc([product && product + (inf.product_version ? ' ' + inf.product_version : ''), inf.os].filter(Boolean).join(' auf '))) + kv('Kernel', esc(inf.kernel)) + kv('Betriebszeit', inf.uptime_s ? dur(inf.uptime_s) : '') +
+    kv('Lüfterchip', mon && mon.base ? 'ITE IT8613E bei ' + esc(mon.base) : 'nicht gelesen') +
+    kv('LED-Controller', led.chip_id ? `Kennung ${esc(led.chip_id)}${led.match ? ' (passt)' : ''} bei ${esc(led.addr)}${led.bus ? ' auf ' + esc(led.bus) : ''}` : 'nicht gelesen') +
+    kv('Super-I/O', !sio.checked ? 'nicht geprüft (-probe-superio)' : sio.chip_id ? esc(`${sio.chip_id}${sio.chip ? ' (' + sio.chip + ')' : ''} an Port ${sio.port}`) : esc(sio.error || 'nicht gelesen')) +
+    kv('I2C', esc(`i2c-dev ${(s.leds && s.leds.i2c_dev_module) ? 'verfügbar' : 'nicht verfügbar'}, Busse: ${(s.leds && s.leds.i2c_buses || []).join(', ') || 'keine'}`)) +
+    kv('Schachtzuordnung', 'Schacht n ist der SATA-Anschluss ataN, noch nicht mit „Identifizieren“ bestätigt') +
+    kv('Gefundene LEDs', s.led && s.led.looks ? esc(Object.keys(s.led.looks).join(', ')) : 'keine LED-Steuerung für dieses Gerät') +
+    kv('Gespeicherte Einstellungen', 'ja, werden beim Start des Dienstes geladen');
+  $('about-chips').innerHTML = [s.version && 'v' + s.version, 'MIT-Lizenz', 'DXP2800'].filter(Boolean).map((t) => `<span class="about-chip">${esc(t)}</span>`).join('');
 }
 
 // ---------- events ----------

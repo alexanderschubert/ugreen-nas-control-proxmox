@@ -4,6 +4,7 @@ import (
 	"encoding/binary"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -165,5 +166,35 @@ func TestBayIsTheAtaPort(t *testing.T) {
 	}
 	if h := BuildHardware("X", disks, map[string]int{"sdb": 4}, 0, nil, nil); len(h.Bays) != 4 || !h.Bays[3].Present {
 		t.Errorf("without a bay count the highest port counts: %+v", h.Bays)
+	}
+}
+
+func TestSysInfo(t *testing.T) {
+	root := t.TempDir()
+	w := func(rel, s string) {
+		p := filepath.Join(root, rel)
+		os.MkdirAll(filepath.Dir(p), 0o755)
+		os.WriteFile(p, []byte(s), 0o644)
+	}
+	w("etc/os-release", "NAME=\"Debian GNU/Linux\"\nPRETTY_NAME=\"Debian GNU/Linux 13 (trixie)\"\n")
+	w("proc/sys/kernel/osrelease", "7.0.14-11-pve\n")
+	w("proc/uptime", "3600.55 7000.1\n")
+	w("sys/class/dmi/id/bios_version", "EM_DXP2800_V1.0.26\n")
+	w("sys/class/dmi/id/bios_date", "01/02/2025\n")
+	var asked []string
+	r := Reader{Etc: filepath.Join(root, "etc"), Proc: filepath.Join(root, "proc"), Sys: filepath.Join(root, "sys"),
+		Run: func(n string, a ...string) ([]byte, error) {
+			asked = append(asked, n+" "+strings.Join(a, " "))
+			return []byte("4.2.15\n"), nil
+		}}
+	si := r.SysInfo("pbs")
+	if si.OS != "Debian GNU/Linux 13 (trixie)" || si.Kernel != "7.0.14-11-pve" || si.UptimeS != 3600 || si.BIOS != "EM_DXP2800_V1.0.26" || si.BIOSDate != "01/02/2025" || si.ProductVersion != "4.2.15" {
+		t.Errorf("%+v", si)
+	}
+	if len(asked) != 1 || !strings.Contains(asked[0], "proxmox-backup-server") {
+		t.Errorf("the PBS version comes from the package proxmox-backup-server: %v", asked)
+	}
+	if si := r.SysInfo(""); si.ProductVersion != "" || len(asked) != 1 {
+		t.Errorf("no product, no question: %+v", si)
 	}
 }

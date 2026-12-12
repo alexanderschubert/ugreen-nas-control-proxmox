@@ -60,10 +60,16 @@ function show(id) {
   $('subtitle').textContent = meta[3];
 }
 
-function setTheme(t) {
+// The look follows the system (light or dark) as long as nobody chose one; the button cycles Auto, Hell, Dunkel and remembers the choice.
+const lightMq = matchMedia('(prefers-color-scheme: light)');
+let themePref = 'auto';
+try { themePref = localStorage.getItem('ugreen-theme') || 'auto'; } catch (e) { /* private mode */ }
+if (!['auto', 'light', 'dark'].includes(themePref)) themePref = 'auto';
+function applyTheme() {
+  const t = themePref === 'auto' ? (lightMq.matches ? 'light' : 'dark') : themePref;
   $('unc').dataset.theme = t;
-  $('theme').textContent = t === 'dark' ? 'Hell' : 'Dunkel';
-  try { localStorage.setItem('ugreen-theme', t); } catch (e) { /* private mode */ }
+  $('theme').textContent = { auto: 'Auto', light: 'Hell', dark: 'Dunkel' }[themePref];
+  $('theme').title = 'Darstellung: ' + { auto: 'wie das System', light: 'immer hell', dark: 'immer dunkel' }[themePref];
 }
 
 // ---------- views ----------
@@ -385,7 +391,12 @@ async function post(body) {
 }
 
 function bindEvents() {
-  $('theme').onclick = () => setTheme($('unc').dataset.theme === 'dark' ? 'light' : 'dark');
+  $('theme').onclick = () => {
+    themePref = { auto: 'light', light: 'dark', dark: 'auto' }[themePref];
+    try { localStorage.setItem('ugreen-theme', themePref); } catch (e) { /* private mode */ }
+    applyTheme();
+  };
+  lightMq.addEventListener('change', applyTheme);
   $('modes').onclick = (e) => { const b = e.target.closest('[data-mode]'); if (!b) return; cfg.mode = b.dataset.mode; if (cfg.mode === 'custom' && !cfg.points.length) cfg.points = PRESETS.standard.map(([temp, pct]) => ({ temp, pct })); dirty.fan = true; built.fan = ''; buildFanForm(); };
   $('save-fan').onclick = async () => { const r = await post(cfg); $('msg-fan').textContent = r.ok ? 'Gespeichert' : r.body.error; if (r.ok) { cfg = r.body; dirty.fan = false; built.fan = ''; } };
   $('ctl-on').onchange = async (e) => {
@@ -452,8 +463,6 @@ async function poll() {
 }
 
 buildNav(); buildViews(); bindEvents();
-let theme = 'dark';
-try { theme = localStorage.getItem('ugreen-theme') || (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'); } catch (e) { /* ignore */ }
-setTheme(theme);
+applyTheme();
 show(VIEWS.flatMap(([, i]) => i).some((x) => x[0] === location.hash.slice(1)) ? location.hash.slice(1) : 'overview');
 poll(); setInterval(poll, 2000);

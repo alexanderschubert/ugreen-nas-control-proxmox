@@ -19,7 +19,10 @@ Then `systemctl restart ugreen-nas-control-proxmox` and reload the web interface
 ## Login
 
 The browser sends the Proxmox ticket cookie (cookies are shared between the ports of one host). The service asks the local API
-(`/api2/json/access/permissions`) whether the ticket is valid and who the user is.
+(`/api2/json/access/permissions`, with the cookie) whether the ticket is valid and who the user is. If the API refuses that, the service asks
+the way the web interface renews its own ticket (`POST /api2/json/access/ticket` with the ticket as the password) and accepts only an answer that
+names the user of the cookie. A refused ticket is explained in the journal (`login check refused a ticket …`, with the API's answer, never the ticket)
+and in the page's error text.
 
 - Reading the page needs a valid ticket.
 - Changing settings needs a user from `-admin` (default `root@pam`) and a request from the page's own origin.

@@ -2,6 +2,7 @@ package server
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -197,5 +198,101 @@ func TestSelfTest(t *testing.T) {
 	}
 	if err := (&Auth{Kind: "pbs", API: "https://127.0.0.1:1"}).SelfTest(); err == nil {
 		t.Error("an unreachable API must fail")
+	}
+}
+
+func TestRefusalExplainsItself(t *testing.T) {
+	pbs := fakeProxmox(t, "PBS%3Aroot%40pam%3A6575AB%3A%3Asig")
+	defer pbs.Close()
+	var logged string
+	a := &Auth{Kind: "pbs", API: pbs.URL, Logf: func(f string, args ...any) { logged = fmt.Sprintf(f, args...) }}
+	if _, ok, why := a.verify("PBSAuthCookie", "PBS%3Aroot%40pam%3A00%3A%3Aforged"); ok || !strings.Contains(why, "401") {
+		t.Errorf("why %q", why)
+	}
+	if !strings.Contains(logged, "refused a ticket") || strings.Contains(logged, "forged") {
+		t.Errorf("the log explains the refusal and never holds the ticket: %q", logged)
+	}
+}
+
+// renewalOnly is a Proxmox that rejects the cookie route but renews a genuine ticket, as a PBS might that reads cookies differently.
+func renewalOnly(t *testing.T, genuine string) *httptest.Server {
+	return httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == renewPath && r.Method == http.MethodPost {
+			r.ParseForm()
+			ticket := r.PostForm.Get("password")
+			if ticket == genuine && r.PostForm.Get("username") == "root@pam" {
+				w.Write([]byte(`{"data":{"username":"root@pam","ticket":"new"}}`))
+				return
+			}
+		}
+		w.WriteHeader(401)
+		w.Write([]byte(`{"message":"authentication failed"}`))
+	}))
+}
+
+func TestRenewalFallback(t *testing.T) {
+	genuine := "PBS:root@pam:6575AB::sig"
+	pbs := renewalOnly(t, genuine)
+	defer pbs.Close()
+	a := &Auth{Kind: "pbs", API: pbs.URL}
+	cookie := "PBS%3Aroot%40pam%3A6575AB%3A%3Asig"
+	if user, ok, why := a.verify("PBSAuthCookie", cookie); !ok || user != "root@pam" {
+		t.Errorf("a genuine ticket must pass through the renewal: %v %q", ok, why)
+	}
+	if _, ok, why := a.verify("PBSAuthCookie", "PBS%3Aroot%40pam%3A6575AB%3A%3Aforged"); ok || !strings.Contains(why, "renewal") {
+		t.Errorf("a forged ticket must fail and say why: %v %q", ok, why)
+	}
+	if _, ok, _ := a.verify("PBSAuthCookie", "PBS%3Aalice%40pbs%3A6575AB%3A%3Asig"); ok {
+		t.Error("the user in the cookie must match the ticket's user")
+	}
+	if err := a.SelfTest(); err != nil {
+		t.Errorf("self test: %v", err)
+	}
+}
+
+// hostCookieProxmox accepts a ticket only in the __Host-PBSAuthCookie cookie, as a newer PBS might.
+func hostCookieProxmox(t *testing.T, valid string) *httptest.Server {
+	return httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		c, err := r.Cookie("__Host-PBSAuthCookie")
+		if r.URL.Path == checkPath && err == nil && c.Value == valid {
+			w.Write([]byte(`{"data":{}}`))
+			return
+		}
+		w.WriteHeader(401)
+		w.Write([]byte(`{"message":"authentication failed"}`))
+	}))
+}
+
+func TestHostPrefixedCookieAndStaleOne(t *testing.T) {
+	good := "PBS%3Aroot%40pam%3A6575AB%3A%3Asig"
+	pbs := hostCookieProxmox(t, good)
+	defer pbs.Close()
+	store, _ := config.Open("")
+	a := &Auth{Kind: "pbs", API: pbs.URL, Admins: []string{"root@pam"}}
+	srv := httptest.NewTLSServer(Handler(Demo{Start: time.Now()}, store, fstest.MapFS{"index.html": {Data: []byte("x")}}, Options{Demo: true, Auth: a}))
+	defer srv.Close()
+	req, _ := http.NewRequest("GET", srv.URL+"/api/status", nil)
+	req.AddCookie(&http.Cookie{Name: "PBSAuthCookie", Value: "PBS%3Aroot%40pam%3A0001%3A%3Astale"}) // an old cookie from before
+	req.AddCookie(&http.Cookie{Name: "__Host-PBSAuthCookie", Value: good})
+	resp, err := srv.Client().Do(req)
+	if err != nil || resp.StatusCode != 200 {
+		t.Errorf("the prefixed cookie must win over a stale one: %v %v", err, resp)
+	}
+	req2, _ := http.NewRequest("GET", srv.URL+"/api/status", nil)
+	req2.AddCookie(&http.Cookie{Name: "PBSAuthCookie", Value: "PBS%3Aroot%40pam%3A0001%3A%3Astale"})
+	if resp, _ := srv.Client().Do(req2); resp.StatusCode != 401 {
+		t.Errorf("only a stale cookie must be refused: %d", resp.StatusCode)
+	}
+}
+
+// The web interface writes the cookie with escape(): a + in the signature stays a +, and it must stay one when the ticket is
+// sent on (a query-string decoding would turn it into a space and break the signature).
+func TestPlusInTicketSurvives(t *testing.T) {
+	genuine := "PBS:root@pam:6575AB::ab+cd/ef=="
+	pbs := renewalOnly(t, genuine)
+	defer pbs.Close()
+	a := &Auth{Kind: "pbs", API: pbs.URL}
+	if _, ok, why := a.verify("PBSAuthCookie", "PBS%3Aroot@pam%3A6575AB%3A%3Aab+cd/ef%3D%3D"); !ok {
+		t.Errorf("a + in the signature must survive the renewal: %q", why)
 	}
 }

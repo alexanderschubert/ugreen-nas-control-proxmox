@@ -252,3 +252,18 @@ func TestNetworkColourByLinkSpeed(t *testing.T) {
 		t.Errorf("no link stays red: %+v", got["netdev"])
 	}
 }
+
+func TestNightFlagEndsWithTheControl(t *testing.T) {
+	m := NewManager(ctl(&fakeIO{ack: 1}, false), names, nil)
+	s := settings()
+	s.Night = Night{Enabled: true, From: 0, To: 23, Brightness: 10}
+	m.Step(s, fixture())
+	if !m.Status().Night {
+		t.Fatal("inside the window the status says night")
+	}
+	s.Enabled = false
+	m.Step(s, fixture())
+	if m.Status().Night {
+		t.Error("with the control off there is no night mode to show")
+	}
+}

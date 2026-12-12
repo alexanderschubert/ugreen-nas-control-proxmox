@@ -204,3 +204,7 @@ a.unc-btn { text-decoration: none; display: inline-flex; align-items: center; ga
 .sn-read small { color: var(--unc-muted); font-size: 11px; }
 .sn-val .unc-t, .sn-read .unc-t { font-size: 15px; }
 @media (max-width: 900px) { .sn-list.sn-two { grid-template-columns: minmax(0, 1fr); } }
+/* Night mode: the badge beside the title and the pill on the overview */
+button.night-pill { cursor: pointer; font: inherit; }
+.night-pill .unc-ico { width: 14px; height: 14px; display: inline-flex; vertical-align: -2px; margin-right: 4px; }
+.unc-pill.is-btn.is-night { border-color: rgba(167, 139, 250, .6); color: #c4b5fd; }

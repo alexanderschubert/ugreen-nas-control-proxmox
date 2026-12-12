@@ -288,6 +288,7 @@ func (m *Manager) Step(s Settings, in Inputs) {
 	m.st.Enabled, m.st.Mode, m.st.Error = s.Enabled, s.Mode, ""
 	if !s.Enabled {
 		m.last = map[string]Look{} // after switching on again everything is written afresh
+		m.st.Night = false         // with the control off the night mode does nothing
 		m.ident = map[string]time.Time{}
 		return
 	}

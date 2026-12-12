@@ -34,7 +34,7 @@ const ramText = (mb) => (mb >= 1024 ? Math.round(mb / 1024) + ' GB' : mb + ' MB'
 const fmt = (v, unit) => (v == null ? '–' : Math.round(v) + ' ' + unit);
 const range = (id, min, max, value, unit) => U.rangeField({ id, min, max, value, unit });
 const fill = (el) => el.style.setProperty('--fill', ((el.value - el.min) / (el.max - el.min)) * 100 + '%');
-const card = (title, ico, body) => `<article class="unc-card">${U.cardHead(title, { ico })}${body}</article>`;
+const card = (title, ico, body, actions) => `<article class="unc-card">${U.cardHead(title, { ico, actions })}${body}</article>`;
 
 // The page icon is the logo with the same badge on its corner.
 let logoSvg = null, faviconTag = null;
@@ -86,13 +86,13 @@ function buildViews() {
     `<section class="unc-view" data-view="overview"><div class="unc-ov">
        <article class="unc-card unc-ov-case">${U.cardHead('Gehäuse', { ico: 'box' })}<div class="unc-hero" id="hero"></div><div class="unc-ov-foot" id="ovfoot"></div></article>
        <article class="unc-card unc-ov-cool">${U.cardHead('Kühlung', { ico: 'fan' })}<div class="unc-fantiles" id="fantiles"></div><p class="unc-muted" id="fanhint"></p></article>
-       <article class="unc-card unc-ov-cpu">${U.cardHead('Prozessor und Speicher', { ico: 'chip' })}<div id="cpuinfo" class="unc-ov-lines"></div></article>
+       <article class="unc-card unc-ov-cpu">${U.cardHead('Prozessor und Speicher', { ico: 'chip' })}<div id="cpuinfo" class="unc-ov-lines"></div><button type="button" class="led-link ov-more" data-nav-go="case">Innenraum</button></article>
        <article class="unc-card unc-ov-compute">${U.cardHead('Temperaturen', { ico: 'thermo' })}<div id="compute"></div></article>
-       <article class="unc-card unc-ov-net">${U.cardHead('Netzwerk', { ico: 'net' })}<div id="netinfo"></div></article>
+       <article class="unc-card unc-ov-net">${U.cardHead('Netzwerk', { ico: 'net' })}<div id="netinfo"></div><button type="button" class="led-link ov-more" data-nav-go="case">Rückseite</button></article>
      </div></section>`,
     `<section class="unc-view" data-view="case">
-       ${card('Laufwerke', 'drives', '<div id="drives"></div>')}
-       ${card('Rückseite', 'rear', '<div class="unc-stage" id="rear"></div>')}
+       ${card('Laufwerke', 'drives', '<div id="drives"></div>', U.btn({ label: 'Schacht-LEDs und Identifizieren', ico: 'drives', small: true, attrs: 'data-nav-go="drives"' }))}
+       ${card('Rückseite', 'rear', '<div class="unc-stage" id="rear"></div>', U.btn({ label: 'Lüftereinstellungen', ico: 'curve', small: true, attrs: 'data-nav-go="fans"' }))}
        ${card('Innenraum', 'board', '<div class="unc-stage board-svg" id="inside"></div><p class="unc-note" id="insidenote"></p>')}
      </section>`,
     `<section class="unc-view" data-view="sensors">
@@ -260,7 +260,14 @@ function updateOverview(s) {
   const pills = [];
   if (s.control) pills.push(U.pill({ tone: s.control.active ? 'ok' : 'plain', text: s.control.active ? 'Lüfter: Dienst regelt' : 'Lüfter: Chip-Automatik' }));
   if (s.led) pills.push(U.pill({ tone: s.led.enabled ? 'ok' : 'plain', text: s.led.enabled ? 'LEDs: Dienst steuert' : 'LEDs: aus' }));
-  $('ovfoot').innerHTML = `<div class="pillrow">${pills.join('')}</div>`;
+  const nvme = (s.hardware && s.hardware.nvme) || [];
+  const ssdWarm = 60, ssdHot = 75;
+  const ssdT = (t) => (t == null ? '<b class="unc-t na">–</b>' : `<b class="unc-t ${t >= ssdHot ? 'hot' : t >= ssdWarm ? 'warm' : 'ok'}">${Math.round(t)} °C</b>`);
+  const warmSsd = (n) => (n.readings || []).some((r) => r.c >= ssdWarm) || (n.temp != null && n.temp >= ssdWarm);
+  const m2 = nvme.map((n) => `<span class="ov-m2">${ico('m2')}<small>${esc((n.slot || 'm2').toUpperCase().replace('M2-', 'M.2-'))}</small>${ssdT(n.temp)}${warmSsd(n) ? `<span class="ov-warn" title="Ein Sensor der SSD ist warm">${ico('alert')}</span>` : ''}</span>`).join('');
+  const l = s.config.led, ledText = s.led && s.led.enabled ? `LEDs ${l.mode === 'manual' ? 'Manuell' : 'Status'} · ${l.brightness} %${l.night.enabled ? ' · Nachtmodus ' + String(l.night.from).padStart(2, '0') + '–' + String(l.night.to).padStart(2, '0') : ''}` : 'LEDs aus';
+  $('ovfoot').innerHTML = (m2 ? `<div class="ov-m2row">${m2}</div>` : '') +
+    `<div class="ov-linkrow"><button type="button" class="led-link" data-nav-go="drives">Laufwerksdetails</button><span class="pillrow">${s.control ? U.pill({ tone: s.control.active ? 'ok' : 'plain', text: s.control.active ? 'Lüfter: Dienst regelt' : 'Lüfter: Chip-Automatik' }) : ''}${s.led ? `<button type="button" class="unc-pill is-btn${s.led.enabled ? ' is-ok' : ''}" data-nav-go="leds">${ico('bulb')} ${esc(ledText)}</button>` : ''}</span></div>`;
 
   $('fantiles').innerHTML = fanTiles(s);
   $('fanhint').textContent = s.fan.target_pct == null ? 'Modus BIOS: der Dienst regelt nicht.' : `Die Kurve würde ${Math.round(s.fan.target_pct)} % einstellen: ${REASONS[s.fan.reason] || s.fan.reason}.`;

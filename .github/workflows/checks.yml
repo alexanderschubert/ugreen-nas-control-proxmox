@@ -59,12 +59,16 @@ jobs:
           PR: ${{ github.event.pull_request.number }}
           HEAD_REF: ${{ github.head_ref }}
           ACTOR: ${{ github.event.pull_request.user.login }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
         run: |
           set -euo pipefail
           files="$(gh api --paginate "repos/${REPO}/pulls/${PR}/files" --jq '.[] | "\(.status) \(.filename)"')"
-          case "$HEAD_REF" in
-            release/*) exit 0 ;;
-          esac
+          # The promotion PR next -> main and the release/X.Y.Z PR into next carry CHANGELOG.md; only from this repository.
+          if [ "$HEAD_REPO" = "$REPO" ]; then
+            case "$HEAD_REF" in
+              release/*|next) exit 0 ;;
+            esac
+          fi
           if printf '%s\n' "$files" | grep -Eq ' (CHANGELOG\.md)$'; then
             echo "::error::CHANGELOG.md is written by the release only"; exit 1
           fi

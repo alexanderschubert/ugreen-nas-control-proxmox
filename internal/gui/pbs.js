@@ -22,8 +22,8 @@
         document.head.appendChild(st);
     }
 
-    function frame() {
-        return { xtype: 'component', autoEl: { tag: 'iframe', src: src(), style: 'border:0;width:100%;height:100%' } };
+    function frame(view) {
+        return { xtype: 'component', autoEl: { tag: 'iframe', src: src() + (view ? '#' + view : ''), style: 'border:0;width:100%;height:100%' } };
     }
 
     function define() {
@@ -40,7 +40,7 @@
         return true;
     }
 
-    function openWindow() {
+    function openWindow(view) {
         Ext.create('Ext.window.Window', {
             title: TITLE,
             width: Math.min(1100, window.innerWidth - 40),
@@ -48,7 +48,7 @@
             modal: true,
             maximizable: true,
             layout: 'fit',
-            items: [frame()],
+            items: [frame(typeof view === 'string' ? view : '')],
         }).show();
     }
 
@@ -59,7 +59,7 @@
         var root = store && store.getRoot && store.getRoot();
         if (!root || !root.appendChild) { return false; }
         if (root.findChild && root.findChild('path', PATH, true)) { return true; }
-        root.appendChild({ text: TITLE, iconCls: 'ugreen-nas-icon', path: PATH, leaf: true });
+        root.appendChild({ text: TITLE, iconCls: 'fa fa-fw ugreen-nas-icon', path: PATH, leaf: true });
         return true;
     }
 
@@ -105,6 +105,48 @@
         b.onkeydown = function (e) { if (e.key === 'Enter' || e.key === ' ') { openWindow(); } };
         document.body.appendChild(b);
     }
+
+    // A tile on the dashboard: a frame on the small page of the service (widget.html). The page asks for its height and for a link to be opened.
+    function addWidget() {
+        var dash = Ext.ComponentQuery.query('pbsDashboard')[0];
+        if (!dash || dash.down('#ugreenNasWidget')) { return; }
+        dash.add({
+            xtype: 'panel',
+            itemId: 'ugreenNasWidget',
+            title: TITLE,
+            iconCls: 'ugreen-nas-icon',
+            // a tile of a fixed, narrow width like the one of the Unraid dashboard: columnWidth 0 keeps the dashboard's default (0.49)
+            // from stretching it across the column
+            columnWidth: 0,
+            width: 460,
+            margin: '0 10 10 0',
+            height: 360,
+            bodyPadding: 0,
+            layout: 'fit',
+            tools: [{ type: 'gear', tooltip: TITLE, handler: function () { openWindow(); } }],
+            items: [{ xtype: 'component', autoEl: { tag: 'iframe', scrolling: 'no', src: src() + 'widget.html', style: 'border:0;width:100%;height:100%;overflow:hidden' } }],
+        });
+    }
+
+    window.addEventListener('message', function (e) {
+        if (e.origin !== 'https://' + window.location.hostname + ':' + PORT || !e.data) { return; }
+        if (e.data.type === 'ugreen-nas-open') { openWindow(String(e.data.view || '')); }
+        var w = Ext.ComponentQuery.query('#ugreenNasWidget')[0];
+        if (!w) { return; }
+        if (e.data.type === 'ugreen-nas-height' && e.data.height > 0) {
+            // the frame is as high as its content: the panel is that plus its header
+            var head = w.getHeader && w.getHeader();
+            w.setHeight(Math.min(700, Math.round(e.data.height) + (head ? head.getHeight() : 28) + 2));
+        }
+        if (e.data.type === 'ugreen-nas-state') {
+            // like the tile of the Unraid dashboard: the header carries the essentials
+            w.setTitle(TITLE + (e.data.text ? ' <span style="opacity:.7;font-weight:normal">' + Ext.String.htmlEncode(String(e.data.text)) + '</span>' : ''));
+        }
+    });
+
+    setInterval(function () {
+        try { if (define()) { addWidget(); } } catch (e) { if (window.console) { console.warn('ugreen-nas-control-proxmox:', e); } }
+    }, 1500);
 
     var done = false;
     var timer = setInterval(function () {

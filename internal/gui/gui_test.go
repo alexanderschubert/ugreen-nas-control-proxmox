@@ -67,7 +67,7 @@ func TestRemoveWithoutBlock(t *testing.T) {
 
 func TestBlockHasBothMarkers(t *testing.T) {
 	js := JS()
-	if !strings.HasPrefix(js, Begin) || !strings.Contains(js, End) || !strings.Contains(js, "navigationtree") || !strings.Contains(js, "container[region=north]") || strings.Contains(js, "fa-microchip") || strings.Count(js, "ugreen-nas-icon") < 3 || !strings.Contains(js, "text: TITLE") || !strings.Contains(js, "first[k]") {
+	if !strings.HasPrefix(js, Begin) || !strings.Contains(js, End) || !strings.Contains(js, "navigationtree") || !strings.Contains(js, "container[region=north]") || strings.Contains(js, "fa-microchip") || strings.Count(js, "ugreen-nas-icon") < 3 || !strings.Contains(js, "text: TITLE") || !strings.Contains(js, "first[k]") || !strings.Contains(js, "pbsDashboard") || !strings.Contains(js, "widget.html") || !strings.Contains(js, "fa fa-fw ugreen-nas-icon") || !strings.Contains(js, "ugreen-nas-state") || !strings.Contains(js, "scrolling") || !strings.Contains(js, "width: 460") {
 		t.Error("the embedded block must carry its markers")
 	}
 }

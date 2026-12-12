@@ -16,6 +16,13 @@ adjustments to the real interface. Reports of what you see (and of the browser c
 
 Then `systemctl restart ugreen-nas-control-proxmox` and reload the web interface (Ctrl+F5).
 
+## Dashboard widget
+
+`-gui-install` also adds a tile "UGREEN NAS Control" to the dashboard of the Backup Server (`pbsDashboard`, a panel with a column layout; the tile is
+added at the end). It is a frame on `widget.html` of the service: the case front with the LED colours, the fan, the temperatures and links to the
+pages. A click on a link asks the web interface (`postMessage`, only from the page's own origin) to open the page in a window at that view, and the
+tile reports its height so the panel fits. The tile follows the design of the Unraid plugin's dashboard tile.
+
 ## Login
 
 The browser sends the Proxmox ticket cookie (cookies are shared between the ports of one host). The service asks the local API

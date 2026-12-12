@@ -1,0 +1,12 @@
+# On main, review by the owner is required where a change reaches CI, release assets or code that runs as root on the NAS.
+# On next, the owner is requested for review but approval is optional.
+/.github/ @alexanderschubert
+/packaging/ @alexanderschubert
+/internal/control/ @alexanderschubert
+/internal/fantest/ @alexanderschubert
+/internal/led/ @alexanderschubert
+/internal/regstate/ @alexanderschubert
+/internal/hw/ @alexanderschubert
+/cmd/ @alexanderschubert
+/scripts/ @alexanderschubert
+/Makefile @alexanderschubert

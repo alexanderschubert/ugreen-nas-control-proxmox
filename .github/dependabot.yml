@@ -1,0 +1,14 @@
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: next
+    schedule:
+      interval: weekly
+    labels: [dependencies, github_actions, no-changelog]
+  - package-ecosystem: gomod
+    directory: /
+    target-branch: next
+    schedule:
+      interval: weekly
+    labels: [dependencies, no-changelog]

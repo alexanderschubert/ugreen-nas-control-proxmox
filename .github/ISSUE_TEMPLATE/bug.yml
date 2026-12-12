@@ -1,0 +1,43 @@
+name: Bug report
+description: Something does not work as described.
+labels: [bug]
+body:
+  - type: input
+    id: model
+    attributes:
+      label: NAS model
+      description: The DMI product name (cat /sys/class/dmi/id/product_name)
+      placeholder: DXP2800
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Proxmox VE or Backup Server version, kernel and service version
+      placeholder: PBS 4.2.15, 7.0.14-11-pve, ugreen-nas-control-proxmox 0.4.0
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Fans
+        - LEDs
+        - Web page
+        - Install and update
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Output
+      description: "`curl -s http://127.0.0.1:8444/api/status` and `journalctl -u ugreen-nas-control-proxmox -n 50`"
+      render: shell

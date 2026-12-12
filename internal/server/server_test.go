@@ -414,3 +414,34 @@ func TestUpdateRoutes(t *testing.T) {
 		t.Errorf("a second switch while one runs: %d", c)
 	}
 }
+
+func TestSelfTestWaitsForTheProxmoxService(t *testing.T) {
+	pbs := fakeProxmox(t, "PBS%3Aroot%40pam%3A6575AB%3A%3Asig")
+	defer pbs.Close()
+	// the API answers from the third try on, as a Proxmox service that is still starting
+	a := &Auth{Kind: "pbs", API: "https://127.0.0.1:1"}
+	tries := 0
+	sleep := func(time.Duration) {
+		tries++
+		if tries == 2 {
+			a.API = pbs.URL
+		}
+	}
+	logs := 0
+	if err := a.WaitSelfTest(time.Minute, time.Second, sleep, func(string, ...any) { logs++ }); err != nil || tries != 2 || logs != 2 {
+		t.Errorf("waited until the API answered: err=%v tries=%d logs=%d", err, tries, logs)
+	}
+	// it gives up when the time is over
+	gone := &Auth{Kind: "pbs", API: "https://127.0.0.1:1"}
+	slept := 0
+	if err := gone.WaitSelfTest(5*time.Second, time.Second, func(time.Duration) { slept++ }, func(string, ...any) {}); err == nil || slept != 5 {
+		t.Errorf("gives up after the total: err=%v slept=%d", err, slept)
+	}
+	// a login that lets everyone in is not waited for
+	open := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("{}")) }))
+	defer open.Close()
+	slept = 0
+	if err := (&Auth{Kind: "pbs", API: open.URL}).WaitSelfTest(time.Minute, time.Second, func(time.Duration) { slept++ }, func(string, ...any) {}); err == nil || slept != 0 {
+		t.Errorf("an insecure answer fails at once: err=%v slept=%d", err, slept)
+	}
+}

@@ -1,11 +1,16 @@
 [Unit]
 Description=UGREEN NAS Control for Proxmox VE and Backup Server (prototype)
-After=network.target
+# After the Proxmox services: the login check needs their API, and the unit may not exist on the other product (that is fine for After=).
+After=network-online.target proxmox-backup-proxy.service pveproxy.service
+Wants=network-online.target
+# Try again for as long as it takes instead of giving up after five quick starts.
+StartLimitIntervalSec=0
 
 [Service]
 EnvironmentFile=-/etc/default/ugreen-nas-control-proxmox
 ExecStart=/usr/bin/ugreen-nas-proxmox $UGREEN_ARGS
 Restart=on-failure
+RestartSec=5
 TimeoutStopSec=15
 # Whatever ends the service, a fan header left in manual mode goes back to the chip's automatic mode.
 ExecStopPost=-/usr/bin/ugreen-nas-proxmox -fan-restore

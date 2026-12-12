@@ -125,3 +125,34 @@ func TestPlatform(t *testing.T) {
 		t.Errorf("virtual environment: %q", r.Platform())
 	}
 }
+
+func TestNICTempAndCPUInfo(t *testing.T) {
+	root := t.TempDir()
+	w := func(rel, s string) {
+		p := filepath.Join(root, rel)
+		os.MkdirAll(filepath.Dir(p), 0o755)
+		os.WriteFile(p, []byte(s), 0o644)
+	}
+	w("sys/class/net/eno1/device/x", "")
+	w("sys/class/net/eno1/carrier", "1\n")
+	w("sys/class/net/eno1/speed", "2500\n")
+	w("sys/class/net/eno2/device/x", "")
+	w("sys/class/hwmon/hwmon3/name", "atlantic\n")
+	w("sys/class/hwmon/hwmon3/device/net/eno1/x", "")
+	w("sys/class/hwmon/hwmon3/temp1_input", "46500\n")
+	w("sys/class/hwmon/hwmon3/temp2_input", "-128000\n") // not wired
+	w("sys/class/hwmon/hwmon4/name", "coretemp\n")
+	w("sys/class/hwmon/hwmon4/temp1_input", "50000\n") // a CPU is no network card
+	w("proc/cpuinfo", "processor\t: 0\nmodel name\t: Intel(R) N100\n\nprocessor\t: 1\nmodel name\t: Intel(R) N100\n")
+	r := Reader{Sys: filepath.Join(root, "sys"), Proc: filepath.Join(root, "proc")}
+	ports := r.NetPorts()
+	if len(ports) != 2 || ports[0].TempC == nil || *ports[0].TempC != 46.5 || ports[1].TempC != nil {
+		t.Errorf("only the port whose chip has a sensor shows a temperature: %+v", ports)
+	}
+	if name, n := r.CPUInfo(); name != "Intel(R) N100" || n != 2 {
+		t.Errorf("cpu %q threads %d", name, n)
+	}
+	if name, n := (Reader{Proc: filepath.Join(root, "none")}).CPUInfo(); name != "" || n != 0 {
+		t.Errorf("no cpuinfo, no numbers: %q %d", name, n)
+	}
+}

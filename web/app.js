@@ -25,6 +25,8 @@ let status = null, cfg = null, view = 'overview';
 const dirty = { fan: false, led: false };
 const built = {};
 
+const shortCpu = (n) => String(n || '').replace(/\((R|TM)\)/gi, '').replace(/\bCPU\b/g, '').replace(/@\s*[\d.]+\s*GHz/i, '').replace(/\s+/g, ' ').trim();
+const ramText = (mb) => (mb >= 1024 ? Math.round(mb / 1024) + ' GB' : mb + ' MB');
 const fmt = (v, unit) => (v == null ? '–' : Math.round(v) + ' ' + unit);
 const range = (id, min, max, value, unit) => U.rangeField({ id, min, max, value, unit });
 const fill = (el) => el.style.setProperty('--fill', ((el.value - el.min) / (el.max - el.min)) * 100 + '%');
@@ -78,7 +80,8 @@ function buildViews() {
     `<section class="unc-view" data-view="overview"><div class="unc-ov">
        <article class="unc-card unc-ov-case">${U.cardHead('Gehäuse', { ico: 'box' })}<div class="unc-hero" id="hero"></div><div class="unc-ov-foot" id="ovfoot"></div></article>
        <article class="unc-card unc-ov-cool">${U.cardHead('Kühlung', { ico: 'fan' })}<div class="unc-fantiles" id="fantiles"></div><p class="unc-muted" id="fanhint"></p></article>
-       <article class="unc-card unc-ov-compute">${U.cardHead('Temperaturen', { ico: 'chip' })}<div id="compute"></div></article>
+       <article class="unc-card unc-ov-cpu">${U.cardHead('Prozessor und Speicher', { ico: 'chip' })}<div id="cpuinfo" class="unc-ov-lines"></div></article>
+       <article class="unc-card unc-ov-compute">${U.cardHead('Temperaturen', { ico: 'thermo' })}<div id="compute"></div></article>
        <article class="unc-card unc-ov-net">${U.cardHead('Netzwerk', { ico: 'net' })}<div id="netinfo"></div></article>
      </div></section>`,
     `<section class="unc-view" data-view="case">
@@ -216,8 +219,15 @@ function updateOverview(s) {
   const row = (l, v, cls) => `<div class="kv ${cls || ''}"><span>${l}</span><b>${v}</b></div>`;
   $('compute').innerHTML = row('Prozessor', fmt(s.cpu_c, '°C')) + row('Heißeste Platte', fmt(hot, '°C')) +
     (s.disks || []).map((d) => row('/dev/' + d.dev, d.standby ? 'Standby' : fmt(d.temp_c, '°C'), 'sub')).join('');
-  const net = (s.hardware && s.hardware.net) || [];
-  $('netinfo').innerHTML = net.length ? net.map((n) => row(n.name, n.link ? (n.speed_mbit >= 1000 ? n.speed_mbit / 1000 + ' Gbit/s' : n.speed_mbit + ' Mbit/s') : 'kein Link')).join('') : '<p class="unc-empty">Kein Netzwerkanschluss erkannt.</p>';
+  const hwm = s.hardware || {}, modules = hwm.memory || [], filled = modules.filter((m) => m.size_mb > 0);
+  const ramMb = filled.reduce((n, m) => n + m.size_mb, 0), mt = filled[0] && (filled[0].configured_mt || filled[0].speed_mt);
+  $('cpuinfo').innerHTML = `<p class="unc-ov-main">${ico('chip')}<strong>${esc(shortCpu(hwm.cpu) || 'Prozessor unbekannt')}</strong>${hwm.threads ? ` <span class="unc-muted">${hwm.threads} Threads</span>` : ''}</p>` +
+    (ramMb ? `<p class="unc-ov-ram" title="${esc(filled[0].manufacturer || '')}">${ico('ram')}<strong>${ramText(ramMb)} ${esc(filled[0].type || '')}</strong>
+      <span class="unc-dimms">${modules.map((m) => `<span class="${m.size_mb ? '' : 'empty'}">${m.size_mb ? ramText(m.size_mb) : '–'}</span>`).join('')}</span>${mt ? `<span class="unc-muted">${mt} MT/s</span>` : ''}</p>`
+      : '<p class="unc-empty">Die Speichermodule sind nicht lesbar (der Dienst braucht Root-Rechte und SMBIOS).</p>');
+  const net = hwm.net || [];
+  const nicTemp = (t) => `<b class="unc-t ${t >= 85 ? 'hot' : t >= 70 ? 'warm' : 'ok'}">${Math.round(t)} °C</b>`;
+  $('netinfo').innerHTML = net.length ? net.map((n) => `<div class="kv"><span>${esc(n.name)}</span><b>${n.link ? (n.speed_mbit >= 1000 ? String(n.speed_mbit / 1000).replace('.', ',') + ' Gbit/s' : n.speed_mbit + ' Mbit/s') : 'kein Link'}${n.temp_c != null && n.link ? ' &nbsp;' + nicTemp(n.temp_c) : ''}</b></div>`).join('') : '<p class="unc-empty">Kein Netzwerkanschluss erkannt.</p>';
 }
 
 const REASONS = {

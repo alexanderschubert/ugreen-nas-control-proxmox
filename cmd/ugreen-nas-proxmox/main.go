@@ -57,6 +57,7 @@ var bayCounts = map[string]int{"DXP2800": 2}
 
 func (r real) Hardware() *sensors.Hardware {
 	h := sensors.BuildHardware(r.Model(), r.disks.Get(), r.ATABays(), bayCounts[r.Model()], r.NetPorts(), r.mem)
+	h.CPU, h.Threads = r.CPUInfo()
 	return &h
 }
 

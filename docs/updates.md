@@ -21,6 +21,13 @@ The version of a test build is `X.Y.Z+next.<run>`, newer than the last stable an
 
 The settings (`/etc/ugreen-nas-control/config.json`, `/etc/default/ugreen-nas-control-proxmox`) stay as they are.
 
+## What the page shows while it runs
+
+Four steps: download (with a bar, the percentage and the megabytes), check, install and restart. The finished steps are ticked, the running one is
+highlighted. During the restart the page asks the service again until it answers; when the new version runs it says "Aktualisierung abgeschlossen" and
+reloads once so that it uses the new files. If the version has not changed after about 25 seconds it says so and shows the result of `dpkg`.
+Only a page that belongs to a version with this display shows it: the update from the version before it runs without.
+
 ## Who may do it
 
 Only a logged-in Proxmox user in `-admin` (default `root@pam`): the switch is a POST, and a service without `-auth` shows the state but installs nothing.

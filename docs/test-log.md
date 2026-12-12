@@ -94,3 +94,6 @@ Die Zeilen von „Über“ stimmten mit dem Gerät überein: BIOS `EM_DXP2800_V1
 i2c-0 bis i2c-13.
 
 Noch nicht getestet: Wechsel zurück zu stable, Schachtzuordnung mit „Identifizieren“, Netzwerk-LED nach Geschwindigkeit, Sensoren, Lüfterregler, Nachtmodus mit Badge.
+
+Aktualisierung von `1.0.0+next.6` auf `1.0.0+next.7` mit der Fortschrittsanzeige (vier Schritte, Abschlussmeldung): laut Maintainer funktioniert die Aktualisierung. Nicht einzeln festgehalten:
+der Balken beim Herunterladen, das Warten beim Neustart, das Neuladen der Seite und ob die LED-Kennung danach ohne Neustart von Hand wieder `0xc5b2` zeigte (Fix aus PR 40).

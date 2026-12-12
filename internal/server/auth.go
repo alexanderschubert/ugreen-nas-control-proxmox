@@ -5,6 +5,7 @@ import (
 	"crypto/tls"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -234,6 +235,23 @@ func (a *Auth) renew(user, cookie string) (bool, string) {
 
 // SelfTest fails closed: the check endpoint must refuse a request without a ticket and one with a made-up ticket.
 // If it answers 200 to either, the ticket check would let everyone in, and the service must not start with auth.
+// ErrUnreachable means the local Proxmox API did not answer, as right after a boot before the Proxmox service is up.
+var ErrUnreachable = errors.New("the Proxmox API is not reachable")
+
+// WaitSelfTest runs SelfTest and, while the API cannot be reached, asks again every few seconds for up to the given time, because at
+// boot this service can come up before the Proxmox one. Every other failure (a login that lets everyone in) ends it at once.
+func (a *Auth) WaitSelfTest(total, every time.Duration, sleep func(time.Duration), logf func(string, ...any)) error {
+	var err error
+	for waited := time.Duration(0); ; waited += every {
+		err = a.SelfTest()
+		if err == nil || !errors.Is(err, ErrUnreachable) || waited >= total {
+			return err
+		}
+		logf("login check: %v; waiting for the Proxmox service", err)
+		sleep(every)
+	}
+}
+
 func (a *Auth) SelfTest() error {
 	if _, ok := a.check("PBS%3Anobody%40pam%3A00000000%3A%3Anot-a-ticket"); ok {
 		return fmt.Errorf("%s%s accepts a made-up ticket: not using it for the login", a.API, checkPath)
@@ -241,7 +259,7 @@ func (a *Auth) SelfTest() error {
 	req, _ := http.NewRequest("GET", strings.TrimRight(a.API, "/")+checkPath, nil)
 	resp, err := a.client.Do(req)
 	if err != nil {
-		return fmt.Errorf("cannot reach %s: %w", a.API, err)
+		return fmt.Errorf("cannot reach %s: %w (%v)", a.API, ErrUnreachable, err)
 	}
 	resp.Body.Close()
 	if resp.StatusCode == http.StatusOK {

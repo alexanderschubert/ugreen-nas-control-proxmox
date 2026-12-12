@@ -190,7 +190,7 @@ func main() {
 			api = map[string]string{"pbs": "https://127.0.0.1:8007", "pve": "https://127.0.0.1:8006"}[*authKind]
 		}
 		authCfg = &server.Auth{Kind: *authKind, API: api, Admins: strings.Split(*admins, ","), Logf: log.Printf}
-		if err := authCfg.SelfTest(); err != nil {
+		if err := authCfg.WaitSelfTest(2*time.Minute, 3*time.Second, time.Sleep, log.Printf); err != nil {
 			log.Fatalf("login check: %v", err) // fail closed: never serve a login that lets everyone in
 		}
 	default:

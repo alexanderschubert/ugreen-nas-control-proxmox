@@ -10,6 +10,7 @@ For maintainers. Contributors only need [CONTRIBUTING.md](../.github/CONTRIBUTIN
 - Feature PRs never touch `CHANGELOG.md`; the CI `fragments` job fails them unless the branch is `release/*` or the promotion PR from `next`. Each PR adds one fragment
   `.changes/<slug>.md` ([format](../.changes/README.md)) or carries the label `no-changelog`.
 - Required status check for branch protection: `ci-ok`.
+- Settings on GitHub: a branch ruleset for `main` and `next` (restrict deletions, block force pushes, require a pull request with 0 approvals and only the merge method, require `ci-ok`; no linear history) and "Automatically delete head branches" on. The ruleset keeps `next` from being deleted when it is the head of the promotion PR; the setting removes every other branch after its merge.
 
 ## Channels
 

@@ -16,6 +16,10 @@ const MODES = [['bios', 'BIOS', 'bios', 'Feste Werte, keine Regelung'], ['quiet'
 const PRESETS = { quiet: [[40, 20], [50, 30], [60, 55], [70, 100]], standard: [[40, 25], [50, 40], [60, 65], [70, 100]], performance: [[40, 35], [50, 55], [60, 80], [70, 100]], full: [[0, 100], [100, 100]] };
 const LEDS = [['power', 'Power-LED'], ['netdev', 'Netzwerk-LED'], ['disk1', 'Schacht 1'], ['disk2', 'Schacht 2']];
 const EFFECTS = [['static', 'Statisch', 'bulb', 'Einfarbig'], ['breath', 'Atmen', 'activity', 'Sanft auf- und abblenden'], ['blink', 'Blinken', 'bell', 'Gleichmäßig an und aus'], ['off', 'Aus', 'power', 'LEDs ausschalten']];
+const SPEEDS = [[10, '10 Mbit/s'], [100, '100 Mbit/s'], [1000, '1 Gbit/s'], [2500, '2,5 Gbit/s'], [5000, '5 Gbit/s'], [10000, '10 Gbit/s']];
+const SPEED_DEFAULT = { 10: '#ff3b30', 100: '#ffffff', 1000: '#ffa000', 2500: '#00c853', 5000: '#00c8c8', 10000: '#ffffff' };
+// The steps the page offers per model: the DXP2800 has a 2.5 Gbit/s port, nothing faster.
+const SPEED_SHOWN = { DXP2800: [1000, 2500] };
 const LED_DEFAULT = { power: '#ffffff', netdev: '#2f7fd1', disk1: '#2e9d4f', disk2: '#2e9d4f' };
 // Models whose rear and inside drawings are known.
 const PLATFORMS = { pbs: ['PBS', 'Proxmox Backup Server', 'PBS'], pve: ['PVE', 'Proxmox Virtual Environment', 'PVE'], proxmox: ['Proxmox', 'Proxmox VE und Backup Server', 'PX'] };
@@ -117,6 +121,10 @@ function buildViews() {
            <p class="unc-muted" id="led-mode-hint"></p></article>
          <article class="unc-card"><h2>System-LEDs</h2>
            <div id="led-sys"></div>
+           ${U.switchRow({ id: 'speed-on', title: 'Netzwerk-LED nach Verbindungsgeschwindigkeit färben', hint: 'Die Farbe zeigt die ausgehandelte Geschwindigkeit, zum Beispiel 1 statt 2,5 Gbit/s bei einem schlechten Kabel. Gilt im Statusmodus.' })}
+           <div class="led-speeds" id="led-speeds" hidden></div>
+           <p class="unc-muted led-small" id="led-speed-rest" hidden>Langsamere Verbindungen: 100 Mbit/s weiß, 10 Mbit/s rot.</p>
+           <p class="unc-note" id="led-speed-now" hidden></p>
            <div class="led-row led-bright"><span class="led-name">Helligkeit</span>${range('led-bright', 1, 100, 80, '%')}</div>
            <p class="unc-muted led-small">Die Helligkeit gilt für alle LEDs.</p>
            <h3 id="fx-sys-title"></h3>
@@ -320,6 +328,17 @@ function colorRow(label, keys, icon) {
     <button type="button" class="unc-btn is-icon" data-reset="${keys.join(',')}" title="Auf Standard zurücksetzen" aria-label="${esc(label)} auf Standard zurücksetzen"><span class="unc-ico">${U.icon('reset')}</span></button></div>`;
 }
 
+const speedCfg = () => { const l = cfg.led; l.speed = l.speed || { enabled: false, colors: {} }; l.speed.colors = l.speed.colors || {}; return l.speed; };
+const speedColor = (step) => { const c = speedCfg().colors[step]; return hexOk(c || '') ? c.toLowerCase() : SPEED_DEFAULT[step]; };
+const linkSpeed = () => ((status && status.hardware && status.hardware.net) || []).reduce((m, n) => (n.link && n.speed_mbit > m ? n.speed_mbit : m), 0);
+const speedStep = (mbit) => SPEEDS.reduce((st, [v]) => (mbit >= v ? v : st), SPEEDS[0][0]);
+const speedName = (mbit) => (mbit >= 1000 ? String(mbit / 1000).replace('.', ',') + ' Gbit/s' : mbit + ' Mbit/s');
+
+function speedFields() {
+  const shown = SPEED_SHOWN[status.model] || SPEEDS.map(([v]) => v);
+  return SPEEDS.filter(([step]) => shown.includes(step)).map(([step, name]) => `<div class="led-speed"><span>Farbe bei ${name}</span><span class="led-color"><input type="color" data-speed="${step}" value="${speedColor(step)}" aria-label="Farbe bei ${name}"><input type="text" class="led-hex" data-speedhex="${step}" value="${speedColor(step).toUpperCase()}" maxlength="7" spellcheck="false" aria-label="Farbwert bei ${name}"></span></div>`).join('');
+}
+
 function effectTiles(keys, id) {
   const cur = ledOf(keys[0]).effect;
   const same = keys.every((k) => ledOf(k).effect === cur);
@@ -332,6 +351,10 @@ function buildLedForm() {
   $('led-mode-hint').textContent = manual ? 'Jede LED zeigt genau das, was du unten einstellst.' : 'Laufwerks- und Netzwerk-LED zeigen den Status. Farbe der Normalzustände und Helligkeit stellst du weiter selbst ein; Warnungen behalten ihre Farben.';
   $('led-sys').innerHTML = colorRow('Power-LED', ['power']) + colorRow('Netzwerk-LED', ['netdev']);
   const lb = $('led-bright'); lb.value = l.brightness; bindRange(lb, 'led', (v) => { l.brightness = v; paintPreview(); });
+  const sp = speedCfg();
+  $('speed-on').checked = sp.enabled;
+  $('led-speeds').hidden = $('led-speed-rest').hidden = !sp.enabled;
+  $('led-speeds').innerHTML = speedFields();
   effectTiles(manual ? ['power', 'netdev'] : ['power'], 'fx-sys');
   $('fx-sys-title').textContent = manual ? 'Effekt für Power- und Netzwerk-LED' : 'Effekt für die Power-LED';
   const bays = bayNames().map(([k]) => k);
@@ -361,7 +384,11 @@ function previewLooks() {
     const m = ledOf(k);
     if (manual) { out[k] = m.effect === 'off' ? 'off' : m.color + ' ' + m.effect; continue; }
     if (k === 'power') { out[k] = m.effect === 'off' ? 'off' : m.color + ' ' + (m.effect === 'breath' || m.effect === 'blink' ? m.effect : 'static'); continue; }
-    if (k === 'netdev') { out[k] = link === false ? '#d9352b static' : m.color + ' static'; continue; }
+    if (k === 'netdev') {
+      const sp = speedCfg(), mbit = linkSpeed();
+      out[k] = link === false ? '#d9352b static' : sp.enabled && mbit > 0 ? speedColor(speedStep(mbit)) + ' static' : m.color + ' static';
+      continue;
+    }
     const bay = (hw.bays || []).find((b) => 'disk' + b.bay === k);
     const hot = (status.config && status.config.limits && status.config.limits.disk) || 55;
     out[k] = !bay || !bay.present ? 'off' : bay.temp != null && bay.temp >= hot ? '#d9352b static' : bay.temp != null && bay.temp >= 45 ? '#e0a000 static' : m.color + ' static';
@@ -392,6 +419,9 @@ function updateLeds(s) {
   $('led-on').checked = !!s.config.led.enabled;
   $('led-state').textContent = st.error ? 'Fehler: ' + st.error : st.enabled ? (st.night ? 'An, Nachtmodus aktiv' : 'An') : 'Aus: die LEDs behalten ihren letzten Zustand';
   $('night-state').textContent = cfg.led.night.enabled ? (st.night ? 'Es ist Nacht, die LEDs sind gedimmt oder aus.' : 'Tag: die LEDs zeigen ihren normalen Zustand.') : 'Aus: die LEDs bleiben rund um die Uhr gleich.';
+  const now = $('led-speed-now'), mbit = linkSpeed();
+  now.hidden = !speedCfg().enabled;
+  now.textContent = mbit ? `Aktuelle Verbindung: ${speedName(mbit)}.` : 'Die Verbindungsgeschwindigkeit ist gerade nicht lesbar.';
   if (!dirty.led && built.led !== JSON.stringify(cfg.led)) { built.led = JSON.stringify(cfg.led); buildLedForm(); }
   else paintPreview();
 }
@@ -473,6 +503,8 @@ function bindEvents() {
   $('led-body').addEventListener('input', (e) => {
     const t = e.target, row = t.closest('.led-row');
     if (t.dataset.colors) { const keys = t.dataset.colors.split(','); setColor(keys, t.value); row.querySelector('.led-hex').value = t.value.toUpperCase(); row.querySelector('.led-dot').style.setProperty('--c', t.value); }
+    if (t.dataset.speed) { speedCfg().colors[t.dataset.speed] = t.value.toLowerCase(); t.closest('.led-speed').querySelector('.led-hex').value = t.value.toUpperCase(); touch(); }
+    if (t.dataset.speedhex) { t.classList.toggle('bad', !hexOk(t.value)); if (hexOk(t.value)) { speedCfg().colors[t.dataset.speedhex] = t.value.toLowerCase(); t.closest('.led-speed').querySelector('input[type=color]').value = t.value.toLowerCase(); touch(); } }
     if (t.dataset.hex) { const keys = t.dataset.hex.split(','); t.classList.toggle('bad', !hexOk(t.value)); if (hexOk(t.value)) { setColor(keys, t.value); row.querySelector('input[type=color]').value = t.value.toLowerCase(); row.querySelector('.led-dot').style.setProperty('--c', t.value); } }
   });
   $('led-body').addEventListener('click', (e) => {
@@ -481,10 +513,11 @@ function bindEvents() {
     if (f) { for (const k of f.dataset.keys.split(',')) ledOf(k).effect = f.dataset.fx; dirty.led = true; built.led = ''; buildLedForm(); }
     if (g) { cfg.led.mode = g.dataset.modeGo; dirty.led = true; built.led = ''; buildLedForm(); }
   });
+  $('speed-on').onchange = (e) => { speedCfg().enabled = e.target.checked; dirty.led = true; built.led = ''; buildLedForm(); };
   $('reset-led').onclick = () => {
     if (!confirm('Alle LEDs auf die Standardfarben, 80 % Helligkeit und „Statisch“ zurücksetzen?')) return;
     for (const [k] of LEDS) cfg.led.manual[k] = { color: LED_DEFAULT[k], effect: 'static' };
-    cfg.led.brightness = 80; dirty.led = true; built.led = ''; buildLedForm();
+    cfg.led.speed = { enabled: false, colors: {} }; cfg.led.brightness = 80; dirty.led = true; built.led = ''; buildLedForm();
   };
   $('night-on').onchange = (e) => { cfg.led.night.enabled = e.target.checked; touch(); };
   $('night-from').onchange = (e) => { cfg.led.night.from = +e.target.value; touch(); };

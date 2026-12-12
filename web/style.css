@@ -80,3 +80,6 @@ svg.curve { width: 100%; height: auto; max-height: 300px; }
 .unc-ov-lines .unc-ico svg { width: 18px; height: 18px; }
 .unc-ov > .unc-ov-net { grid-column: 1 / -1; }
 .unc-ov-net .unc-t { margin-left: 8px; }
+
+.led-speeds { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px 18px; margin: 10px 0 14px; }
+.led-speed { display: flex; flex-direction: column; gap: 6px; }

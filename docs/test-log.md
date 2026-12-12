@@ -28,3 +28,18 @@ Offen: Super-I/O-Kennung über `/dev/port` (`-probe-superio`), Verdrahtung der L
 ## Super-I/O auf dem DXP2800 (Prototyp 0.1.2)
 
 `ugreen-nas-proxmox -probe-once -probe-superio`: Chip-ID `0x8613` (IT8613E) an Port `0x2e`. Das LED-Controller-Ergebnis blieb `0xc5b2`.
+
+## Hardware-Monitor des IT8613E auf dem DXP2800 (Prototyp 0.1.3, nur gelesen)
+
+Monitor bei `0x0a30`, Herstellerregister `0x90` (ITE). Werte im Leerlauf:
+
+| Header | U/min | Duty | Modus | Bemerkung |
+|---|---|---|---|---|
+| 1 | 0 | 50 % | manuell | kein Lüfter, im Unraid-Projekt unbestätigt |
+| 2 | 0 | 31 % | automatisch | kein Lüfter |
+| 3 | 840 | 23 % | automatisch | der Gehäuselüfter, passt zur Zuordnung im Unraid-Projekt |
+| 4 | 0 | 49 % | manuell | kein Lüfter |
+| 5 | 27 | – | – | schwebender Eingang, Rauschen; kein PWM-Ausgang bekannt |
+
+Temperatureingänge des Chips: 32, 16 und 38 °C (Zuordnung unbekannt). Nur Header 3 dreht, das passt zu einem Gehäuselüfter an Header 3.
+Offen: Schreibtest an Header 3 (mit Wiederherstellung), niedrigste sichere Drehzahl (im Unraid-Projekt 25 % für dieses Modell).

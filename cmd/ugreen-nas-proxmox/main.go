@@ -10,6 +10,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"os/exec"
 	"os/signal"
 	"strings"
 	"syscall"
@@ -24,6 +25,7 @@ import (
 	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/regstate"
 	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/sensors"
 	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/server"
+	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/update"
 	"github.com/alexanderschubert/ugreen-nas-control-proxmox/web"
 )
 
@@ -36,6 +38,9 @@ const (
 
 // controlHeaders are the models whose fan header is confirmed on hardware with this program: the DXP2800 drives its case
 // fan on header 3 (fan test on a DXP2800 with Proxmox Backup Server). Other models stay with the chip's automatic mode.
+// updateDir keeps a downloaded package until it is installed.
+const updateDir = "/var/lib/ugreen-nas-control-proxmox/update"
+
 // version is set at build time (Makefile, -X main.version=...).
 var version = "dev"
 
@@ -160,6 +165,8 @@ func main() {
 	authAPI := flag.String("auth-api", "", "the local Proxmox API for -auth (default https://127.0.0.1:8007 for pbs, :8006 for pve)")
 	admins := flag.String("admin", "root@pam", "comma separated users that may change settings with -auth")
 	insecure := flag.Bool("insecure-no-auth", false, "allow a listen address other than localhost without a login (do not)")
+	updateFlag := flag.String("update", "on", "switch between the stable releases and the test channel from the About page: on or off (needs -auth, root@pam only)")
+	repoFlag := flag.String("repo", "alexanderschubert/ugreen-nas-control-proxmox", "GitHub repository (owner/name) the updates come from")
 	guiInst := flag.Bool("gui-install", false, "add the page to the Proxmox Backup Server web interface and switch the service to HTTPS with the Proxmox login")
 	guiRem := flag.Bool("gui-remove", false, "take the page out of the web interface again")
 	guiRef := flag.Bool("gui-refresh", false, "put the web interface entry back after a package update (run by the apt hook)")
@@ -269,7 +276,18 @@ func main() {
 		}
 	}()
 	rec.Add(server.Sample(src, store.Get(), time.Now()))
-	srv := &http.Server{Addr: *listen, Handler: server.Handler(src, store, web.Files, server.Options{Demo: *demo, AllowedHosts: hosts, Auth: authCfg, History: rec, Version: version})}
+	var upd server.Updater
+	if *demo {
+		upd = server.NewDemoUpdater()
+	} else if fl := src.Platform(); fl == "pbs" || fl == "pve" {
+		// Installing a package is for logged-in administrators only: without -auth the page can show the state but not switch.
+		upd = &update.Manager{Current: version, Enabled: *updateFlag == "on" && authCfg != nil, TTL: 30 * time.Minute, Client: update.Client{
+			Repo: *repoFlag, API: "https://api.github.com", Flavor: fl, Dir: updateDir, GuiState: guiState,
+			Run: func(ctx context.Context, name string, args ...string) ([]byte, error) {
+				return exec.CommandContext(ctx, name, args...).CombinedOutput()
+			}}}
+	}
+	srv := &http.Server{Addr: *listen, Handler: server.Handler(src, store, web.Files, server.Options{Demo: *demo, AllowedHosts: hosts, Auth: authCfg, History: rec, Version: version, Updater: upd})}
 	go func() {
 		<-ctx.Done()
 		sh, cancel := context.WithTimeout(context.Background(), 3*time.Second)

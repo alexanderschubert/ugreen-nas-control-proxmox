@@ -79,6 +79,7 @@ type Options struct {
 	Version      string // of this service, for the About page
 	Auth         *Auth  // nil: no login, for loopback use
 	History      *history.Recorder
+	Updater      Updater // nil: no channel switch for this installation
 }
 
 // Handler builds the routes. static is the web page (index.html at its root).
@@ -117,6 +118,7 @@ func Handler(src Source, store *config.Store, static fs.FS, o Options) http.Hand
 		write(w, http.StatusOK, store.Get())
 	})
 	mux.HandleFunc("GET /api/history", o.historyHandler())
+	o.updateHandlers(mux)
 	mux.HandleFunc("POST /api/led/identify", func(w http.ResponseWriter, r *http.Request) {
 		r.Body = http.MaxBytesReader(w, r.Body, 4<<10)
 		var q struct {

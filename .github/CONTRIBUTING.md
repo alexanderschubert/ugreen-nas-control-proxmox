@@ -46,7 +46,7 @@ Feature PRs target `next`; `main` holds releases only. Roles and the release flo
 ## Labels
 
 - Type, matching the `.changes` fragment type: `bug` = fix, `enhancement` = feat, `model` = model, `documentation` = docs, `chore` = chore. `no-changelog`: the
-  CI guard skips the fragment check.
+  CI guard skips the fragment check. The guard reads the labels when its job runs, so a label set after the PR was opened counts after a re-run of the failed job.
 - Area, one per component: `area: fans` (controller, fan test, chip access, sensors), `area: leds`, `area: ui` (web page, API, settings),
   `area: install` (package, systemd), `area: site` (README), `area: tooling` (CI, scripts). Set from the changed paths and not removed again.
 - Status: `needs hardware test`, `release`, `waiting for reply`, `on hold`, `waiting for release` (merged into `next`, not yet in a release).

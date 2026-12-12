@@ -59,7 +59,6 @@ jobs:
           PR: ${{ github.event.pull_request.number }}
           HEAD_REF: ${{ github.head_ref }}
           ACTOR: ${{ github.event.pull_request.user.login }}
-          LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
         run: |
           set -euo pipefail
           files="$(gh api --paginate "repos/${REPO}/pulls/${PR}/files" --jq '.[] | "\(.status) \(.filename)"')"
@@ -70,7 +69,10 @@ jobs:
             echo "::error::CHANGELOG.md is written by the release only"; exit 1
           fi
           case "$ACTOR" in dependabot*) exit 0 ;; esac
-          case ",$LABELS," in *,no-changelog,*) exit 0 ;; esac
+          # The labels are read now, not from the event that started the run: a label set after the pull request was opened counts,
+          # and a re-run of this job sees it.
+          labels="$(gh api "repos/${REPO}/issues/${PR}/labels" --jq '.[].name' | paste -sd, -)"
+          case ",$labels," in *,no-changelog,*) exit 0 ;; esac
           if ! printf '%s\n' "$files" | grep -Eq '^(added|modified|renamed) \.changes/[a-z0-9-]+\.md$'; then
             echo "::error::add one fragment .changes/<slug>.md or ask for the label no-changelog (.changes/README.md)"; exit 1
           fi

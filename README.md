@@ -1,99 +1,98 @@
-# ugreen-nas-control-proxmox
+<div align="center">
 
-Lüfter- und LED-Steuerung für UGREEN-NAS unter **Proxmox Backup Server** und **Proxmox VE** (Debian 13), als Ableger des Unraid-Plugins
-[ugreen-nas-control](https://github.com/ugreen-nas-control/ugreen-nas-control). Ein Dienst, eine Seite im Design des Plugins, im Backup Server
-direkt in der Oberfläche.
+<img src="web/logo.svg" alt="" width="96">
 
-## Stand (Version 1.0.0)
+# Proxmox on UGREEN. Fans, LEDs, status. Done right.
 
-| Teil | Status |
+**Fans. LEDs. Live case view. Sensors. One service. No kernel module.**
+
+Your UGREEN NAS is not a generic box. It deserves more than generic defaults.<br>
+This service is the bridge, for Proxmox Backup Server and Proxmox VE.
+
+[![Proxmox Backup Server](https://img.shields.io/badge/Proxmox%20Backup%20Server-4.x-e57000)](#install)
+[![Proxmox VE](https://img.shields.io/badge/Proxmox%20VE-9.x%20(untested)-e57000)](#install)
+[![License: MIT](https://img.shields.io/github/license/alexanderschubert/ugreen-nas-control-proxmox?color=lightgrey)](LICENSE)
+
+**[Releases](https://github.com/alexanderschubert/ugreen-nas-control-proxmox/releases)** · [Install](#install) · [Models](#your-model-your-status) · [Help](#help) · [All docs](docs/README.md)
+
+</div>
+
+A port of the Unraid plugin [ugreen-nas-control](https://github.com/ugreen-nas-control/ugreen-nas-control) to Proxmox. Same hardware knowledge, same design, one static Go binary and a systemd service instead of a plugin.
+
+## What it does
+
+UGREEN builds its boxes with their own fan controllers and LED chips. Proxmox does not know them. This service does, and adds a page that looks like the plugin's, a tile on the Backup Server dashboard and a few commands.
+
+- **Case view.** Your box as it is: bays with drive temperatures and LED colours, rear ports, M.2, RAM. The same drawings as the plugin.
+- **Fan curves.** Presets or your own curve, measured rpm, full speed when too hot, the chip's automatic mode back if the service stops. Off until you switch it on. [More on fans →](docs/controller.md) · [One-shot fan test →](docs/fan-test.md)
+- **LEDs that say something.** Colour, effects and brightness per LED: status mode, manual colours, night mode. Off until you switch it on. [More on LEDs →](docs/leds.md)
+- **Inside the Proxmox web interface.** On the Backup Server the page appears as "UGREEN NAS Control" in the tree, as a button in the header and as a tile on the dashboard, behind the Proxmox login; only `root@pam` may change settings. [More on the web interface →](docs/gui.md)
+- **Sensors.** CPU and disk temperatures (sleeping disks stay asleep), the fan chip, the LED controller, light and dark. [Web page →](docs/web-ui.md)
+
+Not ported yet: history, safety limits page, hardware watchdog, MQTT, front panel, languages. The list and the plan are in [docs/porting-plan.md](docs/porting-plan.md).
+
+## Your model. Your status.
+
+Runs on x86 UGREEN NAS with Proxmox Backup Server 4 or Proxmox VE 9 (Debian 13). The ARM-based models cannot run Proxmox. Every status below is linked to its evidence in [docs/test-log.md](docs/test-log.md).
+
+| Model | Read | Fan test | Web page | Fan controller | LEDs |
+|---|---|---|---|---|---|
+| DXP2800 | ● PBS 4.2 | ● PBS 4.2 | ● PBS 4.2 | ○ simulated chip only | ○ simulated chip only |
+| other UGREEN models | ○ expected to read | not supported | ○ expected | not supported | not supported |
+
+● verified on a device · ○ not yet. Other models read their values but write nothing until a model is added and tested.
+
+Your model is missing? Open an [issue](https://github.com/alexanderschubert/ugreen-nas-control-proxmox/issues/new/choose) with the output of `ugreen-nas-proxmox -probe-once`.
+
+## Install
+
+Every release has one package per product: [Releases](https://github.com/alexanderschubert/ugreen-nas-control-proxmox/releases).
+
+| Product | Package |
 |---|---|
-| Sensoren lesen (Modell, CPU, Platten, Lüfterchip IT8613E, LED-Controller) | auf dem DXP2800 mit Proxmox Backup Server 4.2 belegt |
-| Einzeltest für den Lüfter (`-fan-test`) | auf dem DXP2800 belegt, Werte werden zurückgeschrieben |
-| Seite und Kachel im Backup Server, Anmeldung über Proxmox | auf dem DXP2800 belegt |
-| Lüfterregler ([docs/controller.md](docs/controller.md)) | nur mit simuliertem Chip getestet, standardmäßig aus |
-| Front-LEDs ([docs/leds.md](docs/leds.md)) | nur mit simuliertem Chip getestet, standardmäßig aus |
-| Paket für Proxmox VE | gebaut, auf keinem PVE getestet; noch kein Eintrag in der PVE-Oberfläche |
+| Proxmox Backup Server | `ugreen-nas-control-pbs_<version>_amd64.deb` |
+| Proxmox VE | `ugreen-nas-control-pve_<version>_amd64.deb` |
 
-Unterstützt ist bisher nur das **DXP2800**; andere Modelle lesen Werte, schreiben aber nichts. Regler und LEDs schreiben nur, wenn du sie auf der Seite
-einschaltest. Ergebnisse echter Geräte stehen in [docs/test-log.md](docs/test-log.md).
+Each depends on its product (`proxmox-backup-server`, `pve-manager`) and they exclude each other.
 
-## Installation
-
-Jedes Release hat je Produkt ein Paket, [Releases](https://github.com/alexanderschubert/ugreen-nas-control-proxmox/releases):
-
-| Produkt | Paket |
-|---|---|
-| Proxmox Backup Server | `ugreen-nas-control-pbs_<Version>_amd64.deb` |
-| Proxmox VE | `ugreen-nas-control-pve_<Version>_amd64.deb` |
-
-Beide hängen vom jeweiligen Produkt ab (`proxmox-backup-server`, `pve-manager`) und schließen sich gegenseitig aus.
-
-**Backup Server:**
+**Proxmox Backup Server:**
 
 ```bash
-apt install ./ugreen-nas-control-pbs_<Version>_amd64.deb
+apt install ./ugreen-nas-control-pbs_<version>_amd64.deb
 systemctl enable --now ugreen-nas-control-proxmox
 ugreen-nas-proxmox -gui-install
 systemctl restart ugreen-nas-control-proxmox
 ```
 
-Danach erscheint „UGREEN NAS Control“ im Baum, als Knopf im Kopf und als Kachel auf dem Dashboard (Strg+F5). Der Dienst läuft über HTTPS auf
-Port 8444 mit dem Zertifikat des Servers, nur angemeldete Proxmox-Benutzer sehen die Seite und nur `root@pam` darf Einstellungen ändern
-([docs/gui.md](docs/gui.md)). `ugreen-nas-proxmox -gui-remove` nimmt alles wieder heraus.
+Reload the web interface (Ctrl+F5): "UGREEN NAS Control" is in the tree, the header and the dashboard. The service serves HTTPS on port 8444 with the server's certificate. `ugreen-nas-proxmox -gui-remove` takes everything out again.
 
-**Proxmox VE:**
+**Proxmox VE** (not tested on a device yet, no entry in the web interface yet):
 
 ```bash
-apt install ./ugreen-nas-control-pve_<Version>_amd64.deb
+apt install ./ugreen-nas-control-pve_<version>_amd64.deb
 systemctl enable --now ugreen-nas-control-proxmox
 ```
 
-Die Seite läuft auf `https://<Host>:8444` hinter der Proxmox-Anmeldung.
+The page is on `https://<host>:8444` behind the Proxmox login.
 
-## Ausprobieren (ohne Hardware, ohne Root)
+Update: install the new package; settings are kept. Next build (latest head of `next`, not for production): the `deb` artifact of the latest `next` run under Actions. [Branches and releases →](docs/releasing.md)
 
-```bash
-make demo
-```
+Try it without hardware or root: `make demo`, then open `http://127.0.0.1:8444`. The numbers are made up.
 
-Dann `http://127.0.0.1:8444` öffnen. Die Zahlen sind erfunden und bewegen sich leicht.
+## Help
 
-## Bauen und testen
+[GitHub issues](https://github.com/alexanderschubert/ugreen-nas-control-proxmox/issues/new/choose) · [Which channel for what](.github/CONTRIBUTING.md) · [First test on a node](docs/spike-checklist.md)
 
-```bash
-make test
-make deb VERSION=1.0.0
-```
+The project takes no money. It needs test reports and test hardware, above all for the fan controller, the LEDs and Proxmox VE.
 
-`make deb` baut beide Pakete nach `build/`. Aufbau und Rezepte: [docs/development.md](docs/development.md), Architektur: [docs/architecture.md](docs/architecture.md).
+## More
 
-## API
+[All documents](docs/README.md) · [Architecture](docs/architecture.md) · [Development](docs/development.md) · [Contributing](.github/CONTRIBUTING.md) · [Changelog](CHANGELOG.md)
 
-| Aufruf | Antwort |
-|---|---|
-| `GET /api/status` | Modell, CPU, Platten, Lüfter, I2C-Zustand, aktive Einstellungen und die Entscheidung der Kurve |
-| `GET /api/config` | die Einstellungen |
-| `POST /api/config` | Einstellungen setzen; ungültige Werte und unbekannte Felder geben 400 |
+## Credits
 
-## Mitmachen
+The register map and read paths of the fan chip (IT8613E), the safety rules, the design and the case drawings come from the Unraid plugin [ugreen-nas-control](https://github.com/ugreen-nas-control/ugreen-nas-control) (MIT), maintained by [Jens Thomas](https://github.com/j3n57h0m45) and [Alexander Schubert](https://github.com/alexanderschubert), and from the work of its testers. The LED protocol builds on [miskcoo](https://github.com/miskcoo/ugreen_leds_controller), and UGREEN's [published driver sources](https://github.com/ugreen-opensource) helped. Details and licenses: [docs/porting-plan.md](docs/porting-plan.md).
 
-Beiträge laufen über `next`, stabile Stände kommen nach `main`: [.github/CONTRIBUTING.md](.github/CONTRIBUTING.md), Ablauf und Releases in
-[docs/releasing.md](docs/releasing.md). Weitere Dokumente: [docs/README.md](docs/README.md).
+## License
 
-## Als Nächstes
-
-1. Regler und LEDs auf dem DXP2800 prüfen und ins Testprotokoll eintragen.
-2. Eintrag in der PVE-Oberfläche und Test auf einem Proxmox VE.
-3. Weitere Seiten des Plugins übernehmen ([docs/porting-plan.md](docs/porting-plan.md)): Verlauf, Sicherheitsgrenzen, MQTT, Frontpanel, Sprachen.
-
-## Dank
-
-Die Registerkarte und die Lesewege des IT8613E (Köpfe, Tacho, Duty, Control) stammen aus dem Unraid-Plugin
-[ugreen-nas-control](https://github.com/ugreen-nas-control/ugreen-nas-control) (MIT) und sind dort belegt; das LED-Protokoll baut auf
-[miskcoo/ugreen_leds_controller](https://github.com/miskcoo/ugreen_leds_controller) auf. Seite und Zeichnungen des Gehäuses sind aus dem Plugin übernommen.
-
-## Lizenz und Herkunft
-
-MIT, siehe [LICENSE](LICENSE) (Copyright wie im Originalprojekt). Das Originalprojekt steht ebenfalls unter MIT, und Code daraus darf übernommen
-werden, wenn der Lizenzhinweis erhalten bleibt.
+[MIT](LICENSE), copyright as in the original project. UGREEN and Proxmox are trademarks of their owners; this project is not affiliated with either. Use at your own risk: fan and LED writing is off until you switch it on, and the fan chip goes back to automatic when the service stops.

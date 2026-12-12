@@ -1,6 +1,6 @@
 #!/bin/sh
 # Changelog fragments (.changes/README.md): `scripts/changes.sh check` validates them,
-# `scripts/changes.sh fold X.Y.Z` writes them into CHANGELOG.md and removes them (the release only).
+# `scripts/changes.sh fold X.Y.Z [Name]` writes them into CHANGELOG.md and removes them (the release only).
 set -eu
 cd "$(dirname "$0")/.."
 
@@ -26,12 +26,13 @@ check() {
 }
 
 fold() {
-	version=${1:?usage: changes.sh fold X.Y.Z}
+	version=${1:?usage: changes.sh fold X.Y.Z [Name]}
+	name=${2:-}
 	echo "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || { echo "version must be X.Y.Z"; exit 2; }
 	check
 	out=$(mktemp)
 	{
-		echo "## $version - $(date +%Y-%m-%d)"
+		echo "## $version${name:+ \"$name\"} - $(date +%Y-%m-%d)"
 		echo
 		for t in feat model fix docs chore; do
 			case $t in feat) h=Features ;; model) h=Models ;; fix) h=Fixes ;; docs) h=Docs ;; chore) h=Maintenance ;; esac
@@ -54,5 +55,5 @@ fold() {
 case "${1:-}" in
 	check) check ;;
 	fold) shift; fold "$@" ;;
-	*) echo "usage: $0 check | fold X.Y.Z"; exit 2 ;;
+	*) echo "usage: $0 check | fold X.Y.Z [Name]"; exit 2 ;;
 esac

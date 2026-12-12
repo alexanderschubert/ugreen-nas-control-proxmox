@@ -1,6 +1,7 @@
 name: 'Release'
 
-# A stable release is a tag vX.Y.Z on main (docs/releasing.md). The workflow builds the .deb and attaches it to the GitHub release.
+# A stable release is a tag vX.Y.Z on main (docs/releasing.md). The workflow builds one .deb per product (Backup Server, VE) and attaches both to the GitHub release.
+# Title and notes come from the CHANGELOG.md section `## X.Y.Z "Name" - date`.
 on:
   push:
     tags: ['v[0-9]+.[0-9]+.[0-9]+']
@@ -27,4 +28,16 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
-        run: gh release create "$TAG" build/*.deb --verify-tag --generate-notes --title "$TAG"
+        run: |
+          v="${TAG#v}"
+          name=$(sed -n "s/^## $v \"\(.*\)\" - .*/\1/p" CHANGELOG.md | head -n1)
+          title="$TAG${name:+ \"$name\"}"
+          {
+            echo "| Product | Package |"
+            echo "|---|---|"
+            echo "| Proxmox Backup Server | \`ugreen-nas-control-pbs_${v}_amd64.deb\` |"
+            echo "| Proxmox VE | \`ugreen-nas-control-pve_${v}_amd64.deb\` |"
+            echo
+            sed -n "/^## $v /,/^## /{/^## /d;p}" CHANGELOG.md
+          } > notes.md
+          gh release create "$TAG" build/*.deb --verify-tag --notes-file notes.md --title "$title"

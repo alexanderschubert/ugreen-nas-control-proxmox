@@ -63,3 +63,5 @@ svg.curve { width: 100%; height: auto; max-height: 300px; }
 .led-preview { display: flex; justify-content: center; padding: 18px 0; background: var(--unc-card-2); border-radius: 12px; }
 .led-preview [data-front], .led-preview .unc-front { max-width: 320px; }
 @media (max-width: 720px) { .led-row, .led-row.led-bright, .led-night { grid-template-columns: 1fr; gap: 8px; } }
+.led-speeds { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px 18px; margin: 10px 0 14px; }
+.led-speed { display: flex; flex-direction: column; gap: 6px; }

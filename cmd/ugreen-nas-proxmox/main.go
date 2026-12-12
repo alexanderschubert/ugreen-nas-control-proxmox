@@ -321,6 +321,17 @@ type ledInputs struct {
 }
 
 func (l ledInputs) NetLink() *bool { return l.r.NetLink() }
+
+// NetSpeed is the speed of the fastest port that has a link.
+func (l ledInputs) NetSpeed() int {
+	best := 0
+	for _, p := range l.r.NetPorts() {
+		if p.Link && p.SpeedMbit > best {
+			best = p.SpeedMbit
+		}
+	}
+	return best
+}
 func (l ledInputs) Now() time.Time { return time.Now() }
 
 func (l ledInputs) Bays() []led.Bay {
@@ -353,7 +364,7 @@ func startLEDs(ctx context.Context, r sensors.Reader, rl real, names []string, s
 		for {
 			c := store.Get()
 			mgr.Step(led.Settings{Enabled: c.LED.Enabled, Mode: c.LED.Mode, Brightness: c.LED.Brightness, Manual: c.LED.Manual,
-				Night: c.LED.Night, WarmC: 45, HotC: c.Limits.Disk}, in)
+				Night: c.LED.Night, Speed: c.LED.Speed, WarmC: 45, HotC: c.Limits.Disk}, in)
 			select {
 			case <-ctx.Done():
 				return

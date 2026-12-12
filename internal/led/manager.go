@@ -19,6 +19,7 @@ type Bay struct {
 type Inputs interface {
 	Bays() []Bay // index 0 is bay 1
 	NetLink() *bool
+	NetSpeed() int // Mbit/s of the fastest port that has a link, 0 when unknown
 	Now() time.Time
 }
 
@@ -36,6 +37,34 @@ type Night struct {
 	Brightness int  `json:"brightness"` // percent 0..100
 }
 
+// SpeedSteps are the link speeds in Mbit/s that can have a colour; a speed in between takes the next lower one.
+var SpeedSteps = []int{10, 100, 1000, 2500, 5000, 10000}
+
+// SpeedDefaults are the colours of the steps: amber for 1 Gbit/s, green for 2.5 Gbit/s, so a slower negotiation stands out.
+var SpeedDefaults = map[int]string{10: "#ff3b30", 100: "#ffffff", 1000: "#ffa000", 2500: "#00c853", 5000: "#00c8c8", 10000: "#ffffff"}
+
+// SpeedColors colours the network LED by the negotiated link speed, so a cable that only negotiated 1 instead of 2.5 Gbit/s shows.
+// Colors is keyed by the speed in Mbit/s as text ("1000"); a missing or invalid entry takes the default.
+type SpeedColors struct {
+	Enabled bool              `json:"enabled"`
+	Colors  map[string]string `json:"colors"`
+}
+
+// colorFor is the colour of a link speed: the step at or below it, 10 Mbit/s for anything slower.
+func (sc SpeedColors) colorFor(mbit int) (byte, byte, byte) {
+	step := SpeedSteps[0]
+	for _, s := range SpeedSteps {
+		if mbit >= s {
+			step = s
+		}
+	}
+	c := sc.Colors[strconv.Itoa(step)]
+	if len(c) != 7 || c[0] != '#' {
+		c = SpeedDefaults[step]
+	}
+	return hex(c)
+}
+
 // Settings are what the page sets, read before every tick.
 type Settings struct {
 	Enabled    bool
@@ -45,6 +74,7 @@ type Settings struct {
 	Night      Night
 	WarmC      float64 // a bay at or above this temperature shows amber
 	HotC       float64 // red
+	Speed      SpeedColors
 }
 
 // Status is what the page shows.
@@ -170,7 +200,11 @@ func statusLook(name string, s Settings, in Inputs, bays []Bay) Look {
 			full.R, full.G, full.B = 255, 255, 255
 			full.Brightness = 40
 		case *l:
-			full.R, full.G, full.B = own(s, name, 0x2f, 0x7f, 0xd1)
+			if sp := in.NetSpeed(); s.Speed.Enabled && sp > 0 {
+				full.R, full.G, full.B = s.Speed.colorFor(sp)
+			} else {
+				full.R, full.G, full.B = own(s, name, 0x2f, 0x7f, 0xd1)
+			}
 		default:
 			full.R, full.G, full.B = 0xd9, 0x35, 0x2b
 		}

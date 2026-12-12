@@ -6,13 +6,15 @@ import (
 )
 
 type in struct {
-	bays []Bay
-	link *bool
-	now  time.Time
+	bays  []Bay
+	link  *bool
+	speed int
+	now   time.Time
 }
 
 func (i in) Bays() []Bay    { return i.bays }
 func (i in) NetLink() *bool { return i.link }
+func (i in) NetSpeed() int  { return i.speed }
 func (i in) Now() time.Time { return i.now }
 
 func f(v float64) *float64 { return &v }
@@ -150,6 +152,39 @@ func TestStatusUsesTheChosenColours(t *testing.T) {
 		t.Errorf("warm bay stays amber: %+v", d)
 	}
 	i := fixture()
+	i.link = b(false)
+	got, _ = Looks(names, s, i)
+	if got["netdev"].R != 0xd9 {
+		t.Errorf("no link stays red: %+v", got["netdev"])
+	}
+}
+
+func TestNetworkColourByLinkSpeed(t *testing.T) {
+	s := settings()
+	s.Speed = SpeedColors{Enabled: true, Colors: map[string]string{"1000": "#ffa000", "2500": "#00ff00", "5000": "nonsense"}}
+	i := fixture()
+	for _, c := range []struct {
+		mbit    int
+		r, g, b byte
+	}{{10, 0xff, 0x3b, 0x30}, {100, 255, 255, 255}, {1000, 0xff, 0xa0, 0}, {2500, 0, 255, 0}, {5000, 0, 0xc8, 0xc8}, {25000, 255, 255, 255}, {2000, 0xff, 0xa0, 0}, {1, 0xff, 0x3b, 0x30}} {
+		i.speed = c.mbit
+		got, _ := Looks(names, s, i)
+		if n := got["netdev"]; n.R != c.r || n.G != c.g || n.B != c.b {
+			t.Errorf("%d Mbit/s: %+v", c.mbit, n)
+		}
+	}
+	i.speed = 0
+	got, _ := Looks(names, s, i)
+	if got["netdev"].B != 0xd1 {
+		t.Errorf("an unknown speed keeps the normal link colour: %+v", got["netdev"])
+	}
+	i.speed = 1000
+	s.Speed.Enabled = false
+	got, _ = Looks(names, s, i)
+	if got["netdev"].B != 0xd1 {
+		t.Errorf("switched off: the normal link colour: %+v", got["netdev"])
+	}
+	s.Speed.Enabled = true
 	i.link = b(false)
 	got, _ = Looks(names, s, i)
 	if got["netdev"].R != 0xd9 {

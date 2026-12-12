@@ -66,3 +66,17 @@ func TestLEDValidation(t *testing.T) {
 }
 
 func ledLook(c, e string) led.ManualLook { return led.ManualLook{Color: c, Effect: e} }
+
+func TestSpeedColoursValidate(t *testing.T) {
+	c := Default()
+	c.LED.Speed = led.SpeedColors{Enabled: true, Colors: map[string]string{"2500": "#00ff00", "10000": "#0000ff"}}
+	if err := c.Validate(); err != nil {
+		t.Errorf("valid speed colours refused: %v", err)
+	}
+	for _, bad := range []map[string]string{{"3000": "#00ff00"}, {"1000": "green"}, {"": "#00ff00"}} {
+		c.LED.Speed.Colors = bad
+		if c.Validate() == nil {
+			t.Errorf("%v accepted", bad)
+		}
+	}
+}

@@ -1,7 +1,7 @@
 name: 'Labels'
 
 # Area labels come from the changed paths (.github/labeler.yml) and are never removed; labels a human set stay.
-# A PR opened against main is retargeted to next, except release/X.Y.Z branches of this repository.
+# A PR opened against main is retargeted to next, except the promotion PR next -> main of this repository.
 # pull_request_target runs with write access for fork PRs too. Safe here: no checkout, no PR code runs; the labeler reads
 # only the list of changed paths from the API and the config from the base branch.
 on:
@@ -12,7 +12,7 @@ permissions: {}
 
 jobs:
   retarget:
-    if: ${{ github.event.pull_request.base.ref == 'main' && !startsWith(github.head_ref, 'release/') }}
+    if: ${{ github.event.pull_request.base.ref == 'main' && !(github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'next') }}
     runs-on: ubuntu-latest
     timeout-minutes: 3
     permissions:

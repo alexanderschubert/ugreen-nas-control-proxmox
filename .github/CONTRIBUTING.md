@@ -19,7 +19,7 @@ Go 1.22 or newer; nothing else is needed.
 
 ## Branches
 
-Feature PRs target `next`; `main` holds releases only. Roles and the release flow: [docs/releasing.md](../docs/releasing.md#branches).
+Feature PRs target `next`; `main` holds stable code, reached only by the promotion PR `next` -> `main`, and a push there builds the release. Roles and the release flow: [docs/releasing.md](../docs/releasing.md#branches).
 
 ## Workflow
 

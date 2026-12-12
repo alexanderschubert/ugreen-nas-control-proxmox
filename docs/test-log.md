@@ -43,3 +43,8 @@ Monitor bei `0x0a30`, Herstellerregister `0x90` (ITE). Werte im Leerlauf:
 
 Temperatureingänge des Chips: 32, 16 und 38 °C (Zuordnung unbekannt). Nur Header 3 dreht, das passt zu einem Gehäuselüfter an Header 3.
 Offen: Schreibtest an Header 3 (mit Wiederherstellung), niedrigste sichere Drehzahl (im Unraid-Projekt 25 % für dieses Modell).
+
+## Prototyp 0.2.0 (Live-Monitor, Schreibtest)
+
+Noch nicht auf Hardware gelaufen: `-monitor` (Live-Anzeige) und `-fan-test` (Schreibtest mit Wiederherstellung). Die Tests simulieren
+den Chip, und sie prüfen, dass der Monitor nie beschrieben wird und dass jeder Ausgang des Tests die Register zurückstellt.

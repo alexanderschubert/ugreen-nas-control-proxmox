@@ -3,8 +3,10 @@
 Erster Prototyp: Lüfter- und LED-Steuerung für UGREEN-NAS unter **Proxmox VE 9** (Debian 13), als Ableger des Unraid-Plugins
 [ugreen-nas-control](https://github.com/ugreen-nas-control/ugreen-nas-control).
 
-> **Stand: nur lesend.** Der Prototyp liest Sensoren und zeigt, welche Lüfterleistung die Kurve einstellen würde.
-> Er schreibt **nichts** in den Lüfterchip und sendet **keine** LED-Frames. Auf einem echten UGREEN-NAS ist er noch nicht getestet.
+> **Stand: Dienst nur lesend, Schreiben nur im Einzeltest.** Der Dienst liest Sensoren, den LED-Controller und den Lüfterchip (IT8613E)
+> und zeigt, welche Lüfterleistung die Kurve einstellen würde. Er regelt noch nichts. Das Einzige, was in den Lüfterchip schreibt,
+> ist der ausdrücklich gestartete Test `-fan-test` ([docs/fan-test.md](docs/fan-test.md)). LEDs werden nicht geschrieben.
+> Getestet auf einem DXP2800 mit Proxmox Backup Server (Lesen); der Schreibtest ist noch nicht auf Hardware gelaufen.
 
 ## Was drin ist
 
@@ -33,10 +35,10 @@ make test
 make deb
 ```
 
-`make deb` erzeugt `build/ugreen-nas-control-proxmox_0.1.3_amd64.deb`. Installation auf dem Proxmox-Node:
+`make deb` erzeugt `build/ugreen-nas-control-proxmox_0.2.0_amd64.deb`. Installation auf dem Proxmox-Node:
 
 ```bash
-apt install ./ugreen-nas-control-proxmox_0.1.3_amd64.deb
+apt install ./ugreen-nas-control-proxmox_0.2.0_amd64.deb
 systemctl enable --now ugreen-nas-control-proxmox
 ```
 
@@ -62,4 +64,8 @@ Dank: Registerkarte und Lesewege des IT8613E (Köpfe, Tacho, Duty, Control) stam
 [ugreen-nas-control](https://github.com/ugreen-nas-control/ugreen-nas-control) (MIT) und sind dort belegt; das LED-Protokoll baut auf
 [miskcoo/ugreen_leds_controller](https://github.com/miskcoo/ugreen_leds_controller) auf. Der Code hier ist neu geschrieben.
 
-Offen: Lizenz und Umgang mit dem Code des Unraid-Plugins (dort MIT, siehe dessen Repository).
+## Lizenz und Herkunft
+
+MIT, siehe [LICENSE](LICENSE) (Copyright wie im Originalprojekt). Das Originalprojekt steht ebenfalls unter MIT, und Code daraus darf übernommen
+werden, wenn der Lizenzhinweis erhalten bleibt. Wie der Rest des Originals nach und nach hierher kommt, steht in
+[docs/porting-plan.md](docs/porting-plan.md).

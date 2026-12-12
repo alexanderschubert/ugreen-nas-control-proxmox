@@ -63,3 +63,26 @@ func TestStatic(t *testing.T) {
 		t.Errorf("static: %d %v", resp.StatusCode, resp.Header)
 	}
 }
+
+func TestGuard(t *testing.T) {
+	ts, _ := newServer(t)
+	defer ts.Close()
+	req, _ := http.NewRequest("GET", ts.URL+"/api/status", nil)
+	req.Host = "evil.example"
+	if resp, _ := http.DefaultClient.Do(req); resp.StatusCode != 403 {
+		t.Errorf("foreign Host gave %d", resp.StatusCode)
+	}
+	resp, _ := http.Post(ts.URL+"/api/config", "text/plain", strings.NewReader(`{"mode":"quiet"}`))
+	if resp.StatusCode != 415 {
+		t.Errorf("text/plain POST gave %d", resp.StatusCode)
+	}
+	store, _ := config.Open("")
+	h := Handler(Demo{Start: time.Now()}, store, true, fstest.MapFS{"index.html": {Data: []byte("x")}}, "nas.lan")
+	srv := httptest.NewServer(h)
+	defer srv.Close()
+	req, _ = http.NewRequest("GET", srv.URL+"/api/status", nil)
+	req.Host = "nas.lan:8444"
+	if resp, _ := http.DefaultClient.Do(req); resp.StatusCode != 200 {
+		t.Errorf("allowed host gave %d", resp.StatusCode)
+	}
+}

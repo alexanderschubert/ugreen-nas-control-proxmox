@@ -4,7 +4,10 @@ package server
 import (
 	"encoding/json"
 	"io/fs"
+	"mime"
+	"net"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/config"
@@ -20,20 +23,23 @@ type Source interface {
 	Disks() []sensors.Disk
 	LEDs() sensors.LEDs
 	Probe() sensors.Probe
+	// Monitor is the live IT8613E monitor, nil when the service runs without -monitor.
+	Monitor() *sensors.Monitor
 }
 
 // Status is the answer of GET /api/status.
 type Status struct {
-	Time   string         `json:"time"`
-	Demo   bool           `json:"demo"`
-	Model  string         `json:"model"`
-	CPUC   *float64       `json:"cpu_c"`
-	Disks  []sensors.Disk `json:"disks"`
-	Fans   []sensors.Fan  `json:"fans"`
-	LEDs   sensors.LEDs   `json:"leds"`
-	Probe  sensors.Probe  `json:"probe"`
-	Config config.Config  `json:"config"`
-	Fan    FanDecision    `json:"fan"`
+	Time    string           `json:"time"`
+	Demo    bool             `json:"demo"`
+	Model   string           `json:"model"`
+	CPUC    *float64         `json:"cpu_c"`
+	Disks   []sensors.Disk   `json:"disks"`
+	Fans    []sensors.Fan    `json:"fans"`
+	LEDs    sensors.LEDs     `json:"leds"`
+	Probe   sensors.Probe    `json:"probe"`
+	Monitor *sensors.Monitor `json:"monitor,omitempty"`
+	Config  config.Config    `json:"config"`
+	Fan     FanDecision      `json:"fan"`
 }
 
 // FanDecision is what the controller would set. Applied stays false: the prototype writes no fan chip.
@@ -46,7 +52,7 @@ type FanDecision struct {
 }
 
 // Handler builds the routes. static is the web page (index.html at its root).
-func Handler(src Source, store *config.Store, demo bool, static fs.FS) http.Handler {
+func Handler(src Source, store *config.Store, demo bool, static fs.FS, allowedHosts ...string) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/status", func(w http.ResponseWriter, r *http.Request) {
 		write(w, http.StatusOK, snapshot(src, store.Get(), demo))
@@ -70,7 +76,7 @@ func Handler(src Source, store *config.Store, demo bool, static fs.FS) http.Hand
 		write(w, http.StatusOK, store.Get())
 	})
 	mux.Handle("GET /", http.FileServerFS(static))
-	return noStore(mux)
+	return guard(noStore(mux), allowedHosts)
 }
 
 func snapshot(src Source, c config.Config, demo bool) Status {
@@ -91,7 +97,7 @@ func snapshot(src Source, c config.Config, demo bool) Status {
 		fd.Reason = "BIOS mode: the plugin does not regulate"
 	}
 	return Status{Time: time.Now().Format(time.RFC3339), Demo: demo, Model: src.Model(), CPUC: cpu, Disks: disks,
-		Fans: src.Fans(), LEDs: src.LEDs(), Probe: src.Probe(), Config: c, Fan: fd}
+		Fans: src.Fans(), LEDs: src.LEDs(), Probe: src.Probe(), Monitor: src.Monitor(), Config: c, Fan: fd}
 }
 
 func write(w http.ResponseWriter, code int, v any) {
@@ -104,6 +110,34 @@ func noStore(h http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
+		h.ServeHTTP(w, r)
+	})
+}
+
+// guard keeps other websites and other hosts away from a page that can change settings: the Host header must be
+// a loopback name (or one given with -allow-host), which stops DNS rebinding, and a POST must be application/json,
+// which a web page of another origin cannot send without a preflight this server never answers.
+func guard(h http.Handler, extra []string) http.Handler {
+	ok := map[string]bool{"127.0.0.1": true, "localhost": true, "::1": true}
+	for _, e := range extra {
+		ok[strings.ToLower(e)] = true
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		host := r.Host
+		if hh, _, err := net.SplitHostPort(r.Host); err == nil {
+			host = hh
+		}
+		host = strings.Trim(strings.ToLower(host), "[]")
+		if !ok[host] {
+			http.Error(w, "host not allowed (start with -allow-host "+host+")", http.StatusForbidden)
+			return
+		}
+		if r.Method == http.MethodPost {
+			if mt, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || mt != "application/json" {
+				http.Error(w, "Content-Type must be application/json", http.StatusUnsupportedMediaType)
+				return
+			}
+		}
 		h.ServeHTTP(w, r)
 	})
 }

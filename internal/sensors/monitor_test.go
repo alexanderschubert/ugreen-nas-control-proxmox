@@ -101,3 +101,38 @@ func TestMonitorWrongVendor(t *testing.T) {
 		t.Errorf("wrong vendor must stop before reading fans: %+v", p.Monitor)
 	}
 }
+
+func TestOpenChip(t *testing.T) {
+	f := &fakeChip{regs: map[byte]byte{0x58: 0x90, 0x0f: 0x00, 0x1a: 0x04}}
+	locks := 0
+	c, err := OpenChip(f, func() (func(), error) { locks++; return func() { locks-- }, nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if locks != 0 {
+		t.Errorf("lock not released: %d", locks)
+	}
+	if v, err := c.Read(0x58); err != nil || v != 0x90 {
+		t.Errorf("read %v %v", v, err)
+	}
+	if m := c.Snapshot(); !m.VendorOK || len(m.Fans) != 5 {
+		t.Errorf("snapshot %+v", m)
+	}
+	// A busy lock file is retried and then reported.
+	busy := 0
+	defer func(n int) { lockTries = n }(lockTries)
+	lockTries = 3
+	c2 := &Chip{io: f, base: fbase, lock: func() (func(), error) { busy++; return nil, errBusy }}
+	if m := c2.Snapshot(); m.Error == "" || busy < 2 {
+		t.Errorf("busy lock: %+v tries %d", m, busy)
+	}
+	if _, err := OpenChip(&fakeChip{regs: map[byte]byte{0x58: 0x12}}, nil); err == nil {
+		t.Error("wrong vendor must not open")
+	}
+}
+
+var errBusy = errString("busy")
+
+type errString string
+
+func (e errString) Error() string { return string(e) }

@@ -43,3 +43,15 @@ func (d Demo) Probe() sensors.Probe {
 		SuperIO: sensors.SuperIOProbe{Checked: true, Port: "0x2e", ChipID: "0x8613", Chip: "IT8613E"},
 	}
 }
+
+func (d Demo) Monitor() *sensors.Monitor {
+	auto, manual := true, false
+	pct := func(v float64) *int { i := int(v); return &i }
+	return &sensors.Monitor{Base: "0x0a30", VendorOK: true, Fans: []sensors.FanReading{
+		{Header: 1, Confirmed: false, DutyPct: pct(50), Auto: &manual},
+		{Header: 2, Confirmed: true, DutyPct: pct(31), Auto: &auto},
+		{Header: 3, RPM: int(d.wave(840, 40, 12)), Confirmed: true, DutyPct: pct(d.wave(23, 3, 12)), Auto: &auto},
+		{Header: 4, Confirmed: true, DutyPct: pct(49), Auto: &manual},
+		{Header: 5, Note: "no PWM output known"},
+	}, Temps: []*int{pct(32), pct(16), pct(38)}}
+}

@@ -33,7 +33,8 @@ function curveOf(c) {
 
 function renderTiles(s) {
   const hot = s.disks.reduce((m, d) => (d.temp_c != null && (m == null || d.temp_c > m) ? d.temp_c : m), null);
-  const rpm = s.fans.length ? s.fans[0].rpm : null;
+  const live = s.monitor && s.monitor.fans ? s.monitor.fans.filter((f) => f.rpm > 100 && f.confirmed).sort((a, b) => b.rpm - a.rpm)[0] : null;
+  const rpm = live ? live.rpm : (s.fans.length ? s.fans[0].rpm : null);
   const items = [['CPU', fmt(s.cpu_c, '°C')], ['Heißeste Platte', fmt(hot, '°C')],
     ['Ziel-Leistung', s.fan.target_pct == null ? 'BIOS' : fmt(s.fan.target_pct, '%')], ['Lüfter 1', fmt(rpm, 'U/min')]];
   const box = $('tiles');
@@ -113,6 +114,21 @@ function renderTables(s) {
       : sio.chip_id ? sio.chip_id + (sio.chip ? ' (' + sio.chip + ')' : '') + ' an Port ' + sio.port : 'nicht gelesen' + (sio.error ? ' (' + sio.error + ')' : ''))));
 }
 
+function renderMonitor(s) {
+  const m = s.monitor, panel = $('monitor-panel');
+  panel.hidden = !m;
+  if (!m) return;
+  $('monitor').tBodies[0].replaceChildren(...(m.fans || []).map((f) => {
+    const tr = el('tr');
+    tr.append(el('td', {}, String(f.header)), el('td', {}, f.rpm ? String(f.rpm) : '–'),
+      el('td', {}, f.duty_pct == null ? '–' : f.duty_pct + ' %'),
+      el('td', {}, f.auto == null ? '–' : (f.auto ? 'automatisch' : 'manuell')),
+      el('td', {}, (f.note === 'no PWM output known' ? 'kein PWM-Ausgang bekannt' : f.note) || (f.confirmed ? (f.rpm ? 'Lüfter dreht' : 'kein Lüfter erkannt') : 'im Unraid-Projekt unbestätigt')));
+    return tr;
+  }));
+  $('monitor-temps').textContent = m.error ? m.error : 'Temperatureingänge des Chips: ' + (m.temps || []).map((t) => (t == null ? '–' : t + ' °C')).join(', ');
+}
+
 function draw() { renderForm(); renderChart(cfg, status); }
 
 async function poll() {
@@ -122,7 +138,7 @@ async function poll() {
     status = s;
     $('model').textContent = s.model || 'Modell unbekannt';
     $('demo').hidden = !s.demo;
-    renderTiles(s); renderTables(s);
+    renderTiles(s); renderTables(s); renderMonitor(s);
     if (!cfg || !dirty) { cfg = s.config; renderForm(); }
     renderChart(cfg, s);
   } catch (e) { $('why').textContent = 'Keine Verbindung zum Dienst'; }

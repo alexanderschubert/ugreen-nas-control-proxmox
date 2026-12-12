@@ -33,4 +33,9 @@ svg.curve { width: 100%; height: auto; max-height: 300px; }
 .unc-table-wrap { overflow-x: auto; }
 .pillrow { display: flex; gap: 8px; flex-wrap: wrap; }
 .cv-tx { stroke: none; font-weight: 400; }
-.tag { font-size: 10px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; padding: 1px 8px; margin-left: 4px; vertical-align: 2px; }
+/* The tag sits on the logo itself, like a badge on the corner of the icon. */
+.logo { position: relative; flex: none; display: block; width: 46px; height: 46px; }
+.logo .unc-brand-icon { display: block; }
+.logo .tag { position: absolute; right: -9px; bottom: -5px; padding: 1px 6px; border-radius: 8px; border: 2px solid var(--unc-side, #10151b);
+  background: var(--unc-accent); color: #fff; font-size: 9px; font-weight: 800; letter-spacing: .04em; line-height: 1.3; text-transform: uppercase; }
+.logo .tag[hidden] { display: none; }

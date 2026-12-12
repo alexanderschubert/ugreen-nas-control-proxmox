@@ -83,3 +83,5 @@ func (d Demo) Hardware() *sensors.Hardware {
 		Memory: []sensors.Dimm{{SizeMB: 32768, Type: "DDR5", SpeedMT: 4800, ConfiguredMT: 4800, Manufacturer: "Micron"}},
 	}
 }
+
+func (d Demo) Platform() string { return "pbs" }

@@ -1,1 +1,1 @@
-`logo.svg` is the icon of the Unraid plugin (`web/assets/icon.svg` in [ugreen-nas-control](https://github.com/ugreen-nas-control/ugreen-nas-control), MIT), used as the page's logo and favicon. The "Prox" tag next to the name marks this variant.
+`logo.svg` is the icon of the Unraid plugin (`web/assets/icon.svg` in [ugreen-nas-control](https://github.com/ugreen-nas-control/ugreen-nas-control), MIT), used as the page's logo and favicon. The tag on the corner of the logo (PBS, PVE or Proxmox, from what is installed) marks this variant.

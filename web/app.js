@@ -17,6 +17,7 @@ const PRESETS = { quiet: [[40, 20], [50, 30], [60, 55], [70, 100]], standard: [[
 const LEDS = [['power', 'Power'], ['netdev', 'Netzwerk'], ['disk1', 'Schacht 1'], ['disk2', 'Schacht 2']];
 const EFFECTS = [['static', 'Statisch'], ['breath', 'Atmen'], ['blink', 'Blinken'], ['off', 'Aus']];
 // Models whose rear and inside drawings are known.
+const PLATFORMS = { pbs: ['PBS', 'Proxmox Backup Server', 'PBS'], pve: ['PVE', 'Proxmox Virtual Environment', 'PVE'], proxmox: ['Proxmox', 'Proxmox VE und Backup Server', 'PX'] };
 const DRAWINGS = { DXP2800: { rear: (hw) => U.rear2800Html(hw, 'LAN 2.5G'), inside: (hw) => U.inside2800gtHtml(hw) } };
 
 let status = null, cfg = null, view = 'overview';
@@ -27,6 +28,19 @@ const fmt = (v, unit) => (v == null ? '–' : Math.round(v) + ' ' + unit);
 const range = (id, min, max, value, unit) => U.rangeField({ id, min, max, value, unit });
 const fill = (el) => el.style.setProperty('--fill', ((el.value - el.min) / (el.max - el.min)) * 100 + '%');
 const card = (title, ico, body) => `<article class="unc-card">${U.cardHead(title, { ico })}${body}</article>`;
+
+// The page icon is the logo with the same badge on its corner.
+let logoSvg = null, faviconTag = null;
+async function setFavicon(tag) {
+  if (faviconTag === tag) return;
+  faviconTag = tag;
+  try {
+    if (!logoSvg) logoSvg = await (await fetch('logo.svg')).text();
+    const badge = tag ? `<rect x="16" y="43" width="48" height="19" rx="9.5" fill="#2f7cf6" stroke="#10151b" stroke-width="2"/><text x="40" y="57" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-weight="700" font-size="13" fill="#fff">${tag}</text>` : '';
+    const svg = logoSvg.replace('</svg>', badge + '</svg>');
+    document.querySelector('link[rel=icon]').href = 'data:image/svg+xml,' + encodeURIComponent(svg);
+  } catch (e) { /* the plain icon stays */ }
+}
 
 // ---------- shell ----------
 function buildNav() {
@@ -315,6 +329,10 @@ async function poll() {
     s.disks = s.disks || []; s.fans = s.fans || []; s.leds = s.leds || {};
     status = s;
     $('model').textContent = s.model || 'UGREEN NAS';
+    const tag = PLATFORMS[s.platform];
+    $('tag').hidden = !tag;
+    if (tag) { $('tag').textContent = tag[0]; $('tag').title = tag[1]; }
+    setFavicon(tag && tag[2]);
     $('online').textContent = 'Online'; $('online').className = 'unc-pill is-lg is-ok';
     $('demo').hidden = !s.demo;
     if (!cfg) cfg = s.config;

@@ -14,11 +14,14 @@ type NetPort struct {
 	Name      string `json:"name"`
 	Link      bool   `json:"link"`
 	SpeedMbit int    `json:"speed_mbit"`
+	// TempC is the temperature of the network card's chip; nil where the driver has no sensor.
+	TempC *float64 `json:"temp_c,omitempty"`
 }
 
 // NetPorts lists the physical network ports (virtual interfaces such as bridges and taps have no device link), sorted by name.
 func (r Reader) NetPorts() []NetPort {
 	out := []NetPort{}
+	temps := r.nicTemps()
 	ifs, _ := filepath.Glob(filepath.Join(r.Sys, "class/net/*"))
 	sort.Strings(ifs)
 	for _, i := range ifs {
@@ -26,6 +29,9 @@ func (r Reader) NetPorts() []NetPort {
 			continue
 		}
 		p := NetPort{Name: filepath.Base(i)}
+		if t, ok := temps[p.Name]; ok {
+			p.TempC = &t
+		}
 		p.Link = read(filepath.Join(i, "carrier")) == "1"
 		if v, err := strconv.Atoi(read(filepath.Join(i, "speed"))); err == nil && v > 0 && p.Link {
 			p.SpeedMbit = v
@@ -130,11 +136,13 @@ type NVMe struct {
 
 // Hardware is what the case drawings of the page show: bays with their drives, network ports, SSDs and memory.
 type Hardware struct {
-	Model  string    `json:"model"`
-	Bays   []Bay     `json:"bays"`
-	Net    []NetPort `json:"net"`
-	NVMe   []NVMe    `json:"nvme"`
-	Memory []Dimm    `json:"memory"`
+	CPU     string    `json:"cpu,omitempty"`
+	Threads int       `json:"threads,omitempty"`
+	Model   string    `json:"model"`
+	Bays    []Bay     `json:"bays"`
+	Net     []NetPort `json:"net"`
+	NVMe    []NVMe    `json:"nvme"`
+	Memory  []Dimm    `json:"memory"`
 }
 
 // BuildHardware puts the pieces together. order maps SATA disks to bay numbers (ATABays); bays is the number of bays of the

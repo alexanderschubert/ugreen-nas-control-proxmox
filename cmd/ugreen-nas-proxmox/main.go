@@ -18,6 +18,7 @@ import (
 	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/config"
 	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/control"
 	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/fantest"
+	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/history"
 	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/hw"
 	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/led"
 	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/regstate"
@@ -257,7 +258,17 @@ func main() {
 	if *allow != "" {
 		hosts = strings.Split(*allow, ",")
 	}
-	srv := &http.Server{Addr: *listen, Handler: server.Handler(src, store, web.Files, server.Options{Demo: *demo, AllowedHosts: hosts, Auth: authCfg, Version: version})}
+	rec := history.New(server.Capacity)
+	if *demo {
+		server.DemoHistory(rec, time.Now())
+	}
+	go func() {
+		for range time.Tick(server.SampleInterval) {
+			rec.Add(server.Sample(src, store.Get(), time.Now()))
+		}
+	}()
+	rec.Add(server.Sample(src, store.Get(), time.Now()))
+	srv := &http.Server{Addr: *listen, Handler: server.Handler(src, store, web.Files, server.Options{Demo: *demo, AllowedHosts: hosts, Auth: authCfg, History: rec, Version: version})}
 	go func() {
 		<-ctx.Done()
 		sh, cancel := context.WithTimeout(context.Background(), 3*time.Second)

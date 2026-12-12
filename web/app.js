@@ -7,7 +7,7 @@ const ico = (name) => `<span class="unc-ico">${U.icon(name)}</span>`;
 
 const VIEWS = [
   ['Cockpit', [['overview', 'Übersicht', 'home', 'Gehäuse, Kühlung und Temperaturen auf einen Blick.'], ['case', 'Gehäuse', 'box', 'Die Laufwerke im Einzelnen, die Rückseite und der Innenraum.'], ['sensors', 'Sensoren', 'thermo', 'Temperaturen, Platten und der Lüfterchip.']]],
-  ['Lüfter', [['fans', 'Lüfter', 'curve', 'Modus und Kurve. Gespeichert wird mit „Speichern“ unten.'], ['safety', 'Sicherheit', 'shield', 'Grenzen, die immer vor den Kurven gelten (nicht im BIOS-Modus).']]],
+  ['Lüfter', [['fans', 'Lüfter', 'curve', 'Modus und Kurve. Gespeichert wird mit „Speichern“ unten.'], ['history', 'Verlauf', 'activity', 'Was der Lüfter getan hat und welche Temperatur ihn gesteuert hat.'], ['safety', 'Sicherheit', 'shield', 'Grenzen, die immer vor den Kurven gelten (nicht im BIOS-Modus).']]],
   ['LEDs', [['leds', 'LED-Übersicht', 'bulb', 'Farben, Effekte und Laufwerksstatus der Front-LEDs.'], ['drives', 'Laufwerksstatus', 'drives', 'Welche Platte in welchem Schacht steckt und was die LED dazu zeigt.'], ['night', 'Nachtmodus', 'clock', 'Die LEDs zu festen Zeiten dimmen oder ausschalten.']]],
   ['System', [['about', 'Über', 'info', 'Was der Dienst erkannt hat.']]],
 ];
@@ -65,6 +65,7 @@ function show(id) {
   $('title').textContent = meta[1];
   $('subtitle').textContent = meta[3];
   updateSaveBar();
+  if (id === 'history') loadHistory();
 }
 
 // The look follows the system (light or dark) as long as nobody chose one; the button cycles Auto, Hell, Dunkel and remembers the choice.
@@ -116,6 +117,14 @@ function buildViews() {
            <div class="ctl-row">${range('minpct', 0, 50, 20, '%')}</div>
            <p class="unc-muted">Kein Lüfter läuft langsamer als dies, auch wenn eine Kurve weniger sagt. Auf dem DXP2800 gilt zusätzlich die Untergrenze des Dienstes von 25 %.</p></div>
          <p><button type="button" class="led-link" data-nav-go="safety">Notfall-Grenzen: Seite Sicherheit</button></p></article>
+     </section>`,
+    `<section class="unc-view" data-view="history">
+       <article class="unc-card">${U.cardHead('Lüfterverlauf', { ico: 'activity', actions: '<span class="hist-range" id="hist-range"><button type="button" class="unc-btn small primary" data-range="1h">1 Stunde</button><button type="button" class="unc-btn small" data-range="24h">24 Stunden</button></span>' })}
+         <p class="unc-muted hist-note" id="hist-note"></p>
+         <div class="hist-legend"><b>Gesteuert von</b><span><i class="sw" style="background:#a78bfa"></i>CPU</span><span><i class="sw" style="background:#3b82f6"></i>Platten</span><span><i class="sw" style="background:#ef4444"></i>Notfall</span>
+           <b>Temperatur °C</b><span><i class="ln"></i>Eingang, der den Lüfter steuert</span><span><i class="ln dash" style="--c:#a78bfa"></i>CPU</span><span><i class="ln dash" style="--c:#3b82f6"></i>Heißeste Platte</span></div>
+         <div class="hist-card"><div class="hist-head"><strong>Gehäuselüfter</strong><span class="unc-muted" id="hist-now"></span></div><div id="hist-driver"></div><div id="hist-charts"></div></div>
+         <details class="hist-table"><summary>Als Tabelle anzeigen</summary><div class="unc-table-wrap"><table class="unc-table"><thead><tr><th>Zeit</th><th>Drehzahl %</th><th>U/min</th><th>CPU °C</th><th>Platte °C</th><th>Gesteuert von</th></tr></thead><tbody id="hist-rows"></tbody></table></div></details></article>
      </section>`,
     `<section class="unc-view" data-view="safety">
        <article class="unc-card">${U.cardHead('Notfall: alle Lüfter auf 100 %', { ico: 'shield' })}
@@ -546,6 +555,64 @@ function updateDrives(s) {
   if (!canId) $('bay-list').insertAdjacentHTML('beforeend', '<p class="unc-muted led-small">„Identifizieren“ geht nur, wenn die LED-Steuerung eingeschaltet ist (LED-Übersicht).</p>');
 }
 
+// ---------- history ----------
+let histRange = '1h', histAt = 0;
+const DRIVER = { cpu: ['CPU', '#a78bfa'], disk: ['Platten', '#3b82f6'], emergency: ['Notfall', '#ef4444'] };
+const hh = (t) => new Date(t * 1000).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+
+async function loadHistory() {
+  histAt = Date.now();
+  let r;
+  try { r = await (await fetch('api/history?range=' + histRange)).json(); } catch (e) { return; }
+  renderHistory(r);
+}
+
+function renderHistory(r) {
+  const smp = r.samples || [];
+  $('hist-note').textContent = 'Nur im Speicher des Dienstes: es wird nichts auf die Platte geschrieben und der Verlauf beginnt beim Neustart des Dienstes neu.' + (r.since ? ' Aufzeichnung seit ' + new Date(r.since * 1000).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) + '.' : '');
+  document.querySelectorAll('#hist-range [data-range]').forEach((b) => b.classList.toggle('primary', b.dataset.range === histRange));
+  if (smp.length < 2) { $('hist-charts').innerHTML = '<p class="unc-empty">Noch zu wenige Messwerte. Der Dienst misst alle 10 Sekunden.</p>'; $('hist-driver').innerHTML = ''; $('hist-now').textContent = ''; $('hist-rows').innerHTML = ''; return; }
+  const last = smp[smp.length - 1];
+  $('hist-now').textContent = `Jetzt ${last.duty == null ? '–' : last.duty + ' %'} · ${last.rpm == null ? '–' : last.rpm + ' U/min'}${last.driver && DRIVER[last.driver] ? ' · gesteuert von ' + DRIVER[last.driver][0] + ' ' + Math.round(last.driver === 'disk' ? last.disk : last.cpu) + ' °C' : ''}`;
+  const W = 1000, X0 = 52, X1 = 990, t0 = smp[0].t, t1 = smp[smp.length - 1].t, X = (t) => X0 + (t - t0) / Math.max(1, t1 - t0) * (X1 - X0);
+  // who drives the curve, as segments
+  let seg = '', start = 0;
+  for (let i = 1; i <= smp.length; i++) {
+    if (i === smp.length || smp[i].driver !== smp[start].driver) {
+      const d = DRIVER[smp[start].driver];
+      if (d) seg += `<g><rect x="${X(smp[start].t)}" y="0" width="${Math.max(2, X(smp[Math.min(i, smp.length - 1)].t) - X(smp[start].t))}" height="18" rx="3" fill="${d[1]}"/><text x="${(X(smp[start].t) + X(smp[Math.min(i, smp.length - 1)].t)) / 2}" y="13" text-anchor="middle" class="hist-seg">${d[0]}</text></g>`;
+      start = i;
+    }
+  }
+  $('hist-driver').innerHTML = `<svg viewBox="0 0 ${W} 20" class="hist-svg" role="img" aria-label="Gesteuert von">${seg}</svg>`;
+  const ticks = histRange === '1h' ? 600 : 4 * 3600, tickList = [];
+  for (let t = Math.ceil(t0 / ticks) * ticks; t <= t1; t += ticks) tickList.push(t);
+  const panel = (y0, h, title, vals, lines, opt) => {
+    const nums = lines.flatMap((l) => smp.map((x) => x[l.k])).filter((v) => v != null);
+    const lo = opt.min != null ? opt.min : Math.floor(Math.min(...nums, opt.floor == null ? Infinity : opt.floor) / 10) * 10;
+    const hi = opt.max != null ? opt.max : Math.max(Math.ceil(Math.max(...nums, 0) / 10) * 10, lo + 10);
+    const Y = (v) => y0 + h - (v - lo) / (hi - lo) * h;
+    let g = `<text x="${X0}" y="${y0 - 6}" class="hist-ax" text-anchor="start">${title}</text>`;
+    for (const v of [lo, (lo + hi) / 2, hi]) g += `<line x1="${X0}" x2="${X1}" y1="${Y(v)}" y2="${Y(v)}" class="hist-grid"/><text x="${X0 - 8}" y="${Y(v) + 4}" text-anchor="end" class="hist-ax">${Math.round(v)}</text>`;
+    for (const t of tickList) g += `<line x1="${X(t)}" x2="${X(t)}" y1="${y0}" y2="${y0 + h}" class="hist-grid v"/>`;
+    for (const l of lines) {
+      const pts = smp.filter((x) => x[l.k] != null).map((x) => X(x.t).toFixed(1) + ',' + Y(x[l.k]).toFixed(1));
+      if (pts.length < 2) continue;
+      if (l.area) g += `<polygon points="${X0},${y0 + h} ${pts.join(' ')} ${X1},${y0 + h}" fill="${l.c}" opacity=".18"/>`;
+      g += `<polyline points="${pts.join(' ')}" fill="none" stroke="${l.c}" stroke-width="${l.w || 1.6}"${l.dash ? ' stroke-dasharray="5 4"' : ''}/>`;
+    }
+    return g;
+  };
+  const driven = smp.map((x) => Object.assign({}, x, { drv: x.driver === 'disk' ? x.disk : x.cpu }));
+  smp.forEach((x, i) => { x.drv = driven[i].drv; });
+  let svg = `<svg viewBox="0 0 ${W} 372" class="hist-svg" role="img" aria-label="Verlauf von Drehzahl und Temperatur">`;
+  svg += panel(20, 78, 'Drehzahl %', null, [{ k: 'duty', c: '#3b82f6', area: true, w: 1.8 }], { min: 0, max: 100 });
+  svg += panel(130, 70, 'U/min', null, [{ k: 'rpm', c: '#c7ced6', w: 1.4 }], { min: 0 });
+  svg += panel(240, 84, 'Temperatur °C', null, [{ k: 'cpu', c: '#a78bfa', dash: true }, { k: 'disk', c: '#3b82f6', dash: true }, { k: 'drv', c: '#ffffff', w: 2 }], { floor: 30 });
+  for (const t of tickList) svg += `<text x="${X(t)}" y="348" text-anchor="middle" class="hist-ax">${histRange === '1h' ? hh(t) : (new Date(t * 1000).getHours() + ':00')}</text>`;
+  $('hist-charts').innerHTML = svg + '</svg>';
+  $('hist-rows').innerHTML = smp.slice(-80).reverse().map((x) => `<tr><td>${hh(x.t)}</td><td>${x.duty == null ? '–' : x.duty}</td><td>${x.rpm == null ? '–' : x.rpm}</td><td>${x.cpu == null ? '–' : Math.round(x.cpu)}</td><td>${x.disk == null ? '–' : Math.round(x.disk)}</td><td>${x.driver && DRIVER[x.driver] ? DRIVER[x.driver][0] : '–'}</td></tr>`).join('');
+}
 const MODEL_STATUS = {
   DXP2800: [
     ['LEDs', 'reported', 'Auf dem DXP2800 unter Proxmox Backup Server 4.2 vom Maintainer bedient und für gut befunden. Einzelheiten wie die Reihenfolge der Schächte sind noch offen.'],
@@ -643,6 +710,7 @@ function bindEvents() {
     if (!r.ok) alert((await r.json()).error || 'Fehler');
     built.drives = ''; poll();
   });
+  $('hist-range').onclick = (e) => { const b = e.target.closest('[data-range]'); if (b) { histRange = b.dataset.range; loadHistory(); } };
   const touch = () => { dirty.led = true; paintPreview(); };
   const setColor = (keys, v) => { for (const k of keys) ledOf(k).color = v.toLowerCase(); touch(); };
   $('led-mode').onchange = (e) => { cfg.led.mode = e.target.value; dirty.led = true; built.led = ''; buildLedForm(); };
@@ -698,6 +766,7 @@ async function poll() {
     $('demo').hidden = !s.demo;
     if (!cfg) cfg = s.config;
     if (!dirty.fan && !dirty.led) cfg = s.config;
+    if (view === 'history' && Date.now() - histAt > 30000) loadHistory();
     updateOverview(s); updateCase(s); updateSensors(s); updateFans(s); updateLeds(s); updateDrives(s); updateAbout(s);
   } catch (e) { $('online').textContent = 'Offline'; $('online').className = 'unc-pill is-lg is-bad'; }
 }

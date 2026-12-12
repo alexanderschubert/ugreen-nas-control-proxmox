@@ -115,6 +115,27 @@ svg.curve.editable { touch-action: none; user-select: none; }
 .unc .led-link { color: var(--unc-accent); text-decoration: underline; background: none; border: 0; padding: 0; cursor: pointer; font: inherit; }
 svg.curve .cv-floor { stroke: none; }
 svg.curve .cv-bg { stroke: var(--unc-border); }
+/* History page */
+.hist-range { display: inline-flex; gap: 6px; }
+.hist-note { font-size: 12px; }
+.hist-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; font-size: 12px; margin: 10px 0 14px; }
+.hist-legend b { margin-left: 4px; }
+.hist-legend span { display: inline-flex; align-items: center; gap: 6px; color: var(--unc-muted); }
+.hist-legend .sw { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
+.hist-legend .ln { width: 18px; border-top: 2px solid var(--unc-text); display: inline-block; }
+.hist-legend .ln.dash { border-top: 2px dashed var(--c); }
+.hist-card { background: var(--unc-card-2); border: 1px solid var(--unc-border); border-radius: 12px; padding: 14px 16px; }
+.hist-head { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+.unc svg.hist-svg { width: 100%; height: auto; display: block; }
+.hist-svg .hist-ax { fill: var(--unc-muted); font-size: 11px; }
+.hist-svg .hist-grid { stroke: var(--unc-border); stroke-width: 1; }
+.hist-svg .hist-grid.v { opacity: .5; }
+.hist-svg .hist-seg { fill: #fff; font-size: 11px; font-weight: 700; }
+.hist-table { margin-top: 14px; }
+.hist-table summary { cursor: pointer; color: var(--unc-muted); padding: 6px 0; }
+.hist-svg text { stroke: none; font-weight: 400; }
+.hist-svg rect { stroke: none; }
+.hist-svg text.hist-seg { font-weight: 700; }
 /* About page, arranged like the plugin's */
 .about-model { margin: 0 0 10px; font-size: 16px; }
 .about-status { display: grid; gap: 8px; margin-bottom: 14px; }

@@ -35,6 +35,7 @@ type LED struct {
 	Brightness int                       `json:"brightness"` // percent 1..100
 	Manual     map[string]led.ManualLook `json:"manual"`
 	Night      led.Night                 `json:"night"`
+	Speed      led.SpeedColors           `json:"speed"`
 }
 
 var hexColor = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
@@ -58,6 +59,15 @@ func (l LED) Validate() error {
 		case "static", "breath", "blink", "off":
 		default:
 			return fmt.Errorf("led %s: effect %q", name, m.Effect)
+		}
+	}
+	for k, c := range l.Speed.Colors {
+		known := false
+		for _, st := range led.SpeedSteps {
+			known = known || k == fmt.Sprint(st)
+		}
+		if !known || !hexColor.MatchString(c) {
+			return fmt.Errorf("led speed colour %q: step 10, 100, 1000, 2500, 5000 or 10000 and a colour like #rrggbb", k)
 		}
 	}
 	n := l.Night

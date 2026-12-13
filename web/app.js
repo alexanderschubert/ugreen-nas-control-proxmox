@@ -179,10 +179,10 @@ function buildViews() {
          </div></div>
      </section>`,
     `<section class="unc-view" data-view="drives">
-       <article class="unc-card">${U.cardHead('Zuordnung und Status', { ico: 'drives' })}
+       <article class="unc-card">${U.cardHead('Zuordnung & Status', { ico: 'drives' })}
          <p class="unc-muted">Welche Platte in welchem Schacht steckt und was die LED des Schachts zeigt. „Identifizieren“ lässt die LED eines Schachts 30 Sekunden weiß blinken.</p>
-         <p class="unc-note is-warn" id="bay-hint">Schacht n ist der SATA-Anschluss ataN (wie im Unraid-Plugin; die Zeile unter dem Namen zeigt den Anschluss). Für dieses Modell ist das noch nicht mit „Identifizieren“ bestätigt. Kontrolliere sie mit „Identifizieren“: Blinkt der richtige Schacht?</p>
-         <div class="led-bays-list" id="bay-list"></div></article>
+         <p class="unc-note is-warn" id="bay-hint">Schacht n ist der SATA-Anschluss ataN (die erste Zeile unter dem Schacht zeigt den Anschluss). Für dieses Modell ist das noch nicht mit „Identifizieren“ bestätigt. Kontrolliere sie mit „Identifizieren“: Blinkt der richtige Schacht?</p>
+         <div class="bay-grid" id="bay-list"></div></article>
        <article class="unc-card">${U.cardHead('Statusanzeige', { ico: 'bulb' })}
          <p class="unc-muted">Im Statusmodus zeigt die LED eines Schachts:</p>
          <div class="legend" id="bay-legend"></div>
@@ -639,16 +639,19 @@ function updateDrives(s) {
     const led = 'disk' + b.bay, look = (st && st.looks && st.looks[led]) || '', color = look.startsWith('#') ? look.split(' ')[0] : '#3d444c';
     const left = ident[led];
     const state = !b.present ? U.pill({ text: 'leer' }) : b.standby ? U.pill({ text: 'Standby' }) : b.temp == null ? U.pill({ text: 'läuft' })
-      : b.temp >= ((s.config.limits && s.config.limits.disk) || 55) ? U.pill({ tone: 'bad', text: tDeg(b.temp) + ', zu heiß' }) : b.temp >= 45 ? U.pill({ tone: 'warn', text: tDeg(b.temp) + ', warm' }) : U.pill({ tone: 'ok', text: tDeg(b.temp) });
+      : b.temp >= ((s.config.limits && s.config.limits.disk) || 55) ? U.pill({ tone: 'bad', text: tDeg(b.temp) + ', zu heiß' }) : b.temp >= 45 ? U.pill({ tone: 'warn', text: tDeg(b.temp) + ', warm' }) : U.pill({ tone: 'ok', text: 'läuft, ' + tDeg(b.temp) });
     const size = b.size_bytes ? (b.size_bytes >= 1e12 ? Math.round(b.size_bytes / 1e12) + ' TB' : Math.round(b.size_bytes / 1e9) + ' GB') : '';
     const btn = st && look !== undefined && st.looks && led in st.looks
       ? (left ? U.btn({ label: `Stopp (${left} s)`, ico: 'check', attrs: `data-ident="${led}" data-on="0"` }) : U.btn({ label: 'Identifizieren', ico: 'bulb', attrs: `data-ident="${led}" data-on="1"${canId ? '' : ' disabled title="Schalte erst die LED-Steuerung ein"'}` }))
       : '';
-    return `<div class="bay-row"><b class="d-bay">${String(b.bay).padStart(2, '0')}</b>
-      <span class="bay-disk">${b.present ? `<strong>${esc(b.model || '–')}</strong><small class="unc-muted">${esc([b.device && '/dev/' + b.device, b.ata_port && 'ata' + b.ata_port, size, b.hdd ? 'HDD' : 'SSD'].filter(Boolean).join(' · '))}</small>` : '<span class="unc-muted">kein Laufwerk erkannt</span>'}</span>
+    const cls = !b.present ? ' empty' : b.temp != null && !b.standby && b.temp >= ((s.config.limits && s.config.limits.disk) || 55) ? ' hot' : '';
+    return `<div class="bay-card${cls}">
+      <strong><i class="led-dot${left ? ' fx-blink' : ''}" style="--c:${color}" title="${esc(look || 'LED aus oder nicht gesteuert')}"></i>Schacht ${b.bay}</strong>
+      <small>${b.present ? esc([b.device && '/dev/' + b.device, b.ata_port && 'ata' + b.ata_port].filter(Boolean).join(' · ')) : 'Keine Platte erkannt'}</small>
+      <small>${b.present ? esc(b.model || '–') : ''}</small>
       <span class="bay-state">${state}</span>
-      <span class="bay-led"><i class="led-dot${left ? ' fx-blink' : ''}" style="--c:${color}"></i><small class="unc-muted">${esc(look || 'LED aus oder nicht gesteuert')}</small></span>
-      <span class="bay-act">${btn}</span></div>`;
+      <small>${b.present ? esc([size, b.hdd ? 'HDD' : 'SSD'].filter(Boolean).join(' · ')) : ''}</small>
+      <div class="bay-act">${btn}</div></div>`;
   }).join('');
   if (!canId) $('bay-list').insertAdjacentHTML('beforeend', '<p class="unc-muted led-small">„Identifizieren“ geht nur, wenn die LED-Steuerung eingeschaltet ist (LED-Übersicht).</p>');
 }

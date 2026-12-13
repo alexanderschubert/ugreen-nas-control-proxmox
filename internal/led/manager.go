@@ -37,6 +37,31 @@ type Night struct {
 	Brightness int  `json:"brightness"` // percent 0..100
 }
 
+// Shutdown makes the power LED signal that the NAS shuts down or reboots, like the plugin for Unraid: blinking or breathing in a
+// colour of its own. Empty colour and effect take the defaults (orange, blinking).
+type Shutdown struct {
+	Enabled bool   `json:"enabled"`
+	Color   string `json:"color"`  // #rrggbb
+	Effect  string `json:"effect"` // blink or breath
+}
+
+// ShutdownTestFor is how long "Testen" shows the signal.
+const ShutdownTestFor = 6 * time.Second
+
+// look is the power LED with the signal, at a brightness (0..255).
+func (sd Shutdown) look(brightness byte) Look {
+	c := sd.Color
+	if len(c) != 7 || c[0] != '#' {
+		c = "#ff8c00"
+	}
+	r, g, b := hex(c)
+	l := Look{R: r, G: g, B: b, Brightness: brightness, Effect: "blink", OnMs: 500, OffMs: 500}
+	if sd.Effect == "breath" {
+		l.Effect, l.OnMs, l.OffMs = "breath", 1200, 1200
+	}
+	return l
+}
+
 // SpeedSteps are the link speeds in Mbit/s that can have a colour; a speed in between takes the next lower one.
 var SpeedSteps = []int{10, 100, 1000, 2500, 5000, 10000}
 
@@ -76,6 +101,9 @@ type Settings struct {
 	HotC       float64  // red
 	Identify   []string // bays whose LED blinks white at full brightness, whatever the mode or the night mode says
 	Speed      SpeedColors
+	Shutdown   Shutdown
+	// ShutdownSignal shows the signal on the power LED now (the test, or the system going down); set by the manager.
+	ShutdownSignal bool
 }
 
 // Status is what the page shows.
@@ -99,6 +127,8 @@ type Manager struct {
 	st    Status
 	lock  func() (func(), error)
 	ident map[string]time.Time // bay to the moment its identify blink ends
+	test  time.Time            // until then the power LED shows the shutdown signal (the test)
+	down  bool                 // the system is going down: the signal stays and nothing else is written
 	now   func() time.Time
 }
 
@@ -199,6 +229,9 @@ func Looks(names []string, s Settings, in Inputs) (map[string]Look, bool) {
 			l = statusLook(n, s, in, bays)
 			l.Brightness = scale(pct * int(l.Brightness) / 255)
 		}
+		if s.ShutdownSignal && n == "power" {
+			l = s.Shutdown.look(scale(pct)) // the night mode still dims it
+		}
 		if pct == 0 {
 			l.Effect = "off"
 		}
@@ -286,6 +319,10 @@ func (m *Manager) Step(s Settings, in Inputs) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.st.Enabled, m.st.Mode, m.st.Error = s.Enabled, s.Mode, ""
+	if m.down {
+		return // the shutdown signal stays on the power LED
+	}
+	s.ShutdownSignal = m.now().Before(m.test)
 	if !s.Enabled {
 		m.last = map[string]Look{} // after switching on again everything is written afresh
 		m.st.Night = false         // with the control off the night mode does nothing
@@ -321,4 +358,34 @@ func (m *Manager) Step(s Settings, in Inputs) {
 		m.last[n] = l
 		m.st.Looks[n] = l.String()
 	}
+}
+
+// ShutdownTest shows the signal on the power LED for ShutdownTestFor, whether or not it is switched on for a real shutdown.
+func (m *Manager) ShutdownTest() error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if !m.st.Enabled {
+		return fmt.Errorf("LED control is off: switch it on first")
+	}
+	m.test = m.now().Add(ShutdownTestFor)
+	return nil
+}
+
+// SignalShutdown puts the signal on the power LED when it is switched on and the LED control is on; from then on nothing else
+// is written. The caller has made sure the system really goes down (a plain restart of the service must not signal).
+func (m *Manager) SignalShutdown(s Settings, in Inputs) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if !s.Enabled || !s.Shutdown.Enabled || m.down {
+		return nil
+	}
+	m.down = true
+	s.ShutdownSignal = true
+	want, _ := Looks(m.names, s, in)
+	unlock, err := m.lock()
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	return m.ctl.Apply("power", want["power"])
 }

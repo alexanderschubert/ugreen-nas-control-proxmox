@@ -15,7 +15,7 @@ type Sample struct {
 	RPM    *int     `json:"rpm"`
 	Duty   *int     `json:"duty"`   // percent the fan runs at
 	Target *int     `json:"target"` // percent the curve asks for
-	Driver string   `json:"driver"` // what drives the curve: cpu, disk:<dev> (the hottest disk), disk, emergency or empty
+	Driver string   `json:"driver"` // what drives the curve: cpu, hdd|ssd|nvme:<dev> (the hottest drive), disk, emergency or empty
 }
 
 // Result is the answer to a query: when the recording began and the samples, thinned to a number a chart can draw.

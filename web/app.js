@@ -615,17 +615,19 @@ function updateDrives(s) {
 // Like the fan history of the Unraid plugin: per fan the lane (what drove the speed), speed, rpm and temperatures over the last hour or
 // 24 hours, a crosshair with a tooltip, a legend and a table. The data is the service's memory (api/history).
 let histRange = '1h', histAt = 0, histData = null, histGeom = null, histCross = null, histTable = false;
-const HIST_KINDS = [['cpu', 'CPU'], ['disk', 'Platten'], ['emergency', 'Notfall'], ['off', 'BIOS'], ['other', 'Sonstiges']];
-const histKind = (d) => { const k = String(d || '').split(':')[0]; return k === 'cpu' || k === 'disk' || k === 'emergency' ? k : k === 'bios' ? 'off' : 'other'; };
+const HIST_KINDS = [['cpu', 'CPU'], ['disk', 'HDD/SSD'], ['nvme', 'NVMe'], ['emergency', 'Notfall'], ['off', 'BIOS'], ['other', 'Sonstiges']];
+const histKind = (d) => { const k = String(d || '').split(':')[0]; return k === 'hdd' || k === 'ssd' ? 'disk' : k === 'cpu' || k === 'disk' || k === 'emergency' || k === 'nvme' ? k : k === 'bios' ? 'off' : 'other'; };
 const histArg = (d) => String(d || '').split(':').slice(1).join(':');
-const histText = (d) => ({ cpu: 'CPU', disk: histArg(d) ? 'Heißeste Platte ' + histArg(d) : 'Platten', emergency: 'Notfall: Grenze erreicht oder CPU-Temperatur nicht lesbar', off: 'BIOS (Dienst regelt nicht)' })[histKind(d)] || '–';
-const histShort = (d) => ({ cpu: 'CPU', disk: histArg(d) || 'Platte', emergency: 'Notfall', off: 'BIOS' })[histKind(d)] || '';
+const HIST_TYPE = { hdd: 'HDD', ssd: 'SSD', nvme: 'NVMe' };
+const histType = (d) => HIST_TYPE[String(d || '').split(':')[0]] || '';
+const histText = (d) => histType(d) ? 'Heißeste Platte: ' + histType(d) + (histArg(d) ? ' (' + histArg(d) + ')' : '') : ({ cpu: 'CPU', disk: 'Platten', emergency: 'Notfall: Grenze erreicht oder CPU-Temperatur nicht lesbar', off: 'BIOS (Dienst regelt nicht)' })[histKind(d)] || '–';
+const histShort = (d) => histType(d) || ({ cpu: 'CPU', disk: 'Platte', emergency: 'Notfall', off: 'BIOS' })[histKind(d)] || '';
 const hh = (t, sec) => new Date(t * 1000).toLocaleTimeString('de-DE', sec ? { hour: '2-digit', minute: '2-digit', second: '2-digit' } : { hour: '2-digit', minute: '2-digit' });
 const hday = (t, sec) => new Date(t * 1000).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' }) + ' ' + hh(t, sec);
 const hdeg = (v) => (v == null ? '–' : (Math.round(v * 10) / 10).toString().replace('.', ',') + ' °C');
 const hnum = (n) => Math.round(n * 10) / 10;
 // the temperature of the input that drives the fan: the hottest disk or the CPU
-const histInput = (x) => (histKind(x.driver) === 'off' ? null : histKind(x.driver) === 'disk' ? x.disk : x.cpu);
+const histInput = (x) => (histKind(x.driver) === 'off' ? null : ['disk', 'nvme'].includes(histKind(x.driver)) ? x.disk : x.cpu);
 
 function histShape(r) {
   const smp = r.samples || [];

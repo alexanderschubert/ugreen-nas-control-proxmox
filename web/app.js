@@ -125,12 +125,10 @@ function buildViews() {
          <p><button type="button" class="led-link" data-nav-go="safety">Notfall-Grenzen: Seite Sicherheit</button></p></article>
      </section>`,
     `<section class="unc-view" data-view="history">
-       <article class="unc-card">${U.cardHead('Lüfterverlauf', { ico: 'activity', actions: '<span class="hist-range" id="hist-range"><button type="button" class="unc-btn small primary" data-range="1h">1 Stunde</button><button type="button" class="unc-btn small" data-range="24h">24 Stunden</button></span>' })}
-         <p class="unc-muted hist-note" id="hist-note"></p>
-         <div class="hist-legend"><b>Gesteuert von</b><span><i class="sw" style="background:#a78bfa"></i>CPU</span><span><i class="sw" style="background:#3b82f6"></i>Platten</span><span><i class="sw" style="background:#ef4444"></i>Notfall</span>
-           <b>Temperatur °C</b><span><i class="ln" style="border-top:2px solid #a78bfa"></i>CPU</span><span><i class="ln" style="border-top:2px solid #3b82f6"></i>Heißeste Platte</span><span><i class="ln" style="border-top:5px solid #8b95a1;opacity:.55"></i>Eingang, der den Lüfter steuert</span></div>
-         <div class="hist-card"><div class="hist-head"><strong>Gehäuselüfter</strong><span class="unc-muted" id="hist-now"></span></div><div id="hist-driver"></div><div id="hist-charts"></div></div>
-         <details class="hist-table"><summary>Als Tabelle anzeigen</summary><div class="unc-table-wrap"><table class="unc-table"><thead><tr><th>Zeit</th><th>Drehzahl %</th><th>U/min</th><th>CPU °C</th><th>Platte °C</th><th>Gesteuert von</th></tr></thead><tbody id="hist-rows"></tbody></table></div></details></article>
+       <article class="unc-card unc-hist">${U.cardHead('Lüfterverlauf', { ico: 'activity', actions: '<div class="unc-hist-range" id="hist-range" role="group" aria-label="Zeitraum"><button type="button" data-range="1h" aria-pressed="true">1 Stunde</button><button type="button" data-range="24h" aria-pressed="false">24 Stunden</button></div>' })}
+         <p class="unc-muted unc-hist-note" id="hist-note"></p>
+         <div class="unc-hist-legend" id="hist-legend"></div>
+         <div class="unc-hist-body" id="hist-body"></div></article>
      </section>`,
     `<section class="unc-view" data-view="safety">
        <article class="unc-card">${U.cardHead('Notfall: alle Lüfter auf 100 %', { ico: 'shield' })}
@@ -614,9 +612,163 @@ function updateDrives(s) {
 }
 
 // ---------- history ----------
-let histRange = '1h', histAt = 0;
-const DRIVER = { cpu: ['CPU', '#a78bfa'], disk: ['Platten', '#3b82f6'], emergency: ['Notfall', '#ef4444'] };
-const hh = (t) => new Date(t * 1000).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+// Like the fan history of the Unraid plugin: per fan the lane (what drove the speed), speed, rpm and temperatures over the last hour or
+// 24 hours, a crosshair with a tooltip, a legend and a table. The data is the service's memory (api/history).
+let histRange = '1h', histAt = 0, histData = null, histGeom = null, histCross = null, histTable = false;
+const HIST_KINDS = [['cpu', 'CPU'], ['disk', 'Platten'], ['emergency', 'Notfall'], ['off', 'BIOS'], ['other', 'Sonstiges']];
+const histKind = (d) => { const k = String(d || '').split(':')[0]; return k === 'cpu' || k === 'disk' || k === 'emergency' ? k : k === 'bios' ? 'off' : 'other'; };
+const histArg = (d) => String(d || '').split(':').slice(1).join(':');
+const histText = (d) => ({ cpu: 'CPU', disk: histArg(d) ? 'Heißeste Platte ' + histArg(d) : 'Platten', emergency: 'Notfall: Grenze erreicht oder CPU-Temperatur nicht lesbar', off: 'BIOS (Dienst regelt nicht)' })[histKind(d)] || '–';
+const histShort = (d) => ({ cpu: 'CPU', disk: histArg(d) || 'Platte', emergency: 'Notfall', off: 'BIOS' })[histKind(d)] || '';
+const hh = (t, sec) => new Date(t * 1000).toLocaleTimeString('de-DE', sec ? { hour: '2-digit', minute: '2-digit', second: '2-digit' } : { hour: '2-digit', minute: '2-digit' });
+const hday = (t, sec) => new Date(t * 1000).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' }) + ' ' + hh(t, sec);
+const hdeg = (v) => (v == null ? '–' : (Math.round(v * 10) / 10).toString().replace('.', ',') + ' °C');
+const hnum = (n) => Math.round(n * 10) / 10;
+// the temperature of the input that drives the fan: the hottest disk or the CPU
+const histInput = (x) => (histKind(x.driver) === 'off' ? null : histKind(x.driver) === 'disk' ? x.disk : x.cpu);
+
+function histShape(r) {
+  const smp = r.samples || [];
+  const dts = smp.slice(1).map((x, i) => x.t - smp[i].t).filter((d) => d > 0).sort((a, b) => a - b);
+  const step = Math.max(10, dts.length ? dts[dts.length >> 1] : 10);
+  const end = r.now || (smp.length ? smp[smp.length - 1].t : 0);
+  return { smp, step, from: end - (histRange === '1h' ? 3600 : 86400), to: end };
+}
+
+// Polylines of a series: a missing value, or a hole longer than 2.5 steps (the service was not running), breaks the line.
+function histLines(smp, key, step) {
+  const out = []; let line = [], last = -Infinity;
+  for (const x of smp) {
+    const v = typeof key === 'function' ? key(x) : x[key];
+    if (v == null || x.t - last > step * 2.5) { if (line.length) out.push(line); line = []; }
+    last = x.t;
+    if (v != null) line.push([x.t, v]);
+  }
+  if (line.length) out.push(line);
+  return out;
+}
+
+function histRuns(smp, same) {
+  const out = [];
+  smp.forEach((x, i) => { const l = out[out.length - 1]; if (l && same(smp[l.from], x)) l.to = i; else out.push({ from: i, to: i }); });
+  return out;
+}
+
+function histGeometry(W, from, to) {
+  const L = 40, R = 10, span = Math.max(1, to - from);
+  return { W, H: 292, L, R, lane: [4, 22], speed: [48, 114], rpm: [138, 178], temp: [202, 266],
+    x: (t) => L + (Math.min(to, Math.max(from, t)) - from) / span * (W - L - R), time: (x) => from + (x - L) / (W - L - R) * span };
+}
+
+function histChart(d, g) {
+  const { smp, step, from, to } = d, right = g.W - g.R, bottom = g.temp[1];
+  const row = ([a, b], lo, hi) => (v) => b - (v - lo) / (hi - lo) * (b - a);
+  const ySp = row(g.speed, 0, 100);
+  const rpmTop = Math.max(500, Math.ceil(Math.max(0, ...smp.map((x) => x.rpm || 0)) / 500) * 500), yRpm = row(g.rpm, 0, rpmTop);
+  const temps = smp.flatMap((x) => [x.cpu, x.disk]).filter((v) => v != null);
+  const tLo = temps.length ? Math.floor((Math.min(...temps) - 2) / 10) * 10 : 20;
+  const tHi = temps.length ? Math.max(Math.ceil((Math.max(...temps) + 2) / 10) * 10, tLo + 20) : 60;
+  const yT = row(g.temp, tLo, tHi);
+  const pts = (part, y) => part.map((p) => hnum(g.x(p[0])) + ',' + hnum(y(p[1]))).join(' ');
+  const poly = (parts, cls, y) => parts.map((p) => p.length === 1 ? `<circle class="${cls} dot" cx="${hnum(g.x(p[0][0]))}" cy="${hnum(y(p[0][1]))}" r="1.5"/>` : `<polyline class="${cls}" points="${pts(p, y)}"/>`).join('');
+  let o = '';
+  const off = -new Date(to * 1000).getTimezoneOffset() * 60, every = histRange === '1h' ? 600 : 4 * 3600;
+  for (let t = Math.ceil((from + off) / every) * every - off; t <= to; t += every) {
+    const x = g.x(t);
+    o += `<line class="vgrid" x1="${hnum(x)}" x2="${hnum(x)}" y1="${g.speed[0]}" y2="${bottom}"/><text class="axis" x="${hnum(x)}" y="${bottom + 16}" text-anchor="middle">${hh(t)}</text>`;
+  }
+  for (const v of [0, 50, 100]) o += `<line class="grid" x1="${g.L}" x2="${right}" y1="${ySp(v)}" y2="${ySp(v)}"/><text class="axis" x="${g.L - 6}" y="${ySp(v) + 3.5}" text-anchor="end">${v}</text>`;
+  for (const v of [0, rpmTop]) o += `<line class="grid" x1="${g.L}" x2="${right}" y1="${yRpm(v)}" y2="${yRpm(v)}"/><text class="axis" x="${g.L - 6}" y="${yRpm(v) + 3.5}" text-anchor="end">${v}</text>`;
+  for (const v of [tLo, (tLo + tHi) / 2, tHi]) o += `<line class="grid" x1="${g.L}" x2="${right}" y1="${yT(v)}" y2="${yT(v)}"/><text class="axis" x="${g.L - 6}" y="${yT(v) + 3.5}" text-anchor="end">${hnum(v)}</text>`;
+  o += `<text class="rowtitle" x="${g.L}" y="${g.speed[0] - 7}">Drehzahl %</text><text class="rowtitle" x="${g.L}" y="${g.rpm[0] - 7}">U/min</text><text class="rowtitle" x="${g.L}" y="${g.temp[0] - 7}">Temperatur °C</text>`;
+  // an emergency shades all rows
+  for (const r of histRuns(smp, (a, b) => histKind(a.driver) === 'emergency' && histKind(b.driver) === 'emergency')) {
+    if (histKind(smp[r.from].driver) !== 'emergency') continue;
+    const x0 = g.x(smp[r.from].t), x1 = g.x(smp[r.to].t + step);
+    o += `<rect class="emergency" x="${hnum(x0)}" y="${g.lane[0]}" width="${hnum(Math.max(2, x1 - x0))}" height="${bottom - g.lane[0]}"/>`;
+  }
+  // lane: the source of each stretch
+  for (const r of histRuns(smp, (a, b) => (a.driver || '') === (b.driver || ''))) {
+    const s = smp[r.from].driver; if (!s) continue;
+    const x0 = g.x(smp[r.from].t), x1 = g.x(smp[r.to].t + step), w = Math.max(1.5, x1 - x0), label = histShort(s);
+    o += `<rect class="band k-${histKind(s)}" x="${hnum(x0)}" y="${g.lane[0]}" width="${hnum(w)}" height="${g.lane[1] - g.lane[0]}" rx="2"/>`;
+    if (w > label.length * 6.4 + 10) o += `<text class="bandtext" x="${hnum(x0 + w / 2)}" y="${(g.lane[0] + g.lane[1]) / 2 + 3.5}" text-anchor="middle">${esc(label)}</text>`;
+  }
+  const duty = histLines(smp, 'duty', step);
+  for (const p of duty) if (p.length > 1) o += `<polygon class="area" points="${hnum(g.x(p[0][0]))},${ySp(0)} ${pts(p, ySp)} ${hnum(g.x(p[p.length - 1][0]))},${ySp(0)}"/>`;
+  o += poly(duty, 'duty', ySp) + poly(histLines(smp, 'rpm', step), 'rpmline', yRpm) + poly(histLines(smp, 'cpu', step), 'ref cpu', yT) + poly(histLines(smp, 'disk', step), 'ref disk', yT) + poly(histLines(smp, histInput, step), 'drive', yT);
+  return o + `<line class="cross" data-cross x1="0" x2="0" y1="${g.lane[0]}" y2="${bottom}" hidden/>`;
+}
+
+function histLegend(smp) {
+  const kinds = new Set(smp.filter((x) => x.driver).map((x) => histKind(x.driver)));
+  const sw = (cls, label) => `<span class="unc-hist-key"><i class="sw ${cls}" aria-hidden="true"></i>${esc(label)}</span>`;
+  const group = (title, items) => (items.length ? `<div class="unc-hist-group"><b>${esc(title)}</b>${items.join('')}</div>` : '');
+  return group('Gesteuert von', HIST_KINDS.filter(([k]) => kinds.has(k)).map(([k, l]) => sw('band k-' + k, l)))
+    + group('Temperatur °C', [sw('line', 'Eingang, der den Lüfter steuert'), sw('line ref cpu', 'CPU'), sw('line ref disk', 'Heißeste Platte')]);
+}
+
+function histTip(d, i) {
+  const x = d.smp[i], src = x.driver;
+  return `<div class="tip-time">${esc(hday(x.t, histRange === '1h'))}</div>
+    <div class="tip-row"><span>Drehzahl</span><b>${x.duty == null ? '–' : x.duty + ' %'} · ${x.rpm == null ? '–' : x.rpm} U/min</b></div>
+    <div class="tip-row"><span>Temperatur des Eingangs</span><b>${hdeg(histInput(x))}</b></div>
+    <div class="tip-row"><span>CPU</span><b>${hdeg(x.cpu)}</b></div><div class="tip-row"><span>Heißeste Platte</span><b>${hdeg(x.disk)}</b></div>
+    <div class="tip-by"><span>Gesteuert von</span><b>${src ? `<i class="sw band k-${histKind(src)}" aria-hidden="true"></i>${esc(histText(src))}` : '–'}</b></div>`;
+}
+
+function renderHistory(r) {
+  histData = null;
+  const body = $('hist-body'), d = histShape(r);
+  $('hist-note').textContent = 'Nur im Speicher des Dienstes: es wird nichts auf die Platte geschrieben und der Verlauf beginnt beim Neustart des Dienstes neu.' + (r.since ? ' Aufzeichnung seit ' + hday(r.since) + '.' : '');
+  document.querySelectorAll('#hist-range [data-range]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.range === histRange)));
+  if (d.smp.length < 2) { $('hist-legend').innerHTML = ''; body.innerHTML = '<p class="unc-empty">Noch zu wenige Messwerte. Der Dienst misst alle 10 Sekunden.</p>'; return; }
+  histData = d;
+  const last = d.smp[d.smp.length - 1];
+  const now = `Jetzt ${last.duty == null ? '–' : last.duty + ' %'} · ${last.rpm == null ? '–' : last.rpm + ' U/min'}` + (last.driver ? ` · gesteuert von ${histText(last.driver)}${histInput(last) != null ? ' ' + hdeg(histInput(last)) : ''}` : '');
+  const known = d.smp.map((x) => x.duty).filter((v) => v != null);
+  const summary = `Gehäuselüfter: Drehzahl zwischen ${known.length ? Math.min(...known) : '–'} und ${known.length ? Math.max(...known) : '–'} %, zuletzt ${last.duty == null ? '–' : last.duty} %, von ${hh(Math.max(d.from, d.smp[0].t))} bis ${hh(d.to)}.`;
+  const rows = d.smp.length <= 24 ? d.smp.map((_, i) => i) : Array.from({ length: 24 }, (_, i) => Math.round(i * (d.smp.length - 1) / 23));
+  rows.reverse();
+  $('hist-legend').innerHTML = histLegend(d.smp);
+  const open = body.querySelector('.unc-hist-table')?.open ?? histTable;
+  body.innerHTML = `<section class="unc-hist-fan"><div class="unc-hist-fanhead"><h3>Gehäuselüfter</h3><span class="unc-hist-now">${esc(now)}</span></div>
+      <div class="unc-hist-plot"><svg class="unc-hist-svg" role="img" aria-label="${esc(summary)}"></svg><div class="unc-hist-tip" role="status" hidden></div></div></section>
+    <details class="unc-hist-table"${open ? ' open' : ''}><summary>Als Tabelle anzeigen</summary><table><caption>Gehäuselüfter</caption><thead><tr><th scope="col">Zeit</th><th scope="col">Drehzahl %</th><th scope="col">U/min</th><th scope="col">Temperatur Eingang</th><th scope="col">Gesteuert von</th></tr></thead><tbody>${rows.map((i) => { const x = d.smp[i]; return `<tr><td>${esc(hday(x.t, histRange === '1h'))}</td><td>${x.duty == null ? '–' : x.duty + ' %'}</td><td>${x.rpm == null ? '–' : x.rpm}</td><td>${hdeg(histInput(x))}</td><td>${x.driver ? esc(histText(x.driver)) : '–'}</td></tr>`; }).join('')}</tbody></table></details>`;
+  histPaint();
+}
+
+// Draws the chart at the width of the card (the text keeps its size); needs the card on screen.
+function histPaint() {
+  const d = histData, plot = document.querySelector('#hist-body .unc-hist-plot');
+  if (!d || !plot) return;
+  const g = histGeom = histGeometry(Math.round(plot.clientWidth) || 640, d.from, d.to), svg = plot.querySelector('svg');
+  svg.setAttribute('viewBox', `0 0 ${g.W} ${g.H}`); svg.setAttribute('height', String(g.H));
+  svg.innerHTML = histChart(d, g);
+  if (histCross != null) { const c = svg.querySelector('[data-cross]'); c.setAttribute('x1', histCross); c.setAttribute('x2', histCross); c.removeAttribute('hidden'); }
+}
+
+function histLeave() {
+  histCross = null;
+  const plot = document.querySelector('#hist-body .unc-hist-plot');
+  if (plot) { plot.querySelector('.unc-hist-tip').hidden = true; plot.querySelector('[data-cross]')?.setAttribute('hidden', ''); }
+}
+
+function histHover(e) {
+  const d = histData, g = histGeom, plot = e.target.closest && e.target.closest('.unc-hist-plot');
+  if (!d || !g || !plot) return;
+  const x = e.clientX - plot.getBoundingClientRect().left;
+  if (x < g.L || x > g.W - g.R) return histLeave();
+  const at = g.time(x);
+  let i = 0, best = Infinity;
+  d.smp.forEach((s, k) => { const dist = Math.abs(s.t + d.step / 2 - at); if (dist < best) { best = dist; i = k; } });
+  if (best > d.step * 1.5) return histLeave(); // a hole: nothing was recorded
+  const cx = g.x(d.smp[i].t + d.step / 2), tip = plot.querySelector('.unc-hist-tip'), cross = plot.querySelector('[data-cross]');
+  cross.setAttribute('x1', cx); cross.setAttribute('x2', cx); cross.removeAttribute('hidden'); histCross = cx;
+  tip.innerHTML = histTip(d, i); tip.hidden = false;
+  tip.style.left = g.W - cx > tip.offsetWidth + 24 ? cx + 12 + 'px' : Math.max(0, cx - tip.offsetWidth - 12) + 'px';
+  tip.style.top = Math.max(0, e.clientY - plot.getBoundingClientRect().top - tip.offsetHeight / 2) + 'px';
+}
 
 async function loadHistory() {
   histAt = Date.now();
@@ -625,52 +777,6 @@ async function loadHistory() {
   renderHistory(r);
 }
 
-function renderHistory(r) {
-  const smp = r.samples || [];
-  $('hist-note').textContent = 'Nur im Speicher des Dienstes: es wird nichts auf die Platte geschrieben und der Verlauf beginnt beim Neustart des Dienstes neu.' + (r.since ? ' Aufzeichnung seit ' + new Date(r.since * 1000).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) + '.' : '');
-  document.querySelectorAll('#hist-range [data-range]').forEach((b) => b.classList.toggle('primary', b.dataset.range === histRange));
-  if (smp.length < 2) { $('hist-charts').innerHTML = '<p class="unc-empty">Noch zu wenige Messwerte. Der Dienst misst alle 10 Sekunden.</p>'; $('hist-driver').innerHTML = ''; $('hist-now').textContent = ''; $('hist-rows').innerHTML = ''; return; }
-  const last = smp[smp.length - 1];
-  $('hist-now').textContent = `Jetzt ${last.duty == null ? '–' : last.duty + ' %'} · ${last.rpm == null ? '–' : last.rpm + ' U/min'}${last.driver && DRIVER[last.driver] ? ' · gesteuert von ' + DRIVER[last.driver][0] + ' ' + Math.round(last.driver === 'disk' ? last.disk : last.cpu) + ' °C' : ''}`;
-  const W = 1000, X0 = 52, X1 = 990, t0 = smp[0].t, t1 = smp[smp.length - 1].t, X = (t) => X0 + (t - t0) / Math.max(1, t1 - t0) * (X1 - X0);
-  // who drives the curve, as segments
-  let seg = '', start = 0;
-  for (let i = 1; i <= smp.length; i++) {
-    if (i === smp.length || smp[i].driver !== smp[start].driver) {
-      const d = DRIVER[smp[start].driver];
-      if (d) seg += `<g><rect x="${X(smp[start].t)}" y="0" width="${Math.max(2, X(smp[Math.min(i, smp.length - 1)].t) - X(smp[start].t))}" height="18" rx="3" fill="${d[1]}"/><text x="${(X(smp[start].t) + X(smp[Math.min(i, smp.length - 1)].t)) / 2}" y="13" text-anchor="middle" class="hist-seg">${d[0]}</text></g>`;
-      start = i;
-    }
-  }
-  $('hist-driver').innerHTML = `<svg viewBox="0 0 ${W} 20" class="hist-svg" role="img" aria-label="Gesteuert von">${seg}</svg>`;
-  const ticks = histRange === '1h' ? 600 : 4 * 3600, tickList = [];
-  for (let t = Math.ceil(t0 / ticks) * ticks; t <= t1; t += ticks) tickList.push(t);
-  const panel = (y0, h, title, vals, lines, opt) => {
-    const nums = lines.flatMap((l) => smp.map((x) => x[l.k])).filter((v) => v != null);
-    const lo = opt.min != null ? opt.min : Math.floor(Math.min(...nums, opt.floor == null ? Infinity : opt.floor) / 10) * 10;
-    const hi = opt.max != null ? opt.max : Math.max(Math.ceil(Math.max(...nums, 0) / 10) * 10, lo + 10);
-    const Y = (v) => y0 + h - (v - lo) / (hi - lo) * h;
-    let g = `<text x="${X0}" y="${y0 - 6}" class="hist-ax" text-anchor="start">${title}</text>`;
-    for (const v of [lo, (lo + hi) / 2, hi]) g += `<line x1="${X0}" x2="${X1}" y1="${Y(v)}" y2="${Y(v)}" class="hist-grid"/><text x="${X0 - 8}" y="${Y(v) + 4}" text-anchor="end" class="hist-ax">${Math.round(v)}</text>`;
-    for (const t of tickList) g += `<line x1="${X(t)}" x2="${X(t)}" y1="${y0}" y2="${y0 + h}" class="hist-grid v"/>`;
-    for (const l of lines) {
-      const pts = smp.filter((x) => x[l.k] != null).map((x) => X(x.t).toFixed(1) + ',' + Y(x[l.k]).toFixed(1));
-      if (pts.length < 2) continue;
-      if (l.area) g += `<polygon points="${X0},${y0 + h} ${pts.join(' ')} ${X1},${y0 + h}" fill="${l.c}" opacity=".18"/>`;
-      g += `<polyline points="${pts.join(' ')}" fill="none" stroke="${l.c}" stroke-width="${l.w || 1.6}"${l.soft ? ' opacity=".45"' : ''}${l.dash ? ' stroke-dasharray="5 4"' : ''}/>`;
-    }
-    return g;
-  };
-  const driven = smp.map((x) => Object.assign({}, x, { drv: x.driver === 'disk' ? x.disk : x.cpu }));
-  smp.forEach((x, i) => { x.drv = driven[i].drv; });
-  let svg = `<svg viewBox="0 0 ${W} 372" class="hist-svg" role="img" aria-label="Verlauf von Drehzahl und Temperatur">`;
-  svg += panel(20, 78, 'Drehzahl %', null, [{ k: 'duty', c: '#3b82f6', area: true, w: 1.8 }], { min: 0, max: 100 });
-  svg += panel(130, 70, 'U/min', null, [{ k: 'rpm', c: '#c7ced6', w: 1.4 }], { min: 0 });
-  svg += panel(240, 84, 'Temperatur °C', null, [{ k: 'drv', c: '#8b95a1', w: 5, soft: true }, { k: 'cpu', c: '#a78bfa', w: 1.8 }, { k: 'disk', c: '#3b82f6', w: 1.8 }], { floor: 30 });
-  for (const t of tickList) svg += `<text x="${X(t)}" y="348" text-anchor="middle" class="hist-ax">${histRange === '1h' ? hh(t) : (new Date(t * 1000).getHours() + ':00')}</text>`;
-  $('hist-charts').innerHTML = svg + '</svg>';
-  $('hist-rows').innerHTML = smp.slice(-80).reverse().map((x) => `<tr><td>${hh(x.t)}</td><td>${x.duty == null ? '–' : x.duty}</td><td>${x.rpm == null ? '–' : x.rpm}</td><td>${x.cpu == null ? '–' : Math.round(x.cpu)}</td><td>${x.disk == null ? '–' : Math.round(x.disk)}</td><td>${x.driver && DRIVER[x.driver] ? DRIVER[x.driver][0] : '–'}</td></tr>`).join('');
-}
 // ---------- feedback ----------
 const FB_ITEMS = [['leds', 'LEDs: Farben und Effekte funktionieren, bei „Identifizieren“ blinkt der richtige Schacht'], ['fan', 'Lüftersteuerung: Modi und Kurven funktionieren, die Lüfter reagieren'], ['case', 'Gehäuseansicht: Vorderseite, Rückseite und Innenraum sehen aus wie mein Gerät'], ['sensors', 'Sensoren: Temperaturen und die Kachel im Dashboard zeigen die richtigen Werte']];
 const FB_ANS = [['ok', 'Funktioniert'], ['bad', 'Funktioniert nicht'], ['none', 'Nicht probiert']];
@@ -879,6 +985,9 @@ function bindEvents() {
     built.drives = ''; poll();
   });
   $('hist-range').onclick = (e) => { const b = e.target.closest('[data-range]'); if (b) { histRange = b.dataset.range; loadHistory(); } };
+  const hb = $('hist-body');
+  hb.addEventListener('pointermove', histHover); hb.addEventListener('pointerdown', histHover); hb.addEventListener('pointerleave', histLeave);
+  if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => { const w = Math.round(document.querySelector('#hist-body .unc-hist-plot')?.clientWidth || 0); if (w && histGeom && w !== histGeom.W) histPaint(); }).observe(hb);
   $('fb-items').addEventListener('click', (e) => { const b = e.target.closest('[data-fb]'); if (!b) return; fb.ans[b.dataset.fb] = b.dataset.a; buildFeedback(); });
   $('fb-comment').addEventListener('input', updateFeedbackLink);
   $('fb-collect').onclick = () => { fb.summary = fbSummary(status); $('fb-pre').textContent = fb.summary; $('fb-pre').hidden = false; $('fb-copyrow').hidden = false; updateFeedbackLink(); };

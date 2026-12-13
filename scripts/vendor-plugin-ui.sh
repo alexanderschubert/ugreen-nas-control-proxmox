@@ -17,6 +17,6 @@ commit=$(git -C "$orig" rev-parse HEAD)
 } > "$here/web/vendor/plugin-ui.js"
 {
 	printf '/* Vendored from https://github.com/ugreen-nas-control/ugreen-nas-control at %s (MIT).\n   Copied by scripts/vendor-plugin-ui.sh; do not edit, rerun the script. */\n' "$commit"
-	cat "$orig/web/plugin/css/app.css"
+	cat "$orig/web/plugin/css/app.css" "$orig/web/plugin/css/fan-history.css"
 } > "$here/web/vendor/plugin.css"
 echo "vendored from $commit"

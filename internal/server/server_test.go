@@ -188,9 +188,13 @@ func TestUserOf(t *testing.T) {
 func TestSelfTest(t *testing.T) {
 	pbs := fakeProxmox(t, "PBS%3Aroot%40pam%3A6575AB%3A%3Asig")
 	defer pbs.Close()
-	a := &Auth{Kind: "pbs", API: pbs.URL}
+	logged := 0
+	a := &Auth{Kind: "pbs", API: pbs.URL, Logf: func(string, ...any) { logged++ }}
 	if err := a.SelfTest(); err != nil {
 		t.Errorf("a proper API must pass: %v", err)
+	}
+	if logged != 0 {
+		t.Errorf("the made-up ticket of the self test is refused on purpose and not logged: %d lines", logged)
 	}
 	open := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("{}")) }))
 	defer open.Close()

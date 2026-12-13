@@ -50,10 +50,10 @@ function paint(s) {
   const hdd = hottest(disks.filter((d) => d.hdd).map((d) => d.temp_c)), nvme = hottest(disks.filter((d) => !d.hdd).map((d) => d.temp_c));
   if (hdd != null) rows.push(['Platte', hdd, 'disk', 'drives']);
   if (nvme != null) rows.push(['NVMe', nvme, 'nvme', 'm2']);
-  $('[data-temps]').innerHTML = rows.map(([l, v, kind, ico]) => `<span class="unc-stat is-stack is-lg"><small class="unc-muted">${glyph(ico)}${l}</small><b class="unc-t ${level(v, kind)}">${v == null ? '–' : Math.round(v) + ' °C'}</b></span>`).join('');
+  $('[data-temps]').innerHTML = rows.map(([l, v, kind, ico]) => `<span class="unc-stat is-stack is-lg"><small class="unc-muted">${glyph(ico)}${l}</small><b class="unc-t ${level(v, kind)}">${v == null ? '–' : deg(v)}</b></span>`).join('');
 
   const ssd = $('[data-nvme]');
-  const chips = (hw && hw.nvme || []).filter((n) => n.temp != null).map((n) => `<span class="unc-stat" title="${esc(n.model)}"><small class="unc-muted">${glyph('m2')}${n.slot === 'm2' ? 'M.2' : 'M.2-' + n.slot.replace('m2-', '')}</small><b class="unc-t ${level(n.temp, 'nvme')}">${Math.round(n.temp)} °C</b></span>`).join('');
+  const chips = (hw && hw.nvme || []).filter((n) => n.temp != null).map((n) => `<span class="unc-stat" title="${esc(n.model)}"><small class="unc-muted">${glyph('m2')}${n.slot === 'm2' ? 'M.2' : 'M.2-' + n.slot.replace('m2-', '')}</small><b class="unc-t ${level(n.temp, 'nvme')}">${deg(n.temp)}</b></span>`).join('');
   ssd.hidden = !chips;
   if (ssd.dataset.h !== chips) { ssd.dataset.h = chips; ssd.innerHTML = chips; }
 
@@ -74,7 +74,7 @@ function state(s, fans, hdd, nvme) {
   const rpm = fans.filter((f) => f.rpm > 0).map((f) => f.rpm);
   if (rpm.length) parts.push(rpm.join(' / ') + ' U/min');
   const top = [['CPU', s.cpu_c], ['Platte', hdd], ['NVMe', nvme]].filter(([, v]) => v != null).sort((a, b) => b[1] - a[1])[0];
-  if (top) parts.push(top[0] + ' ' + Math.round(top[1]) + ' °C');
+  if (top) parts.push(top[0] + ' ' + deg(top[1]));
   if (nightUntil(s)) parts.push('Nachtmodus bis ' + nightUntil(s));
   const text = parts.length ? '· ' + parts.join(' · ') : '';
   if (text !== lastState) { lastState = text; parent.postMessage({ type: 'ugreen-nas-state', text }, '*'); }
@@ -109,6 +109,10 @@ document.addEventListener('click', (e) => {
 });
 
 // Same rule as the page: follow the system unless "light" or "dark" was chosen there (the page and the tile share the setting).
+// The temperature unit chosen on the page (a single unit on the tile).
+let unitF = false;
+try { unitF = localStorage.getItem('ugreen-unit') === 'f'; } catch (e) { /* ignore */ }
+const deg = (c) => Math.round(unitF ? c * 9 / 5 + 32 : c) + (unitF ? ' °F' : ' °C');
 const lightMq = matchMedia('(prefers-color-scheme: light)');
 function applyTheme() {
   let pref = 'auto';

@@ -20,11 +20,13 @@ NoNewPrivileges=yes
 ProtectHome=yes
 ProtectSystem=strict
 StateDirectory=ugreen-nas-control-proxmox
-ReadWritePaths=/etc/ugreen-nas-control /run
+# /var/spool/postfix: sendmail hands the mail for Proxmox to the queue there
+ReadWritePaths=/etc/ugreen-nas-control /run -/var/spool/postfix
 PrivateTmp=yes
 ProtectKernelModules=yes
 ProtectControlGroups=yes
-RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+# AF_NETLINK: sendmail (Postfix) lists the network interfaces with getifaddrs, which needs it
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
 LockPersonality=yes
 
 [Install]

@@ -12,6 +12,7 @@ import (
 
 	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/curve"
 	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/led"
+	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/notify"
 )
 
 // Modes: bios leaves the fans alone; quiet, standard, performance and full use fixed curves; custom uses Points.
@@ -26,6 +27,8 @@ type Config struct {
 	// Control switches the fan controller on. Off means the chip's own automatic mode drives the fans.
 	Control bool `json:"control"`
 	LED     LED  `json:"led"`
+	// Notify sends messages to Proxmox (a mail to root, which its notification system picks up).
+	Notify notify.Settings `json:"notify"`
 }
 
 // LED is the setting of the front LEDs. Off means the page writes nothing and the LEDs keep their last state.
@@ -36,6 +39,7 @@ type LED struct {
 	Manual     map[string]led.ManualLook `json:"manual"`
 	Night      led.Night                 `json:"night"`
 	Speed      led.SpeedColors           `json:"speed"`
+	Shutdown   led.Shutdown              `json:"shutdown"`
 }
 
 var hexColor = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
@@ -70,6 +74,9 @@ func (l LED) Validate() error {
 			return fmt.Errorf("led speed colour %q: step 10, 100, 1000, 2500, 5000 or 10000 and a colour like #rrggbb", k)
 		}
 	}
+	if sd := l.Shutdown; (sd.Color != "" && !hexColor.MatchString(sd.Color)) || (sd.Effect != "" && sd.Effect != "blink" && sd.Effect != "breath") {
+		return errors.New("shutdown signal: colour like #rrggbb, effect blink or breath")
+	}
 	n := l.Night
 	if n.From < 0 || n.From > 23 || n.To < 0 || n.To > 23 || n.Brightness < 0 || n.Brightness > 100 {
 		return errors.New("night mode: hours 0..23, brightness 0..100")
@@ -80,11 +87,12 @@ func (l LED) Validate() error {
 // Default is standard mode with the safety limits of the main project's UI.
 func Default() Config {
 	return Config{
+		Notify: notify.Settings{Stall: true, Emergency: true},
 		Mode:   "standard",
 		MinPct: 20,
 		Points: append([]curve.Point(nil), curve.Presets["standard"]...),
 		Limits: curve.Limits{CPU: 90, Disk: 55},
-		LED: LED{Mode: "status", Brightness: 80, Night: led.Night{From: 23, To: 7, Brightness: 10},
+		LED: LED{Mode: "status", Brightness: 80, Night: led.Night{From: 23, To: 7, Brightness: 10}, Shutdown: led.Shutdown{Color: "#ff8c00", Effect: "blink"},
 			Manual: map[string]led.ManualLook{
 				"power": {Color: "#ffffff", Effect: "static"}, "netdev": {Color: "#2f7fd1", Effect: "static"},
 				"disk1": {Color: "#2e9d4f", Effect: "static"}, "disk2": {Color: "#2e9d4f", Effect: "static"}}},

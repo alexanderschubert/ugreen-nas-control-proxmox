@@ -8,6 +8,7 @@ import (
 
 	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/config"
 	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/history"
+	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/sensors"
 )
 
 // SampleInterval is how often the service records a sample; 8640 samples are 24 hours.
@@ -20,10 +21,11 @@ const Capacity = 8640
 func Sample(src Source, c config.Config, now time.Time) history.Sample {
 	st := snapshot(src, c, false)
 	s := history.Sample{T: now.Unix(), CPU: st.CPUC}
+	hot := ""
 	for _, d := range st.Disks {
 		if d.TempC != nil && (s.Disk == nil || *d.TempC > *s.Disk) {
 			t := *d.TempC
-			s.Disk = &t
+			s.Disk, hot = &t, driveKind(d)+":"+d.Dev
 		}
 	}
 	if m := st.Monitor; m != nil {
@@ -47,14 +49,30 @@ func Sample(src Source, c config.Config, now time.Time) history.Sample {
 		s.Target = &t
 	}
 	switch r := st.Fan.Reason; {
+	case strings.HasPrefix(r, "BIOS mode"):
+		s.Driver = "bios" // the plugin does not regulate: the BIOS drives the fan
 	case strings.Contains(r, "limit") || strings.Contains(r, "unreadable"):
 		s.Driver = "emergency"
 	case strings.Contains(r, "hottest disk"):
 		s.Driver = "disk"
+		if hot != "" {
+			s.Driver = hot
+		}
 	case strings.Contains(r, "CPU"):
 		s.Driver = "cpu"
 	}
 	return s
+}
+
+// driveKind says what kind of drive it is, for the history: nvme, hdd or ssd.
+func driveKind(d sensors.Disk) string {
+	switch {
+	case strings.HasPrefix(d.Dev, "nvme"):
+		return "nvme"
+	case d.Rotary:
+		return "hdd"
+	}
+	return "ssd"
 }
 
 // DemoHistory fills a recorder with a day of invented values that look like a quiet NAS.
@@ -67,7 +85,15 @@ func DemoHistory(r *history.Recorder, now time.Time) {
 		rpm := int(300 + float64(duty)*11.2)
 		d := history.Sample{T: t.Unix(), CPU: &cpu, Disk: &disk, Duty: &duty, RPM: &rpm, Target: &duty, Driver: "cpu"}
 		if disk > cpu { // the curve follows the hotter of the two
-			d.Driver = "disk"
+			d.Driver = "hdd:sda"
+			if int(h)%3 == 0 { // the demo has the other kinds now and then too
+				d.Driver = "ssd:sdb"
+			} else if int(h)%3 == 1 {
+				d.Driver = "nvme:nvme0n1"
+			}
+		}
+		if t.Before(now.Add(-21 * time.Hour)) { // the first hours of the invented day the BIOS drove the fan
+			d.Driver, d.Target = "bios", nil
 		}
 		r.Add(d)
 	}
@@ -83,6 +109,16 @@ func (o Options) historyHandler() http.HandlerFunc {
 			write(w, http.StatusOK, history.Result{Samples: []history.Sample{}})
 			return
 		}
-		write(w, http.StatusOK, o.History.Query(win, time.Now(), 360))
+		points := 360 // 10 s steps for the hour
+		if win > time.Hour {
+			points = 1440 // 60 s steps for the day
+		}
+		write(w, http.StatusOK, o.History.Query(win, time.Now(), points))
 	}
+}
+
+// FanEmergency says whether the fans are held at full speed by an emergency (a limit reached, or the CPU temperature unreadable) and why.
+func FanEmergency(src Source, c config.Config) (bool, string) {
+	st := snapshot(src, c, false)
+	return st.Fan.Emergency, st.Fan.Reason
 }

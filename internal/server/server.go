@@ -34,6 +34,8 @@ type Source interface {
 	LED() *led.Status
 	// Identify makes the LED of a bay blink for a while (on) or stops it (off).
 	Identify(led string, on bool) error
+	// ShutdownTest shows the shutdown signal on the power LED for a few seconds.
+	ShutdownTest() error
 	// Hardware is what the case drawings show.
 	Hardware() *sensors.Hardware
 	// Platform is "pbs", "pve", "proxmox" or "".
@@ -80,6 +82,8 @@ type Options struct {
 	Auth         *Auth  // nil: no login, for loopback use
 	History      *history.Recorder
 	Updater      Updater // nil: no channel switch for this installation
+	// Notify sends a message to Proxmox (a mail to root); nil: not available.
+	Notify func(subject, body string) error
 }
 
 // Handler builds the routes. static is the web page (index.html at its root).
@@ -133,6 +137,24 @@ func Handler(src Source, store *config.Store, static fs.FS, o Options) http.Hand
 		}
 		if err := src.Identify(q.LED, q.On); err != nil {
 			write(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+		write(w, http.StatusOK, map[string]bool{"ok": true})
+	})
+	mux.HandleFunc("POST /api/led/shutdown-test", func(w http.ResponseWriter, r *http.Request) {
+		if err := src.ShutdownTest(); err != nil {
+			write(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+		write(w, http.StatusOK, map[string]bool{"ok": true})
+	})
+	mux.HandleFunc("POST /api/notify/test", func(w http.ResponseWriter, r *http.Request) {
+		if o.Notify == nil {
+			write(w, http.StatusBadRequest, map[string]string{"error": "Meldungen an Proxmox sind hier nicht verfügbar"})
+			return
+		}
+		if err := o.Notify("Testnachricht", "Das ist eine Testnachricht. Wenn du sie liest, kommen Meldungen von UGREEN NAS Control in Proxmox an."); err != nil {
+			write(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
 			return
 		}
 		write(w, http.StatusOK, map[string]bool{"ok": true})

@@ -93,7 +93,18 @@ Beobachtung nach diesem Neustart: „Über“ zeigte für den LED-Controller die
 Die Zeilen von „Über“ stimmten mit dem Gerät überein: BIOS `EM_DXP2800_V1.0.26` vom 11.12.2024, Proxmox Backup Server 4.2.15-1 auf Debian 13, Kernel 7.0.14-11-pve, 8 GB DDR5, Lüfterchip IT8613E bei 0x0a30, I2C-Busse
 i2c-0 bis i2c-13.
 
-Noch nicht getestet: Wechsel zurück zu stable, Schachtzuordnung mit „Identifizieren“, Netzwerk-LED nach Geschwindigkeit, Sensoren, Lüfterregler, Nachtmodus mit Badge.
+Noch nicht getestet: Wechsel zurück zu stable, Netzwerk-LED nach Geschwindigkeit, Sensoren, Lüfterregler, Nachtmodus mit Badge.
 
 Aktualisierung von `1.0.0+next.6` auf `1.0.0+next.7` mit der Fortschrittsanzeige (vier Schritte, Abschlussmeldung): laut Maintainer funktioniert die Aktualisierung. Nicht einzeln festgehalten:
 der Balken beim Herunterladen, das Warten beim Neustart, das Neuladen der Seite und ob die LED-Kennung danach ohne Neustart von Hand wieder `0xc5b2` zeigte (Fix aus PR 40).
+
+Neustart des NAS (DXP2800, PBS 4.2.15-1, Paket 1.1.0): die Seite lud nicht, weil der Dienst nicht aktiviert war (`disabled`). Nach `systemctl enable` startet der Dienst beim Neustart und die Seite ist da.
+Seit 1.1.1 aktiviert die Installation den Dienst beim ersten Mal selbst; das ist mit einer Neuinstallation noch nicht geprüft.
+
+Neuladen der PBS-Oberfläche (F5) bei geöffneter Seite, Testkanal-Build nach PR 54: die Seite bleibt offen, und ein Klick auf den Baumeintrag öffnet sie wieder. Vorher verschwand sie
+beim Neuladen und kam auch durch Klicken nicht zurück.
+
+Schachtzuordnung (DXP2800, Paket 1.1.1+next.x): „Identifizieren“ lässt jeweils den richtigen Schacht blinken; Schacht n ist der Anschluss ataN. Die Schacht-Karten (Gerät, Port, Seriennummer, Status) nicht einzeln festgehalten.
+
+Meldungen an Proxmox (DXP2800, PBS 4.2.15, Testkanal 1.1.1+next.30): Die erste Testnachricht scheiterte mit `sendmail: getifaddrs: Address family not supported by protocol`, weil die Unit keine Netlink-Sockets erlaubte; mit `AF_NETLINK` nimmt `sendmail` sie an, `proxmox-mail-forward` übergibt sie dem Benachrichtigungssystem. Sie kam bei Gotify an, nachdem im Matcher (`type` = `system-mail`) das Ziel angehakt war. Der Standard-Matcher schickte sie zusätzlich an „mail-to-root“; diese Mail blieb in der Warteschlange hängen (Ionos sperrt die IP). Die echten Ereignisse (Lüfter steht, Notfall-Grenze) sind nicht ausgelöst worden.
+

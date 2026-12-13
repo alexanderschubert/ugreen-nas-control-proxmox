@@ -22,6 +22,7 @@ import (
 	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/history"
 	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/hw"
 	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/led"
+	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/notify"
 	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/regstate"
 	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/sensors"
 	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/server"
@@ -84,6 +85,13 @@ func (r real) Identify(name string, on bool) error {
 		return errors.New("LED control is not available on this device")
 	}
 	return r.leds.Identify(name, on)
+}
+
+func (r real) ShutdownTest() error {
+	if r.leds == nil {
+		return errors.New("LED control is not available on this device")
+	}
+	return r.leds.ShutdownTest()
 }
 
 func (r real) Info() sensors.SysInfo { return r.SysInfo(r.Platform()) }
@@ -212,6 +220,7 @@ func main() {
 	defer stop()
 	var src server.Source
 	var ctrlDone chan struct{}
+	var ledShutdown func() // signals a shutdown on the power LED, when the LED control is there
 	if *demo {
 		src = server.Demo{Start: time.Now()}
 	} else {
@@ -250,10 +259,10 @@ func main() {
 		}
 		if !*once {
 			if names, ok := ledModels[rl.Model()]; ok && rl.probe.LED.Match {
-				if mgr, err := startLEDs(ctx, r, rl, names, store); err != nil {
+				if mgr, sig, err := startLEDs(ctx, r, rl, names, store); err != nil {
 					log.Printf("LED control not available: %v", err)
 				} else {
-					rl.leds = mgr
+					rl.leds, ledShutdown = mgr, sig
 					log.Printf("LED control available for %s; it is %s", rl.Model(), map[bool]string{true: "ON", false: "off"}[store.Get().LED.Enabled])
 				}
 			}
@@ -291,7 +300,31 @@ func main() {
 				return exec.CommandContext(ctx, name, args...).CombinedOutput()
 			}}}
 	}
-	srv := &http.Server{Addr: *listen, Handler: server.Handler(src, store, web.Files, server.Options{Demo: *demo, AllowedHosts: hosts, Auth: authCfg, History: rec, Version: version, Updater: upd})}
+	// Messages to Proxmox: a mail to root, which Proxmox turns into a notification of the type system-mail.
+	var notifyFn func(subject, body string) error
+	if *demo {
+		notifyFn = func(string, string) error { return nil }
+	} else {
+		mail := notify.Mail{Bin: sendmailPath(), Run: func(stdin, name string, args ...string) error {
+			cmd := exec.Command(name, args...)
+			cmd.Stdin = strings.NewReader(stdin)
+			if out, err := cmd.CombinedOutput(); err != nil {
+				return fmt.Errorf("%s: %v: %s", name, err, strings.TrimSpace(string(out)))
+			}
+			return nil
+		}}
+		notifyFn = mail.Send
+		w := &notify.Watcher{Send: mail.Send, MinGap: 10 * time.Minute, Log: log.Printf,
+			Settings:  func() notify.Settings { return store.Get().Notify },
+			Stalled:   func() bool { c := src.Control(); return c != nil && c.Stalled },
+			Emergency: func() (bool, string) { return server.FanEmergency(src, store.Get()) }}
+		go func() {
+			for range time.Tick(10 * time.Second) {
+				w.Tick()
+			}
+		}()
+	}
+	srv := &http.Server{Addr: *listen, Handler: server.Handler(src, store, web.Files, server.Options{Demo: *demo, AllowedHosts: hosts, Auth: authCfg, History: rec, Version: version, Updater: upd, Notify: notifyFn})}
 	go func() {
 		<-ctx.Done()
 		sh, cancel := context.WithTimeout(context.Background(), 3*time.Second)
@@ -315,6 +348,9 @@ func main() {
 	stop()
 	if ctrlDone != nil {
 		<-ctrlDone // the controller hands the fan header back before the process ends
+	}
+	if ledShutdown != nil {
+		ledShutdown()
 	}
 }
 
@@ -393,26 +429,46 @@ func (l ledInputs) Bays() []led.Bay {
 	return bays
 }
 
-func startLEDs(ctx context.Context, r sensors.Reader, rl real, names []string, store *config.Store) (*led.Manager, error) {
+// ledSettings is what the LED manager gets from the config.
+func ledSettings(c config.Config) led.Settings {
+	return led.Settings{Enabled: c.LED.Enabled, Mode: c.LED.Mode, Brightness: c.LED.Brightness, Manual: c.LED.Manual,
+		Night: c.LED.Night, Speed: c.LED.Speed, Shutdown: c.LED.Shutdown, WarmC: 45, HotC: c.Limits.Disk}
+}
+
+// systemGoingDown says whether the system shuts down or reboots, not just this service stopping (an update restarts it).
+func systemGoingDown() bool {
+	out, _ := exec.Command("systemctl", "is-system-running").Output()
+	if strings.TrimSpace(string(out)) == "stopping" {
+		return true
+	}
+	jobs, _ := exec.Command("systemctl", "list-jobs", "--no-legend").Output()
+	for _, t := range []string{"shutdown.target", "reboot.target", "poweroff.target", "halt.target", "kexec.target"} {
+		if strings.Contains(string(jobs), t) {
+			return true
+		}
+	}
+	return false
+}
+
+// startLEDs runs the LED manager; the second result signals the shutdown on the power LED once the service stops.
+func startLEDs(ctx context.Context, r sensors.Reader, rl real, names []string, store *config.Store) (*led.Manager, func(), error) {
 	dev := r.I801Bus()
 	if dev == "" {
-		return nil, fmt.Errorf("no SMBus I801 adapter")
+		return nil, nil, fmt.Errorf("no SMBus I801 adapter")
 	}
 	bus, err := led.OpenBus(dev, 0x3a)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	idxFirst := led.IdxFirstFor(r.Model(), r.SystemVersion())
 	mgr := led.NewManager(led.NewController(bus, idxFirst), names, func() (func(), error) { return hw.Lock(ledLockPath) })
 	in := ledInputs{r: r, disks: rl.disks, n: 2}
 	go func() {
-		defer bus.Close()
+		// the bus stays open until the process ends: the shutdown signal is written after this loop
 		t := time.NewTicker(3 * time.Second)
 		defer t.Stop()
 		for {
-			c := store.Get()
-			mgr.Step(led.Settings{Enabled: c.LED.Enabled, Mode: c.LED.Mode, Brightness: c.LED.Brightness, Manual: c.LED.Manual,
-				Night: c.LED.Night, Speed: c.LED.Speed, WarmC: 45, HotC: c.Limits.Disk}, in)
+			mgr.Step(ledSettings(store.Get()), in)
 			select {
 			case <-ctx.Done():
 				return
@@ -420,7 +476,30 @@ func startLEDs(ctx context.Context, r sensors.Reader, rl real, names []string, s
 			}
 		}
 	}()
-	return mgr, nil
+	signal := func() {
+		if !systemGoingDown() {
+			return
+		}
+		if err := mgr.SignalShutdown(ledSettings(store.Get()), in); err != nil {
+			log.Printf("shutdown signal on the power LED failed: %v", err)
+		} else if c := store.Get().LED; c.Enabled && c.Shutdown.Enabled {
+			log.Printf("shutting down: the power LED signals it")
+		}
+	}
+	return mgr, signal, nil
+}
+
+// sendmailPath finds sendmail (Postfix provides it on Proxmox); empty when there is none.
+func sendmailPath() string {
+	if p, err := exec.LookPath("sendmail"); err == nil {
+		return p
+	}
+	for _, p := range []string{"/usr/sbin/sendmail", "/usr/lib/sendmail"} {
+		if _, err := os.Stat(p); err == nil {
+			return p
+		}
+	}
+	return ""
 }
 
 func loopback(addr string) bool {

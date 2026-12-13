@@ -267,3 +267,77 @@ func TestNightFlagEndsWithTheControl(t *testing.T) {
 		t.Error("with the control off there is no night mode to show")
 	}
 }
+
+func TestShutdownTest(t *testing.T) {
+	fio := &fakeIO{ack: 1}
+	m := NewManager(ctl(fio, false), names, nil)
+	clock := time.Date(2026, 12, 12, 14, 0, 0, 0, time.UTC)
+	m.now = func() time.Time { return clock }
+	if err := m.ShutdownTest(); err == nil {
+		t.Error("the test must refuse while the LED control is off")
+	}
+	s := settings()
+	s.Shutdown = Shutdown{Color: "#ff8c00", Effect: "breath"} // not switched on: the test shows it anyway
+	m.Step(s, fixture())
+	if err := m.ShutdownTest(); err != nil {
+		t.Fatal(err)
+	}
+	m.Step(s, fixture())
+	if got := m.Status().Looks["power"]; got != "#ff8c00 breath" {
+		t.Errorf("the test shows the signal on the power LED: %q", got)
+	}
+	if got := m.Status().Looks["netdev"]; got == "#ff8c00 breath" {
+		t.Errorf("only the power LED: %q", got)
+	}
+	clock = clock.Add(7 * time.Second)
+	m.Step(s, fixture())
+	if got := m.Status().Looks["power"]; got == "#ff8c00 breath" {
+		t.Errorf("after 6 s the normal look is back: %q", got)
+	}
+}
+
+func TestSignalShutdown(t *testing.T) {
+	fio := &fakeIO{ack: 1}
+	m := NewManager(ctl(fio, false), names, nil)
+	s := settings()
+	m.Step(s, fixture())
+	n := len(fio.writes)
+	if err := m.SignalShutdown(s, fixture()); err != nil || len(fio.writes) != n { // not switched on for shutdown
+		t.Errorf("without the setting nothing is written: %v", err)
+	}
+	s.Shutdown = Shutdown{Enabled: true, Color: "#ff8c00", Effect: "blink"}
+	if err := m.SignalShutdown(s, fixture()); err != nil {
+		t.Fatal(err)
+	}
+	if len(fio.writes) == n {
+		t.Fatal("the signal is written")
+	}
+	n = len(fio.writes)
+	m.Step(settings(), fixture())
+	if len(fio.writes) != n {
+		t.Error("after the signal nothing else is written to the LEDs")
+	}
+	off := settings()
+	off.Enabled = false
+	off.Shutdown = s.Shutdown
+	m2 := NewManager(ctl(&fakeIO{ack: 1}, false), names, nil)
+	if err := m2.SignalShutdown(off, fixture()); err != nil {
+		t.Error(err)
+	}
+}
+
+func TestShutdownLookFollowsNightMode(t *testing.T) {
+	s := settings()
+	s.Shutdown = Shutdown{Enabled: true, Color: "#ff0000", Effect: "blink"}
+	s.ShutdownSignal = true
+	s.Night = Night{Enabled: true, From: 0, To: 23, Brightness: 10}
+	got, night := Looks(names, s, fixture())
+	if !night || got["power"].R != 255 || got["power"].Brightness != 25 || got["power"].Effect != "blink" || got["power"].OnMs != 500 {
+		t.Errorf("night dims the signal: %+v", got["power"])
+	}
+	s.Night.Brightness = 0
+	got, _ = Looks(names, s, fixture())
+	if got["power"].Effect != "off" {
+		t.Errorf("night off switches the signal off: %+v", got["power"])
+	}
+}

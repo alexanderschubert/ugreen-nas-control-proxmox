@@ -27,7 +27,9 @@ Es wird nur geschrieben, was sich geändert hat. Ein Fehler wird beim nächsten 
 ## Noch nicht auf Hardware belegt
 
 - Das Schreiben der LEDs überhaupt (belegt ist nur das Lesen der Kennung).
-- Die **Schachtzuordnung**: Schacht n ist die SATA-Platte am ATA-Port ataN (Schacht 2 ist ata2, ein leerer Schacht 1 verschiebt sie nicht), wie im Unraid-Plugin. Auf dem DXP2800 noch nicht mit „Identifizieren“ bestätigt; die Seite Laufwerksstatus zeigt den Port.
+- Die **Schachtzuordnung**: Schacht n ist die SATA-Platte am ATA-Port ataN (Schacht 2 ist ata2, ein leerer Schacht 1 verschiebt sie nicht), wie im Unraid-Plugin. Auf dem DXP2800 mit „Identifizieren“ bestätigt: der richtige Schacht blinkt; die Seite Laufwerksstatus zeigt den Port.
 - Blinken und Atmen: die Zeiten werden auf die Mindestwerte der UGREEN-Treiber angehoben.
 
-Fehlt: Identifizieren einzelner Schächte, Warnungen aus Proxmox, das Signal beim Herunterfahren (Original: `internal/led/ledctl`, siehe [porting-plan.md](porting-plan.md)).
+- Das **Signal beim Herunterfahren und Neustart** (Seite „Benachrichtigungen & Herunterfahren“): die Power-LED blinkt oder atmet in einer wählbaren Farbe (Standard orange, aus), wenn das System wirklich herunterfährt oder neu startet (der Dienst fragt `systemctl`, ein bloßer Neustart des Dienstes zählt nicht). Der Nachtmodus gilt weiter; „Testen“ zeigt das Signal 6 Sekunden. Noch nicht auf dem Gerät bestätigt.
+
+Fehlt: Warnungen aus Proxmox (Original: `internal/led/ledctl`, siehe [porting-plan.md](porting-plan.md)).

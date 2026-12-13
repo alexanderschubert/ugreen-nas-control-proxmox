@@ -36,10 +36,11 @@ Verglichen mit der Oberfläche des Unraid-Plugins (Seitenleiste „Cockpit, Lüf
 | LED-Übersicht | ◐ | Farbe, Effekt Statisch/Atmen/Blinken/Aus, Netzwerk-LED nach Geschwindigkeit, Vorschau. Es fehlen: Helligkeit je LED, Effekte Regenbogen und Temperatur samt Geschwindigkeit und Richtung, Netzwerk-LED nur Link oder Verkehr, Test-Knopf |
 | Laufwerksstatus | ◐ | Tabelle, Identifizieren, Legende da; es fehlen SMART-Warnungen, Standby-Optionen, Anzeige bei Scrub/Resilver (ZFS), Fehlerfarbe, Blinken bei Aktivität |
 | Nachtmodus | ✓ | |
-| Hinweise und Herunterfahren | ○ | Power-LED bei offenen Meldungen (PBS-Aufgabenfehler) und beim Herunterfahren |
+| Herunterfahren und Neustart | ✓ | Signal der Power-LED, Testen; noch nicht auf dem Gerät bestätigt |
+| Hinweise | ◐ | Meldungen an Proxmox (Lüfter steht, Notfall) als Mail an root, siehe [notifications.md](notifications.md); fehlt: Power-LED bei offenen Meldungen (PBS-Aufgabenfehler) |
 | Frontpanel | ○ | Tasten und Signalton |
-| Einstellungen | ○ | Einheit °C/°F, Sprache, Einschalten nach Stromausfall, MQTT |
-| Rückmeldung | ✓ | |
+| Einstellungen | ◐ | Lüftersteuerung, Farbschema, Einheit °C/°F da; es fehlen Sprache, Einschalten nach Stromausfall, MQTT |
+| Feedback | ✓ | |
 | Über | ✓ | Aktualisierung und Kanal (stable/next) sind dazugekommen |
 | Sprachen | ○ | sieben Sprachen, jetzt nur Deutsch |
 | MQTT | ○ | Status an Home Assistant, nur lesen |

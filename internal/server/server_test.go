@@ -188,9 +188,13 @@ func TestUserOf(t *testing.T) {
 func TestSelfTest(t *testing.T) {
 	pbs := fakeProxmox(t, "PBS%3Aroot%40pam%3A6575AB%3A%3Asig")
 	defer pbs.Close()
-	a := &Auth{Kind: "pbs", API: pbs.URL}
+	logged := 0
+	a := &Auth{Kind: "pbs", API: pbs.URL, Logf: func(string, ...any) { logged++ }}
 	if err := a.SelfTest(); err != nil {
 		t.Errorf("a proper API must pass: %v", err)
+	}
+	if logged != 0 {
+		t.Errorf("the made-up ticket of the self test is refused on purpose and not logged: %d lines", logged)
 	}
 	open := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("{}")) }))
 	defer open.Close()
@@ -344,8 +348,8 @@ func TestHistoryRoute(t *testing.T) {
 		return r
 	}
 	h1, h24 := get("?range=1h"), get("?range=24h")
-	if len(h1.Samples) == 0 || len(h1.Samples) > 360 || len(h24.Samples) == 0 || len(h24.Samples) > 360 {
-		t.Errorf("both ranges give up to 360 points: %d %d", len(h1.Samples), len(h24.Samples))
+	if len(h1.Samples) == 0 || len(h1.Samples) > 360 || len(h24.Samples) == 0 || len(h24.Samples) > 1440 {
+		t.Errorf("the hour gives up to 360 points, the day up to 1440: %d %d", len(h1.Samples), len(h24.Samples))
 	}
 	if h24.Samples[0].T >= h1.Samples[0].T {
 		t.Errorf("24 hours reach further back than one hour")
@@ -368,6 +372,14 @@ func TestSampleFollowsTheDecision(t *testing.T) {
 	s := Sample(Demo{Start: time.Now()}, config.Default(), time.Now())
 	if s.CPU == nil || s.Disk == nil || s.Target == nil || s.Driver == "" {
 		t.Errorf("a sample of the demo has temperatures, a target and a driver: %+v", s)
+	}
+}
+
+func TestSampleInBiosMode(t *testing.T) {
+	c := config.Default()
+	c.Mode = "bios"
+	if s := Sample(Demo{Start: time.Now()}, c, time.Now()); s.Driver != "bios" {
+		t.Errorf("in BIOS mode the BIOS drives the fan: %q", s.Driver)
 	}
 }
 

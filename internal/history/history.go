@@ -15,12 +15,13 @@ type Sample struct {
 	RPM    *int     `json:"rpm"`
 	Duty   *int     `json:"duty"`   // percent the fan runs at
 	Target *int     `json:"target"` // percent the curve asks for
-	Driver string   `json:"driver"` // what drives the curve: cpu, disk, emergency or empty
+	Driver string   `json:"driver"` // what drives the curve: cpu, hdd|ssd|nvme:<dev> (the hottest drive), disk, emergency or empty
 }
 
 // Result is the answer to a query: when the recording began and the samples, thinned to a number a chart can draw.
 type Result struct {
 	Since   int64    `json:"since"`
+	Now     int64    `json:"now"` // the end of the window; the chart's time axis ends here
 	Samples []Sample `json:"samples"`
 }
 
@@ -59,7 +60,7 @@ func (r *Recorder) Query(window time.Duration, now time.Time, points int) Result
 			in = append(in, s)
 		}
 	}
-	res := Result{Since: r.since, Samples: []Sample{}}
+	res := Result{Since: r.since, Now: now.Unix(), Samples: []Sample{}}
 	if len(in) == 0 {
 		return res
 	}

@@ -8,8 +8,8 @@ const ico = (name) => `<span class="unc-ico">${U.icon(name)}</span>`;
 const VIEWS = [
   ['Cockpit', [['overview', 'Übersicht', 'home', 'Gehäuse, Kühlung und Temperaturen auf einen Blick.'], ['case', 'Gehäuse', 'box', 'Die Laufwerke im Einzelnen, die Rückseite und der Innenraum.'], ['sensors', 'Sensoren', 'thermo', 'Temperaturen, Platten und der Lüfterchip.']]],
   ['Lüfter', [['fans', 'Lüfter', 'curve', 'Modus und Kurve. Gespeichert wird mit „Speichern“ unten.'], ['history', 'Verlauf', 'activity', 'Was der Lüfter getan hat und welche Temperatur ihn gesteuert hat.'], ['safety', 'Sicherheit', 'shield', 'Grenzen, die immer vor den Kurven gelten (nicht im BIOS-Modus).']]],
-  ['LEDs', [['leds', 'LED-Übersicht', 'bulb', 'Farben, Effekte und Laufwerksstatus der Front-LEDs.'], ['drives', 'Laufwerksstatus', 'drives', 'Welche Platte in welchem Schacht steckt und was die LED dazu zeigt.'], ['night', 'Nachtmodus', 'clock', 'Die LEDs zu festen Zeiten dimmen oder ausschalten.']]],
-  ['System', [['feedback', 'Rückmeldung', 'chat', 'Sag, was auf deinem Gerät funktioniert, und schick die Daten in wenigen Klicks.'], ['about', 'Über', 'info', 'Was der Dienst erkannt hat.']]],
+  ['LEDs', [['leds', 'LED-Übersicht', 'bulb', 'Farben, Effekte und Laufwerksstatus der Front-LEDs.'], ['drives', 'Laufwerksstatus', 'drives', 'Welche Platte in welchem Schacht steckt und was die LED dazu zeigt.'], ['ledsys', 'Benachrichtigungen & Herunterfahren', 'bell', 'Das Signal der Power-LED beim Herunterfahren und Neustart.'], ['night', 'Nachtmodus', 'clock', 'Die LEDs zu festen Zeiten dimmen oder ausschalten.']]],
+  ['System', [['settings', 'Einstellungen', 'gear', 'Lüftersteuerung, Meldungen an Proxmox, Farbschema und Temperatureinheit.'], ['feedback', 'Feedback', 'chat', 'Sag, was auf deinem Gerät funktioniert, und schick die Daten in wenigen Klicks.'], ['about', 'Über', 'info', 'Was der Dienst erkannt hat.']]],
 ];
 const MODES = [['bios', 'BIOS', 'bios', 'Feste Werte, keine Regelung'], ['quiet', 'Leise', 'leaf', 'Zurückhaltend, ab 20 %'], ['standard', 'Standard', 'gauge', 'Ausgewogen, ab 25 %'],
   ['performance', 'Leistung', 'flame', 'Kühler, lauter, ab 35 %'], ['full', 'Volle Drehzahl', 'max', 'Immer 100 %'], ['custom', 'Eigene Kurve', 'pen', 'Deine eigenen Kurven']];
@@ -26,12 +26,23 @@ const PLATFORMS = { pbs: ['PBS', 'Proxmox Backup Server', 'PBS'], pve: ['PVE', '
 const DRAWINGS = { DXP2800: { rear: (hw) => U.rear2800Html(hw, 'LAN 2.5G'), inside: (hw) => U.inside2800gtHtml(hw) } };
 
 let status = null, cfg = null, view = 'overview';
-const dirty = { fan: false, led: false };
+const dirty = { fan: false, led: false, notify: false };
 const built = {};
 
 const shortCpu = (n) => String(n || '').replace(/\((R|TM)\)/gi, '').replace(/\bCPU\b/g, '').replace(/@\s*[\d.]+\s*GHz/i, '').replace(/\s+/g, ' ').trim();
 const ramText = (mb) => (mb >= 1024 ? Math.round(mb / 1024) + ' GB' : mb + ' MB');
 const fmt = (v, unit) => (v == null ? '–' : Math.round(v) + ' ' + unit);
+// Temperature unit of the display (the curve, the limits and what is saved stay in °C): °C or °F, optionally both; kept in the browser
+// and shared with the tile of the web interface, which is on the same address.
+let tUnit = 'c', tBoth = false;
+try { tUnit = localStorage.getItem('ugreen-unit') === 'f' ? 'f' : 'c'; tBoth = localStorage.getItem('ugreen-unit-both') === '1'; } catch (e) { /* private mode */ }
+const tConv = (c, u) => (u === 'f' ? c * 9 / 5 + 32 : c);
+const tSign = () => (tUnit === 'f' ? '°F' : '°C');
+function tDeg(c, dec) {
+  if (c == null) return '–';
+  const one = (u) => { const v = tConv(c, u); return (dec ? (Math.round(v * 10) / 10).toString().replace('.', ',') : Math.round(v)) + ' ' + (u === 'f' ? '°F' : '°C'); };
+  return tBoth ? `${one(tUnit)} (${one(tUnit === 'f' ? 'c' : 'f')})` : one(tUnit);
+}
 const range = (id, min, max, value, unit) => U.rangeField({ id, min, max, value, unit });
 const fill = (el) => el.style.setProperty('--fill', ((el.value - el.min) / (el.max - el.min)) * 100 + '%');
 const card = (title, ico, body, actions) => `<article class="unc-card">${U.cardHead(title, { ico, actions })}${body}</article>`;
@@ -79,6 +90,7 @@ function applyTheme() {
   const t = themePref === 'auto' ? (lightMq.matches ? 'light' : 'dark') : themePref;
   $('unc').dataset.theme = t;
   $('theme').textContent = { auto: 'Auto', light: 'Hell', dark: 'Dunkel' }[themePref];
+  if ($('set-theme')) $('set-theme').value = themePref;
   $('theme').title = 'Darstellung: ' + { auto: 'wie das System', light: 'immer hell', dark: 'immer dunkel' }[themePref];
 }
 
@@ -107,9 +119,6 @@ function buildViews() {
        <article class="unc-card">${U.cardHead('Lüfterchip IT8613E', { ico: 'fan' })}<div class="unc-table-wrap"><table class="unc-table" id="t-mon"><thead><tr><th>Anschluss</th><th>U/min</th><th>Leistung</th><th>Modus</th><th>Hinweis</th></tr></thead><tbody></tbody></table></div><p class="unc-muted" id="mon-note"></p><div id="t-temps"></div></article>
      </section>`,
     `<section class="unc-view" data-view="fans">
-       <article class="unc-card">${U.cardHead('Lüftersteuerung', { ico: 'gear' })}
-         ${U.switchRow({ id: 'ctl-on', title: 'Lüftersteuerung dieses Dienstes einschalten', hint: '', hintId: 'ctl-state' })}
-         <p class="unc-note" id="ctl-na" hidden>Für dieses Gerät gibt es keine Lüftersteuerung. Sie setzt eine bestätigte Verdrahtung voraus.</p></article>
        <article class="unc-card" id="fan-main">
          <div class="unc-fantiles" id="fan-tiles"></div>
          <h3>Lüftermodus</h3>
@@ -125,12 +134,10 @@ function buildViews() {
          <p><button type="button" class="led-link" data-nav-go="safety">Notfall-Grenzen: Seite Sicherheit</button></p></article>
      </section>`,
     `<section class="unc-view" data-view="history">
-       <article class="unc-card">${U.cardHead('Lüfterverlauf', { ico: 'activity', actions: '<span class="hist-range" id="hist-range"><button type="button" class="unc-btn small primary" data-range="1h">1 Stunde</button><button type="button" class="unc-btn small" data-range="24h">24 Stunden</button></span>' })}
-         <p class="unc-muted hist-note" id="hist-note"></p>
-         <div class="hist-legend"><b>Gesteuert von</b><span><i class="sw" style="background:#a78bfa"></i>CPU</span><span><i class="sw" style="background:#3b82f6"></i>Platten</span><span><i class="sw" style="background:#ef4444"></i>Notfall</span>
-           <b>Temperatur °C</b><span><i class="ln"></i>Eingang, der den Lüfter steuert</span><span><i class="ln dash" style="--c:#a78bfa"></i>CPU</span><span><i class="ln dash" style="--c:#3b82f6"></i>Heißeste Platte</span></div>
-         <div class="hist-card"><div class="hist-head"><strong>Gehäuselüfter</strong><span class="unc-muted" id="hist-now"></span></div><div id="hist-driver"></div><div id="hist-charts"></div></div>
-         <details class="hist-table"><summary>Als Tabelle anzeigen</summary><div class="unc-table-wrap"><table class="unc-table"><thead><tr><th>Zeit</th><th>Drehzahl %</th><th>U/min</th><th>CPU °C</th><th>Platte °C</th><th>Gesteuert von</th></tr></thead><tbody id="hist-rows"></tbody></table></div></details></article>
+       <article class="unc-card unc-hist">${U.cardHead('Lüfterverlauf', { ico: 'activity', actions: '<div class="unc-hist-range" id="hist-range" role="group" aria-label="Zeitraum"><button type="button" data-range="1h" aria-pressed="true">1 Stunde</button><button type="button" data-range="24h" aria-pressed="false">24 Stunden</button></div>' })}
+         <p class="unc-muted unc-hist-note" id="hist-note"></p>
+         <div class="unc-hist-legend" id="hist-legend"></div>
+         <div class="unc-hist-body" id="hist-body"></div></article>
      </section>`,
     `<section class="unc-view" data-view="safety">
        <article class="unc-card">${U.cardHead('Notfall: alle Lüfter auf 100 %', { ico: 'shield' })}
@@ -172,14 +179,24 @@ function buildViews() {
          </div></div>
      </section>`,
     `<section class="unc-view" data-view="drives">
-       <article class="unc-card">${U.cardHead('Zuordnung und Status', { ico: 'drives' })}
+       <article class="unc-card">${U.cardHead('Zuordnung & Status', { ico: 'drives' })}
          <p class="unc-muted">Welche Platte in welchem Schacht steckt und was die LED des Schachts zeigt. „Identifizieren“ lässt die LED eines Schachts 30 Sekunden weiß blinken.</p>
-         <p class="unc-note is-warn" id="bay-hint">Schacht n ist der SATA-Anschluss ataN (wie im Unraid-Plugin; die Zeile unter dem Namen zeigt den Anschluss). Für dieses Modell ist das noch nicht mit „Identifizieren“ bestätigt. Kontrolliere sie mit „Identifizieren“: Blinkt der richtige Schacht?</p>
-         <div class="led-bays-list" id="bay-list"></div></article>
+         <p class="unc-note is-warn" id="bay-hint"></p>
+         <div class="bay-grid" id="bay-list"></div></article>
        <article class="unc-card">${U.cardHead('Statusanzeige', { ico: 'bulb' })}
          <p class="unc-muted">Im Statusmodus zeigt die LED eines Schachts:</p>
          <div class="legend" id="bay-legend"></div>
-         <p class="unc-muted">Warnschwellen: gelb ab 45 °C, rot ab der Platten-Grenze (<span id="bay-limit">55</span> °C, unter Lüfter einstellbar). Optionen wie SMART-Warnungen oder Blinken bei Plattenaktivität gibt es noch nicht.</p></article>
+         <p class="unc-muted">Warnschwellen: gelb ab ${tDeg(45)}, rot ab der Platten-Grenze (<span id="bay-limit">55</span>, unter Lüfter einstellbar). Optionen wie SMART-Warnungen oder Blinken bei Plattenaktivität gibt es noch nicht.</p></article>
+     </section>`,
+    `<section class="unc-view" data-view="ledsys">
+         <article class="unc-card">${U.cardHead('Herunterfahren und Neustart', { ico: 'power' })}
+           <p class="unc-muted">Die Power-LED zeigt, dass das NAS herunterfährt oder neu startet: ab dem Moment, in dem der Dienst beendet wird, bis das Gerät aus ist oder wieder hochfährt.</p>
+           ${U.switchRow({ id: 'sd-on', title: 'Beim Herunterfahren und Neustart signalisieren', hint: 'Gilt nur, wenn das NAS wirklich herunterfährt oder neu startet, nicht beim bloßen Neustart des Dienstes (zum Beispiel bei einer Aktualisierung). Der Nachtmodus gilt weiter. Setzt eingeschaltete LED-Steuerung voraus.' })}
+           <div class="led-row"><span class="led-name">Farbe</span><span class="led-color"><input type="color" id="sd-color" value="#ff8c00" aria-label="Farbe des Signals"><input type="text" class="led-hex" id="sd-hex" value="#FF8C00" maxlength="7" spellcheck="false" aria-label="Farbe des Signals als Hexwert"></span></div>
+           <div class="led-row"><span class="led-name">Darstellung</span><select id="sd-effect" aria-label="Darstellung des Signals"><option value="blink">Blinken</option><option value="breath">Atmen</option></select></div>
+           <div class="ctl-row">${U.btn({ label: 'Testen (6 Sekunden)', ico: 'bulb', attrs: 'id="sd-test"' })}${U.btn({ label: 'Speichern', ico: 'check', tone: 'primary', attrs: 'id="save-sd"' })}<span id="msg-sd" role="status"></span></div></article>
+       <article class="unc-card">${U.cardHead('Benachrichtigungen', { ico: 'bell' })}
+         <p class="unc-muted">Die Power-LED soll bei offenen Meldungen von Proxmox blinken. Das gibt es noch nicht.</p></article>
      </section>`,
     `<section class="unc-view" data-view="night">
        <article class="unc-card">${U.cardHead('Nachtmodus', { ico: 'clock' })}
@@ -193,8 +210,32 @@ function buildViews() {
          </div>
          <div class="ctl-row">${U.btn({ label: 'Speichern', ico: 'check', tone: 'primary', attrs: 'id="save-night"' })}<span id="msg-night" role="status"></span></div></article>
      </section>`,
+    `<section class="unc-view" data-view="settings">
+       <article class="unc-card">${U.cardHead('Lüftersteuerung', { ico: 'fan' })}
+         ${U.switchRow({ id: 'ctl-on', title: 'Lüftersteuerung dieses Dienstes einschalten', hint: '', hintId: 'ctl-state' })}
+         <p class="unc-note">Ausschalten, wenn ein anderes Programm die Lüfter steuert. Dann fasst dieser Dienst den Lüfter-Chip nicht an, und die Lüfter bekommen die Automatik des Chips zurück. Die Kurve stellst du unter Lüfter ein.</p>
+         <p class="unc-note" id="ctl-na" hidden>Für dieses Gerät gibt es keine Lüftersteuerung. Sie setzt eine bestätigte Verdrahtung voraus.</p></article>
+       <article class="unc-card">${U.cardHead('Meldungen an Proxmox', { ico: 'bell' })}
+         <p class="unc-muted">Der Dienst kann Proxmox etwas melden, zum Beispiel wenn ein Lüfter steht. Er schickt dazu eine Mail an root; Proxmox macht daraus eine Benachrichtigung vom Typ <b>system-mail</b> und leitet sie über deine Matcher und Ziele weiter (Mail, Gotify, Webhook). Der Betreff beginnt mit „UGREEN NAS Control:“, daran kannst du einen Matcher festmachen.</p>
+         ${U.switchRow({ id: 'nt-on', title: 'Meldungen an Proxmox senden', hint: 'Setzt voraus, dass Proxmox Mails und Benachrichtigungen verschicken kann (Postfix mit Relay oder ein Ziel unter Benachrichtigungen).' })}
+         ${U.switchRow({ id: 'nt-stall', title: 'Wenn ein Lüfter steht', hint: 'Ein angesteuerter Lüfter meldet 0 U/min. Höchstens eine Meldung alle 10 Minuten.' })}
+         ${U.switchRow({ id: 'nt-emg', title: 'Wenn eine Notfall-Grenze erreicht ist', hint: 'Die Lüfter laufen mit voller Drehzahl, weil die CPU oder eine Platte die Grenze erreicht hat oder die CPU-Temperatur nicht lesbar ist.' })}
+         <div class="ctl-row">${U.btn({ label: 'Testnachricht senden', ico: 'bell', attrs: 'id="nt-test"' })}${U.btn({ label: 'Speichern', ico: 'check', tone: 'primary', attrs: 'id="nt-save"' })}<span id="msg-nt" role="status"></span></div></article>
+       <article class="unc-card">${U.cardHead('Oberfläche', { ico: 'gear' })}
+         <div class="unc-form">
+           <label for="set-theme">Farbschema</label>
+           <select id="set-theme"><option value="auto">Wie System</option><option value="dark">Dunkel</option><option value="light">Hell</option></select>
+         </div>
+         <p class="unc-note">„Wie System“ richtet sich nach dem Farbschema deines Browsers oder Betriebssystems (hell oder dunkel). Die Wahl gilt in diesem Browser, auch für die Kachel im Dashboard.</p>
+         <div class="unc-form">
+           <label for="set-unit">Temperatureinheit</label>
+           <select id="set-unit"><option value="c">Celsius (°C)</option><option value="f">Fahrenheit (°F)</option></select>
+         </div>
+         ${U.switchRow({ id: 'set-both', title: 'Beide Einheiten anzeigen', hint: 'Zeigt die andere Einheit in Klammern dazu, zum Beispiel 53 °C (127 °F). Die Kachel im Dashboard und die Zeichnungen zeigen nur eine Einheit.' })}
+         <p class="unc-note">Nur die Anzeige ändert sich. Lüfterkurven und Grenzwerte gibst du weiter in °C ein, gespeichert wird ebenfalls °C. Die Wahl gilt in diesem Browser.</p></article>
+     </section>`,
     `<section class="unc-view" data-view="feedback">
-       <article class="unc-card">${U.cardHead('Rückmeldung', { ico: 'chat' })}
+       <article class="unc-card">${U.cardHead('Feedback', { ico: 'chat' })}
          <h3><span class="fb-n">1.</span> Dein Gerät</h3>
          <p class="unc-muted" id="fb-intro"></p>
          <div class="fb-items" id="fb-items"></div>
@@ -300,8 +341,8 @@ function updateOverview(s) {
 
   const hot = (s.disks || []).reduce((m, d) => (d.temp_c != null && (m == null || d.temp_c > m) ? d.temp_c : m), null);
   const row = (l, v, cls) => `<div class="kv ${cls || ''}"><span>${l}</span><b>${v}</b></div>`;
-  $('compute').innerHTML = row('Prozessor', fmt(s.cpu_c, '°C')) + row('Heißeste Platte', fmt(hot, '°C')) +
-    (s.disks || []).map((d) => row('/dev/' + d.dev, d.standby ? 'Standby' : fmt(d.temp_c, '°C'), 'sub')).join('');
+  $('compute').innerHTML = row('Prozessor', tDeg(s.cpu_c)) + row('Heißeste Platte', tDeg(hot)) +
+    (s.disks || []).map((d) => row('/dev/' + d.dev, d.standby ? 'Standby' : tDeg(d.temp_c), 'sub')).join('');
   const hwm = s.hardware || {}, modules = hwm.memory || [], filled = modules.filter((m) => m.size_mb > 0);
   const ramMb = filled.reduce((n, m) => n + m.size_mb, 0), mt = filled[0] && (filled[0].configured_mt || filled[0].speed_mt);
   $('cpuinfo').innerHTML = `<p class="unc-ov-main">${ico('chip')}<strong>${esc(shortCpu(hwm.cpu) || 'Prozessor unbekannt')}</strong>${hwm.threads ? ` <span class="unc-muted">${hwm.threads} Threads</span>` : ''}</p>` +
@@ -309,7 +350,7 @@ function updateOverview(s) {
       <span class="unc-dimms">${modules.map((m) => `<span class="${m.size_mb ? '' : 'empty'}">${m.size_mb ? ramText(m.size_mb) : '–'}</span>`).join('')}</span>${mt ? `<span class="unc-muted">${mt} MT/s</span>` : ''}</p>`
       : '<p class="unc-empty">Die Speichermodule sind nicht lesbar (der Dienst braucht Root-Rechte und SMBIOS).</p>');
   const net = hwm.net || [];
-  const nicTemp = (t) => `<b class="unc-t ${t >= 85 ? 'hot' : t >= 70 ? 'warm' : 'ok'}">${Math.round(t)} °C</b>`;
+  const nicTemp = (t) => `<b class="unc-t ${t >= 85 ? 'hot' : t >= 70 ? 'warm' : 'ok'}">${tDeg(t)}</b>`;
   $('netinfo').innerHTML = net.length ? net.map((n) => `<div class="kv"><span>${esc(n.name)}</span><b>${n.link ? (n.speed_mbit >= 1000 ? String(n.speed_mbit / 1000).replace('.', ',') + ' Gbit/s' : n.speed_mbit + ' Mbit/s') : 'kein Link'}${n.temp_c != null && n.link ? ' &nbsp;' + nicTemp(n.temp_c) : ''}</b></div>`).join('') : '<p class="unc-empty">Kein Netzwerkanschluss erkannt.</p>';
 }
 
@@ -334,7 +375,7 @@ function updateCase(s) {
 }
 
 function driveCard(b) {
-  const t = b.standby ? '<span class="unc-t na">Standby</span>' : b.temp == null ? '<span class="unc-t na">–</span>' : `<b class="unc-t ${b.temp >= 55 ? 'hot' : b.temp >= 45 ? 'warm' : 'ok'}">${Math.round(b.temp)} °C</b>`;
+  const t = b.standby ? '<span class="unc-t na">Standby</span>' : b.temp == null ? '<span class="unc-t na">–</span>' : `<b class="unc-t ${b.temp >= 55 ? 'hot' : b.temp >= 45 ? 'warm' : 'ok'}">${tDeg(b.temp)}</b>`;
   const size = b.size_bytes ? (b.size_bytes >= 1e12 ? Math.round(b.size_bytes / 1e12) + ' TB' : Math.round(b.size_bytes / 1e9) + ' GB') : '';
   return `<div class="unc-dcard"><div class="d-top"><b class="d-bay">${String(b.bay).padStart(2, '0')}</b>${U.pill({ text: b.role || b.device || '–' })}</div>
     <div class="d-main"><div class="d-pic ${b.hdd ? 'hdd' : 'ssd'}">${b.hdd ? U.DRIVE_HDD_SVG : U.DRIVE_SSD_SVG}</div>
@@ -343,7 +384,7 @@ function driveCard(b) {
 }
 
 const TEMP_AT = { cpu: [70, 85], disk: [45, 55], nvme: [60, 75], other: [60, 80] };
-const tempB = (t, kind) => (t == null ? '<b class="unc-t na">–</b>' : `<b class="unc-t ${t >= TEMP_AT[kind][1] ? 'hot' : t >= TEMP_AT[kind][0] ? 'warm' : 'ok'}">${Math.round(t)} °C</b>`);
+const tempB = (t, kind) => (t == null ? '<b class="unc-t na">–</b>' : `<b class="unc-t ${t >= TEMP_AT[kind][1] ? 'hot' : t >= TEMP_AT[kind][0] ? 'warm' : 'ok'}">${tDeg(t)}</b>`);
 const snRow = (ico, name, sub, right) => `<div class="sn-row"><span class="sn-ico">${ico}</span><div class="sn-name"><strong>${name}</strong><small class="unc-muted">${sub}</small></div><div class="sn-val">${right}</div></div>`;
 const snRead = (label, v, kind) => `<span class="sn-read"><small>${esc(label)}</small>${tempB(v, kind)}</span>`;
 
@@ -373,7 +414,7 @@ function updateSensors(s) {
   $('t-mon').tBodies[0].innerHTML = m && m.fans ? m.fans.map((f) => `<tr><td>${f.header}</td><td>${f.rpm || '–'}</td><td>${f.duty_pct == null ? '–' : f.duty_pct + ' %'}</td><td>${f.auto == null ? '–' : f.auto ? 'automatisch' : 'manuell'}</td><td>${f.note ? 'kein PWM-Ausgang bekannt' : f.confirmed ? (f.rpm ? 'Lüfter dreht' : 'kein Lüfter erkannt') : 'im Unraid-Plugin noch unbestätigt'}</td></tr>`).join('') : '';
   $('mon-note').textContent = m ? (m.error || '') : 'Der Lüfterchip wird nur gelesen, wenn der Dienst mit -monitor läuft.';
   const temps = (m && m.temps) || [];
-  $('t-temps').innerHTML = temps.length ? '<h3>Chip-Eingänge</h3>' + temps.map((t, i) => `<div class="kv"><span>Eingang ${i + 1}</span><b>${t == null ? '–' : t + ' °C'}</b></div>`).join('') : '';
+  $('t-temps').innerHTML = temps.length ? '<h3>Chip-Eingänge</h3>' + temps.map((t, i) => `<div class="kv"><span>Eingang ${i + 1}</span><b>${t == null ? '–' : tDeg(t)}</b></div>`).join('') : '';
 }
 
 const CH = { x0: 56, x1: 586, y0: 14, y1: 226, t0: 20, t1: 100 };
@@ -482,6 +523,8 @@ function colorRow(label, keys, icon) {
     <button type="button" class="unc-btn is-icon" data-reset="${keys.join(',')}" title="Auf Standard zurücksetzen" aria-label="${esc(label)} auf Standard zurücksetzen"><span class="unc-ico">${U.icon('reset')}</span></button></div>`;
 }
 
+// the signal of the power LED at shutdown: switched off, orange and blinking until the page is told otherwise
+const shutdownCfg = () => { const l = cfg.led; l.shutdown = l.shutdown || {}; const sd = l.shutdown; sd.enabled = !!sd.enabled; sd.effect = sd.effect === 'breath' ? 'breath' : 'blink'; sd.color = hexOk(sd.color || '') ? sd.color.toLowerCase() : '#ff8c00'; return sd; };
 const speedCfg = () => { const l = cfg.led; l.speed = l.speed || { enabled: false, colors: {} }; l.speed.colors = l.speed.colors || {}; return l.speed; };
 const speedColor = (step) => { const c = speedCfg().colors[step]; return hexOk(c || '') ? c.toLowerCase() : SPEED_DEFAULT[step]; };
 const linkSpeed = () => ((status && status.hardware && status.hardware.net) || []).reduce((m, n) => (n.link && n.speed_mbit > m ? n.speed_mbit : m), 0);
@@ -497,6 +540,14 @@ function effectTiles(keys, id) {
   const cur = ledOf(keys[0]).effect;
   const same = keys.every((k) => ledOf(k).effect === cur);
   $(id).innerHTML = EFFECTS.map(([e, n, i, sub]) => `<button type="button" class="unc-effect ${same && cur === e ? 'active' : ''}" data-fx="${e}" data-keys="${keys.join(',')}" aria-pressed="${same && cur === e}">${U.icon(i)}<strong>${n}</strong><small>${sub}</small></button>`).join('');
+}
+
+// the messages to Proxmox: three switches, saved with their own button
+const notifyCfg = () => { const n = cfg.notify = cfg.notify || {}; n.enabled = !!n.enabled; n.stall = n.stall !== false; n.emergency = n.emergency !== false; return n; };
+function buildNotifyForm() {
+  const n = notifyCfg();
+  $('nt-on').checked = n.enabled; $('nt-stall').checked = n.stall; $('nt-emg').checked = n.emergency;
+  for (const id of ['nt-stall', 'nt-emg']) $(id).closest('.unc-switch-row').style.opacity = n.enabled ? '' : '.55';
 }
 
 function buildLedForm() {
@@ -515,9 +566,12 @@ function buildLedForm() {
   $('led-drives').innerHTML = colorRow('Alle Schächte', bays, `<span class="unc-ico">${U.icon('drives')}</span>`);
   $('led-bays').innerHTML = bayNames().map(([k, n]) => colorRow(n, [k])).join('');
   $('led-drive-note').innerHTML = manual ? 'Die Laufwerks-LEDs sind von Hand eingestellt. <button type="button" class="led-link" data-mode-go="status">Laufwerksstatus anzeigen</button>'
-    : 'Die Laufwerks-LEDs folgen dem Laufwerksstatus: grün, gelb ab 45 °C, rot ab der Platten-Grenze, gedimmt im Standby, aus ohne Platte. Hier stellst du die Farbe des Normalzustands ein. <button type="button" class="led-link" data-mode-go="manual">Manuell einstellen</button>';
+    : 'Die Laufwerks-LEDs folgen dem Laufwerksstatus: grün, gelb ab ' + tDeg(45) + ', rot ab der Platten-Grenze, gedimmt im Standby, aus ohne Platte. Hier stellst du die Farbe des Normalzustands ein. <button type="button" class="led-link" data-mode-go="manual">Manuell einstellen</button>';
   $('fx-drv-wrap').hidden = !manual;
   if (manual) effectTiles(bays, 'fx-drv');
+  const sd = shutdownCfg();
+  $('sd-on').checked = sd.enabled; $('sd-effect').value = sd.effect;
+  $('sd-color').value = sd.color; $('sd-hex').value = sd.color.toUpperCase(); $('sd-hex').classList.remove('bad');
   const n = l.night;
   $('night-on').checked = n.enabled;
   const hours = Array.from({ length: 24 }, (_, h) => `<option value="${h}">${String(h).padStart(2, '0')}:00</option>`).join('');
@@ -576,47 +630,212 @@ function updateLeds(s) {
   const now = $('led-speed-now'), mbit = linkSpeed();
   now.hidden = !speedCfg().enabled;
   now.textContent = mbit ? `Aktuelle Verbindung: ${speedName(mbit)}.` : 'Die Verbindungsgeschwindigkeit ist gerade nicht lesbar.';
+  if (!dirty.notify && built.notify !== JSON.stringify(cfg.notify)) { built.notify = JSON.stringify(cfg.notify); buildNotifyForm(); }
   if (!dirty.led && built.led !== JSON.stringify(cfg.led)) { built.led = JSON.stringify(cfg.led); buildLedForm(); }
   else paintPreview();
 }
 
-const LEGEND = [['#2e9d4f', 'Grün', 'Platte läuft, Temperatur in Ordnung (die Farbe stellst du unter LED-Übersicht ein)'], ['#e0a000', 'Gelb', 'Platte ab 45 °C'], ['#d9352b', 'Rot', 'Platte an oder über der Platten-Grenze'],
+// models whose bay order was checked with "Identifizieren" on the device
+const BAYS_CONFIRMED = ['DXP2800'];
+const BAY_HINT = 'Schacht n ist der SATA-Anschluss ataN (die erste Zeile unter dem Schacht zeigt den Anschluss). Für dieses Modell ist das noch nicht mit „Identifizieren“ bestätigt. Kontrolliere sie mit „Identifizieren“: Blinkt der richtige Schacht?';
+const LEGEND = [['#2e9d4f', 'Grün', 'Platte läuft, Temperatur in Ordnung (die Farbe stellst du unter LED-Übersicht ein)'], ['#e0a000', 'Gelb', 'Platte ab ' + tDeg(45)], ['#d9352b', 'Rot', 'Platte an oder über der Platten-Grenze'],
   ['#2e9d4f66', 'Gedimmt', 'Platte im Standby'], ['#3d444c', 'Aus', 'kein Laufwerk im Schacht']];
 
 function updateDrives(s) {
   const hw = s.hardware, st = s.led;
   const bays = (hw && hw.bays) || [];
-  $('bay-limit').textContent = (s.config.limits && s.config.limits.disk) || 55;
+  $('bay-limit').textContent = tDeg((s.config.limits && s.config.limits.disk) || 55);
   $('bay-legend').innerHTML = LEGEND.map(([c, n, t]) => `<div class="legend-row"><i style="background:${c}"></i><b>${n}</b><span>${t}</span></div>`).join('');
   const ident = (st && st.identify) || {};
   const canId = !!(st && st.enabled);
   const key = JSON.stringify([bays, ident, canId, st && st.looks]);
   if (built.drives === key) return;
   built.drives = key;
+  const confirmed = BAYS_CONFIRMED.includes(s.model);
   $('bay-hint').hidden = !bays.length;
+  $('bay-hint').classList.toggle('is-warn', !confirmed);
+  $('bay-hint').textContent = confirmed ? 'Schacht n ist der SATA-Anschluss ataN (die erste Zeile unter dem Schacht zeigt den Anschluss). Für dieses Modell ist die Zuordnung mit „Identifizieren“ bestätigt.' : BAY_HINT;
   if (!bays.length) { $('bay-list').innerHTML = '<p class="unc-empty">Keine Schächte erkannt.</p>'; return; }
   $('bay-list').innerHTML = bays.map((b) => {
     const led = 'disk' + b.bay, look = (st && st.looks && st.looks[led]) || '', color = look.startsWith('#') ? look.split(' ')[0] : '#3d444c';
     const left = ident[led];
-    const state = !b.present ? U.pill({ text: 'leer' }) : b.standby ? U.pill({ text: 'Standby' }) : b.temp == null ? U.pill({ text: 'läuft' })
-      : b.temp >= ((s.config.limits && s.config.limits.disk) || 55) ? U.pill({ tone: 'bad', text: Math.round(b.temp) + ' °C, zu heiß' }) : b.temp >= 45 ? U.pill({ tone: 'warn', text: Math.round(b.temp) + ' °C, warm' }) : U.pill({ tone: 'ok', text: Math.round(b.temp) + ' °C' });
-    const size = b.size_bytes ? (b.size_bytes >= 1e12 ? Math.round(b.size_bytes / 1e12) + ' TB' : Math.round(b.size_bytes / 1e9) + ' GB') : '';
+    const limit = (s.config.limits && s.config.limits.disk) || 55;
+    const state = !b.present ? U.pill({ text: 'leer' }) : b.temp != null && !b.standby && b.temp >= limit ? U.pill({ tone: 'bad', text: 'zu heiß' }) : b.temp != null && !b.standby && b.temp >= 45 ? U.pill({ tone: 'warn', text: 'warm' }) : U.pill({ tone: 'ok', text: 'OK' });
     const btn = st && look !== undefined && st.looks && led in st.looks
       ? (left ? U.btn({ label: `Stopp (${left} s)`, ico: 'check', attrs: `data-ident="${led}" data-on="0"` }) : U.btn({ label: 'Identifizieren', ico: 'bulb', attrs: `data-ident="${led}" data-on="1"${canId ? '' : ' disabled title="Schalte erst die LED-Steuerung ein"'}` }))
       : '';
-    return `<div class="bay-row"><b class="d-bay">${String(b.bay).padStart(2, '0')}</b>
-      <span class="bay-disk">${b.present ? `<strong>${esc(b.model || '–')}</strong><small class="unc-muted">${esc([b.device && '/dev/' + b.device, b.ata_port && 'ata' + b.ata_port, size, b.hdd ? 'HDD' : 'SSD'].filter(Boolean).join(' · '))}</small>` : '<span class="unc-muted">kein Laufwerk erkannt</span>'}</span>
+    const cls = !b.present ? ' empty' : b.temp != null && !b.standby && b.temp >= limit ? ' hot' : '';
+    return `<div class="bay-card${cls}">
+      <strong><i class="led-dot${left ? ' fx-blink' : ''}" style="--c:${color}" title="${esc(look || 'LED aus oder nicht gesteuert')}"></i>Schacht ${b.bay}</strong>
+      <small>${b.present ? esc([b.device && '/dev/' + b.device, b.ata_port && 'ata' + b.ata_port].filter(Boolean).join(' · ')) : 'Keine Platte erkannt'}</small>
+      <small>${b.present ? esc(b.serial || '') : ''}</small>
       <span class="bay-state">${state}</span>
-      <span class="bay-led"><i class="led-dot${left ? ' fx-blink' : ''}" style="--c:${color}"></i><small class="unc-muted">${esc(look || 'LED aus oder nicht gesteuert')}</small></span>
-      <span class="bay-act">${btn}</span></div>`;
+      <small>${b.present ? (b.standby ? 'Standby' : b.temp != null ? tDeg(b.temp) : '') : ''}</small>
+      <div class="bay-act">${btn}</div></div>`;
   }).join('');
   if (!canId) $('bay-list').insertAdjacentHTML('beforeend', '<p class="unc-muted led-small">„Identifizieren“ geht nur, wenn die LED-Steuerung eingeschaltet ist (LED-Übersicht).</p>');
 }
 
 // ---------- history ----------
-let histRange = '1h', histAt = 0;
-const DRIVER = { cpu: ['CPU', '#a78bfa'], disk: ['Platten', '#3b82f6'], emergency: ['Notfall', '#ef4444'] };
-const hh = (t) => new Date(t * 1000).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+// Like the fan history of the Unraid plugin: per fan the lane (what drove the speed), speed, rpm and temperatures over the last hour or
+// 24 hours, a crosshair with a tooltip, a legend and a table. The data is the service's memory (api/history).
+let histRange = '1h', histAt = 0, histData = null, histGeom = null, histCross = null, histTable = false;
+const HIST_KINDS = [['cpu', 'CPU'], ['hdd', 'HDD'], ['ssd', 'SSD'], ['nvme', 'NVMe'], ['disk', 'Platten'], ['emergency', 'Notfall'], ['off', 'BIOS'], ['other', 'Sonstiges']];
+const histKind = (d) => { const k = String(d || '').split(':')[0]; return ['cpu', 'disk', 'hdd', 'ssd', 'nvme', 'emergency'].includes(k) ? k : k === 'bios' ? 'off' : 'other'; };
+const histArg = (d) => String(d || '').split(':').slice(1).join(':');
+const HIST_TYPE = { hdd: 'HDD', ssd: 'SSD', nvme: 'NVMe' };
+const histType = (d) => HIST_TYPE[String(d || '').split(':')[0]] || '';
+const histText = (d) => histType(d) ? 'Heißeste Platte: ' + histType(d) + (histArg(d) ? ' (' + histArg(d) + ')' : '') : ({ cpu: 'CPU', disk: 'Platten', emergency: 'Notfall: Grenze erreicht oder CPU-Temperatur nicht lesbar', off: 'BIOS (Dienst regelt nicht)' })[histKind(d)] || '–';
+const histShort = (d) => histType(d) || ({ cpu: 'CPU', disk: 'Platte', emergency: 'Notfall', off: 'BIOS' })[histKind(d)] || '';
+const hh = (t, sec) => new Date(t * 1000).toLocaleTimeString('de-DE', sec ? { hour: '2-digit', minute: '2-digit', second: '2-digit' } : { hour: '2-digit', minute: '2-digit' });
+const hday = (t, sec) => new Date(t * 1000).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' }) + ' ' + hh(t, sec);
+const hdeg = (v) => tDeg(v, 1);
+const hnum = (n) => Math.round(n * 10) / 10;
+// the temperature of the input that drives the fan: the hottest disk or the CPU
+const histInput = (x) => (histKind(x.driver) === 'off' ? null : ['disk', 'hdd', 'ssd', 'nvme'].includes(histKind(x.driver)) ? x.disk : x.cpu);
+
+function histShape(r) {
+  const smp = r.samples || [];
+  const dts = smp.slice(1).map((x, i) => x.t - smp[i].t).filter((d) => d > 0).sort((a, b) => a - b);
+  const step = Math.max(10, dts.length ? dts[dts.length >> 1] : 10);
+  const end = r.now || (smp.length ? smp[smp.length - 1].t : 0);
+  return { smp, step, from: end - (histRange === '1h' ? 3600 : 86400), to: end };
+}
+
+// Polylines of a series: a missing value, or a hole longer than 2.5 steps (the service was not running), breaks the line.
+function histLines(smp, key, step) {
+  const out = []; let line = [], last = -Infinity;
+  for (const x of smp) {
+    const v = typeof key === 'function' ? key(x) : x[key];
+    if (v == null || x.t - last > step * 2.5) { if (line.length) out.push(line); line = []; }
+    last = x.t;
+    if (v != null) line.push([x.t, v]);
+  }
+  if (line.length) out.push(line);
+  return out;
+}
+
+function histRuns(smp, same) {
+  const out = [];
+  smp.forEach((x, i) => { const l = out[out.length - 1]; if (l && same(smp[l.from], x)) l.to = i; else out.push({ from: i, to: i }); });
+  return out;
+}
+
+function histGeometry(W, from, to) {
+  const L = 40, R = 10, span = Math.max(1, to - from);
+  return { W, H: 292, L, R, lane: [4, 22], speed: [48, 114], rpm: [138, 178], temp: [202, 266],
+    x: (t) => L + (Math.min(to, Math.max(from, t)) - from) / span * (W - L - R), time: (x) => from + (x - L) / (W - L - R) * span };
+}
+
+function histChart(d, g) {
+  const { smp, step, from, to } = d, right = g.W - g.R, bottom = g.temp[1];
+  const row = ([a, b], lo, hi) => (v) => b - (v - lo) / (hi - lo) * (b - a);
+  const ySp = row(g.speed, 0, 100);
+  const rpmTop = Math.max(500, Math.ceil(Math.max(0, ...smp.map((x) => x.rpm || 0)) / 500) * 500), yRpm = row(g.rpm, 0, rpmTop);
+  const temps = smp.flatMap((x) => [x.cpu, x.disk]).filter((v) => v != null);
+  const tLo = temps.length ? Math.floor((Math.min(...temps) - 2) / 10) * 10 : 20;
+  const tHi = temps.length ? Math.max(Math.ceil((Math.max(...temps) + 2) / 10) * 10, tLo + 20) : 60;
+  const yT = row(g.temp, tLo, tHi);
+  const pts = (part, y) => part.map((p) => hnum(g.x(p[0])) + ',' + hnum(y(p[1]))).join(' ');
+  const poly = (parts, cls, y) => parts.map((p) => p.length === 1 ? `<circle class="${cls} dot" cx="${hnum(g.x(p[0][0]))}" cy="${hnum(y(p[0][1]))}" r="1.5"/>` : `<polyline class="${cls}" points="${pts(p, y)}"/>`).join('');
+  let o = '';
+  const off = -new Date(to * 1000).getTimezoneOffset() * 60, every = histRange === '1h' ? 600 : 4 * 3600;
+  for (let t = Math.ceil((from + off) / every) * every - off; t <= to; t += every) {
+    const x = g.x(t);
+    o += `<line class="vgrid" x1="${hnum(x)}" x2="${hnum(x)}" y1="${g.speed[0]}" y2="${bottom}"/><text class="axis" x="${hnum(x)}" y="${bottom + 16}" text-anchor="middle">${hh(t)}</text>`;
+  }
+  for (const v of [0, 50, 100]) o += `<line class="grid" x1="${g.L}" x2="${right}" y1="${ySp(v)}" y2="${ySp(v)}"/><text class="axis" x="${g.L - 6}" y="${ySp(v) + 3.5}" text-anchor="end">${v}</text>`;
+  for (const v of [0, rpmTop]) o += `<line class="grid" x1="${g.L}" x2="${right}" y1="${yRpm(v)}" y2="${yRpm(v)}"/><text class="axis" x="${g.L - 6}" y="${yRpm(v) + 3.5}" text-anchor="end">${v}</text>`;
+  for (const v of [tLo, (tLo + tHi) / 2, tHi]) o += `<line class="grid" x1="${g.L}" x2="${right}" y1="${yT(v)}" y2="${yT(v)}"/><text class="axis" x="${g.L - 6}" y="${yT(v) + 3.5}" text-anchor="end">${hnum(tConv(v, tUnit))}</text>`;
+  o += `<text class="rowtitle" x="${g.L}" y="${g.speed[0] - 7}">Drehzahl %</text><text class="rowtitle" x="${g.L}" y="${g.rpm[0] - 7}">U/min</text><text class="rowtitle" x="${g.L}" y="${g.temp[0] - 7}">Temperatur ${tSign()}</text>`;
+  // an emergency shades all rows
+  for (const r of histRuns(smp, (a, b) => histKind(a.driver) === 'emergency' && histKind(b.driver) === 'emergency')) {
+    if (histKind(smp[r.from].driver) !== 'emergency') continue;
+    const x0 = g.x(smp[r.from].t), x1 = g.x(smp[r.to].t + step);
+    o += `<rect class="emergency" x="${hnum(x0)}" y="${g.lane[0]}" width="${hnum(Math.max(2, x1 - x0))}" height="${bottom - g.lane[0]}"/>`;
+  }
+  // lane: the source of each stretch
+  for (const r of histRuns(smp, (a, b) => (a.driver || '') === (b.driver || ''))) {
+    const s = smp[r.from].driver; if (!s) continue;
+    const x0 = g.x(smp[r.from].t), x1 = g.x(smp[r.to].t + step), w = Math.max(1.5, x1 - x0), label = histShort(s);
+    o += `<rect class="band k-${histKind(s)}" x="${hnum(x0)}" y="${g.lane[0]}" width="${hnum(w)}" height="${g.lane[1] - g.lane[0]}" rx="2"/>`;
+    if (w > label.length * 6.4 + 10) o += `<text class="bandtext" x="${hnum(x0 + w / 2)}" y="${(g.lane[0] + g.lane[1]) / 2 + 3.5}" text-anchor="middle">${esc(label)}</text>`;
+  }
+  const duty = histLines(smp, 'duty', step);
+  for (const p of duty) if (p.length > 1) o += `<polygon class="area" points="${hnum(g.x(p[0][0]))},${ySp(0)} ${pts(p, ySp)} ${hnum(g.x(p[p.length - 1][0]))},${ySp(0)}"/>`;
+  o += poly(duty, 'duty', ySp) + poly(histLines(smp, 'rpm', step), 'rpmline', yRpm) + poly(histLines(smp, 'cpu', step), 'ref cpu', yT) + poly(histLines(smp, 'disk', step), 'ref disk', yT) + poly(histLines(smp, histInput, step), 'drive', yT);
+  return o + `<line class="cross" data-cross x1="0" x2="0" y1="${g.lane[0]}" y2="${bottom}" hidden/>`;
+}
+
+function histLegend(smp) {
+  const kinds = new Set(smp.filter((x) => x.driver).map((x) => histKind(x.driver)));
+  const sw = (cls, label) => `<span class="unc-hist-key"><i class="sw ${cls}" aria-hidden="true"></i>${esc(label)}</span>`;
+  const group = (title, items) => (items.length ? `<div class="unc-hist-group"><b>${esc(title)}</b>${items.join('')}</div>` : '');
+  return group('Gesteuert von', HIST_KINDS.filter(([k]) => kinds.has(k)).map(([k, l]) => sw('band k-' + k, l)))
+    + group('Temperatur ' + tSign(), [sw('line', 'Eingang, der den Lüfter steuert'), sw('line ref cpu', 'CPU'), sw('line ref disk', 'Heißeste Platte')]);
+}
+
+function histTip(d, i) {
+  const x = d.smp[i], src = x.driver;
+  return `<div class="tip-time">${esc(hday(x.t, histRange === '1h'))}</div>
+    <div class="tip-row"><span>Drehzahl</span><b>${x.duty == null ? '–' : x.duty + ' %'} · ${x.rpm == null ? '–' : x.rpm} U/min</b></div>
+    <div class="tip-row"><span>Temperatur des Eingangs</span><b>${hdeg(histInput(x))}</b></div>
+    <div class="tip-row"><span>CPU</span><b>${hdeg(x.cpu)}</b></div><div class="tip-row"><span>Heißeste Platte</span><b>${hdeg(x.disk)}</b></div>
+    <div class="tip-by"><span>Gesteuert von</span><b>${src ? `<i class="sw band k-${histKind(src)}" aria-hidden="true"></i>${esc(histText(src))}` : '–'}</b></div>`;
+}
+
+function renderHistory(r) {
+  histData = null;
+  const body = $('hist-body'), d = histShape(r);
+  $('hist-note').textContent = 'Nur im Speicher des Dienstes: es wird nichts auf die Platte geschrieben und der Verlauf beginnt beim Neustart des Dienstes neu.' + (r.since ? ' Aufzeichnung seit ' + hday(r.since) + '.' : '');
+  document.querySelectorAll('#hist-range [data-range]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.range === histRange)));
+  if (d.smp.length < 2) { $('hist-legend').innerHTML = ''; body.innerHTML = '<p class="unc-empty">Noch zu wenige Messwerte. Der Dienst misst alle 10 Sekunden.</p>'; return; }
+  histData = d;
+  const last = d.smp[d.smp.length - 1];
+  const now = `Jetzt ${last.duty == null ? '–' : last.duty + ' %'} · ${last.rpm == null ? '–' : last.rpm + ' U/min'}` + (last.driver ? ` · gesteuert von ${histText(last.driver)}${histInput(last) != null ? ' ' + hdeg(histInput(last)) : ''}` : '');
+  const known = d.smp.map((x) => x.duty).filter((v) => v != null);
+  const summary = `Gehäuselüfter: Drehzahl zwischen ${known.length ? Math.min(...known) : '–'} und ${known.length ? Math.max(...known) : '–'} %, zuletzt ${last.duty == null ? '–' : last.duty} %, von ${hh(Math.max(d.from, d.smp[0].t))} bis ${hh(d.to)}.`;
+  const rows = d.smp.length <= 24 ? d.smp.map((_, i) => i) : Array.from({ length: 24 }, (_, i) => Math.round(i * (d.smp.length - 1) / 23));
+  rows.reverse();
+  $('hist-legend').innerHTML = histLegend(d.smp);
+  const open = body.querySelector('.unc-hist-table')?.open ?? histTable;
+  body.innerHTML = `<section class="unc-hist-fan"><div class="unc-hist-fanhead"><h3>Gehäuselüfter</h3><span class="unc-hist-now">${esc(now)}</span></div>
+      <div class="unc-hist-plot"><svg class="unc-hist-svg" role="img" aria-label="${esc(summary)}"></svg><div class="unc-hist-tip" role="status" hidden></div></div></section>
+    <details class="unc-hist-table"${open ? ' open' : ''}><summary>Als Tabelle anzeigen</summary><table><caption>Gehäuselüfter</caption><thead><tr><th scope="col">Zeit</th><th scope="col">Drehzahl %</th><th scope="col">U/min</th><th scope="col">Temperatur Eingang</th><th scope="col">Gesteuert von</th></tr></thead><tbody>${rows.map((i) => { const x = d.smp[i]; return `<tr><td>${esc(hday(x.t, histRange === '1h'))}</td><td>${x.duty == null ? '–' : x.duty + ' %'}</td><td>${x.rpm == null ? '–' : x.rpm}</td><td>${hdeg(histInput(x))}</td><td>${x.driver ? esc(histText(x.driver)) : '–'}</td></tr>`; }).join('')}</tbody></table></details>`;
+  histPaint();
+}
+
+// Draws the chart at the width of the card (the text keeps its size); needs the card on screen.
+function histPaint() {
+  const d = histData, plot = document.querySelector('#hist-body .unc-hist-plot');
+  if (!d || !plot) return;
+  const g = histGeom = histGeometry(Math.round(plot.clientWidth) || 640, d.from, d.to), svg = plot.querySelector('svg');
+  svg.setAttribute('viewBox', `0 0 ${g.W} ${g.H}`); svg.setAttribute('height', String(g.H));
+  svg.innerHTML = histChart(d, g);
+  if (histCross != null) { const c = svg.querySelector('[data-cross]'); c.setAttribute('x1', histCross); c.setAttribute('x2', histCross); c.removeAttribute('hidden'); }
+}
+
+function histLeave() {
+  histCross = null;
+  const plot = document.querySelector('#hist-body .unc-hist-plot');
+  if (plot) { plot.querySelector('.unc-hist-tip').hidden = true; plot.querySelector('[data-cross]')?.setAttribute('hidden', ''); }
+}
+
+function histHover(e) {
+  const d = histData, g = histGeom, plot = e.target.closest && e.target.closest('.unc-hist-plot');
+  if (!d || !g || !plot) return;
+  const x = e.clientX - plot.getBoundingClientRect().left;
+  if (x < g.L || x > g.W - g.R) return histLeave();
+  const at = g.time(x);
+  let i = 0, best = Infinity;
+  d.smp.forEach((s, k) => { const dist = Math.abs(s.t + d.step / 2 - at); if (dist < best) { best = dist; i = k; } });
+  if (best > d.step * 1.5) return histLeave(); // a hole: nothing was recorded
+  const cx = g.x(d.smp[i].t + d.step / 2), tip = plot.querySelector('.unc-hist-tip'), cross = plot.querySelector('[data-cross]');
+  cross.setAttribute('x1', cx); cross.setAttribute('x2', cx); cross.removeAttribute('hidden'); histCross = cx;
+  tip.innerHTML = histTip(d, i); tip.hidden = false;
+  tip.style.left = g.W - cx > tip.offsetWidth + 24 ? cx + 12 + 'px' : Math.max(0, cx - tip.offsetWidth - 12) + 'px';
+  tip.style.top = Math.max(0, e.clientY - plot.getBoundingClientRect().top - tip.offsetHeight / 2) + 'px';
+}
 
 async function loadHistory() {
   histAt = Date.now();
@@ -625,52 +844,6 @@ async function loadHistory() {
   renderHistory(r);
 }
 
-function renderHistory(r) {
-  const smp = r.samples || [];
-  $('hist-note').textContent = 'Nur im Speicher des Dienstes: es wird nichts auf die Platte geschrieben und der Verlauf beginnt beim Neustart des Dienstes neu.' + (r.since ? ' Aufzeichnung seit ' + new Date(r.since * 1000).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) + '.' : '');
-  document.querySelectorAll('#hist-range [data-range]').forEach((b) => b.classList.toggle('primary', b.dataset.range === histRange));
-  if (smp.length < 2) { $('hist-charts').innerHTML = '<p class="unc-empty">Noch zu wenige Messwerte. Der Dienst misst alle 10 Sekunden.</p>'; $('hist-driver').innerHTML = ''; $('hist-now').textContent = ''; $('hist-rows').innerHTML = ''; return; }
-  const last = smp[smp.length - 1];
-  $('hist-now').textContent = `Jetzt ${last.duty == null ? '–' : last.duty + ' %'} · ${last.rpm == null ? '–' : last.rpm + ' U/min'}${last.driver && DRIVER[last.driver] ? ' · gesteuert von ' + DRIVER[last.driver][0] + ' ' + Math.round(last.driver === 'disk' ? last.disk : last.cpu) + ' °C' : ''}`;
-  const W = 1000, X0 = 52, X1 = 990, t0 = smp[0].t, t1 = smp[smp.length - 1].t, X = (t) => X0 + (t - t0) / Math.max(1, t1 - t0) * (X1 - X0);
-  // who drives the curve, as segments
-  let seg = '', start = 0;
-  for (let i = 1; i <= smp.length; i++) {
-    if (i === smp.length || smp[i].driver !== smp[start].driver) {
-      const d = DRIVER[smp[start].driver];
-      if (d) seg += `<g><rect x="${X(smp[start].t)}" y="0" width="${Math.max(2, X(smp[Math.min(i, smp.length - 1)].t) - X(smp[start].t))}" height="18" rx="3" fill="${d[1]}"/><text x="${(X(smp[start].t) + X(smp[Math.min(i, smp.length - 1)].t)) / 2}" y="13" text-anchor="middle" class="hist-seg">${d[0]}</text></g>`;
-      start = i;
-    }
-  }
-  $('hist-driver').innerHTML = `<svg viewBox="0 0 ${W} 20" class="hist-svg" role="img" aria-label="Gesteuert von">${seg}</svg>`;
-  const ticks = histRange === '1h' ? 600 : 4 * 3600, tickList = [];
-  for (let t = Math.ceil(t0 / ticks) * ticks; t <= t1; t += ticks) tickList.push(t);
-  const panel = (y0, h, title, vals, lines, opt) => {
-    const nums = lines.flatMap((l) => smp.map((x) => x[l.k])).filter((v) => v != null);
-    const lo = opt.min != null ? opt.min : Math.floor(Math.min(...nums, opt.floor == null ? Infinity : opt.floor) / 10) * 10;
-    const hi = opt.max != null ? opt.max : Math.max(Math.ceil(Math.max(...nums, 0) / 10) * 10, lo + 10);
-    const Y = (v) => y0 + h - (v - lo) / (hi - lo) * h;
-    let g = `<text x="${X0}" y="${y0 - 6}" class="hist-ax" text-anchor="start">${title}</text>`;
-    for (const v of [lo, (lo + hi) / 2, hi]) g += `<line x1="${X0}" x2="${X1}" y1="${Y(v)}" y2="${Y(v)}" class="hist-grid"/><text x="${X0 - 8}" y="${Y(v) + 4}" text-anchor="end" class="hist-ax">${Math.round(v)}</text>`;
-    for (const t of tickList) g += `<line x1="${X(t)}" x2="${X(t)}" y1="${y0}" y2="${y0 + h}" class="hist-grid v"/>`;
-    for (const l of lines) {
-      const pts = smp.filter((x) => x[l.k] != null).map((x) => X(x.t).toFixed(1) + ',' + Y(x[l.k]).toFixed(1));
-      if (pts.length < 2) continue;
-      if (l.area) g += `<polygon points="${X0},${y0 + h} ${pts.join(' ')} ${X1},${y0 + h}" fill="${l.c}" opacity=".18"/>`;
-      g += `<polyline points="${pts.join(' ')}" fill="none" stroke="${l.c}" stroke-width="${l.w || 1.6}"${l.dash ? ' stroke-dasharray="5 4"' : ''}/>`;
-    }
-    return g;
-  };
-  const driven = smp.map((x) => Object.assign({}, x, { drv: x.driver === 'disk' ? x.disk : x.cpu }));
-  smp.forEach((x, i) => { x.drv = driven[i].drv; });
-  let svg = `<svg viewBox="0 0 ${W} 372" class="hist-svg" role="img" aria-label="Verlauf von Drehzahl und Temperatur">`;
-  svg += panel(20, 78, 'Drehzahl %', null, [{ k: 'duty', c: '#3b82f6', area: true, w: 1.8 }], { min: 0, max: 100 });
-  svg += panel(130, 70, 'U/min', null, [{ k: 'rpm', c: '#c7ced6', w: 1.4 }], { min: 0 });
-  svg += panel(240, 84, 'Temperatur °C', null, [{ k: 'cpu', c: '#a78bfa', dash: true }, { k: 'disk', c: '#3b82f6', dash: true }, { k: 'drv', c: '#ffffff', w: 2 }], { floor: 30 });
-  for (const t of tickList) svg += `<text x="${X(t)}" y="348" text-anchor="middle" class="hist-ax">${histRange === '1h' ? hh(t) : (new Date(t * 1000).getHours() + ':00')}</text>`;
-  $('hist-charts').innerHTML = svg + '</svg>';
-  $('hist-rows').innerHTML = smp.slice(-80).reverse().map((x) => `<tr><td>${hh(x.t)}</td><td>${x.duty == null ? '–' : x.duty}</td><td>${x.rpm == null ? '–' : x.rpm}</td><td>${x.cpu == null ? '–' : Math.round(x.cpu)}</td><td>${x.disk == null ? '–' : Math.round(x.disk)}</td><td>${x.driver && DRIVER[x.driver] ? DRIVER[x.driver][0] : '–'}</td></tr>`).join('');
-}
 // ---------- feedback ----------
 const FB_ITEMS = [['leds', 'LEDs: Farben und Effekte funktionieren, bei „Identifizieren“ blinkt der richtige Schacht'], ['fan', 'Lüftersteuerung: Modi und Kurven funktionieren, die Lüfter reagieren'], ['case', 'Gehäuseansicht: Vorderseite, Rückseite und Innenraum sehen aus wie mein Gerät'], ['sensors', 'Sensoren: Temperaturen und die Kachel im Dashboard zeigen die richtigen Werte']];
 const FB_ANS = [['ok', 'Funktioniert'], ['bad', 'Funktioniert nicht'], ['none', 'Nicht probiert']];
@@ -701,7 +874,7 @@ function updateFeedbackLink() {
   if (!status) return;
   const lines = FB_ITEMS.map(([k, t]) => `- ${t.split(':')[0]}: ${{ ok: 'funktioniert', bad: 'funktioniert nicht', none: 'nicht probiert' }[fb.ans[k]]}`);
   const body = `**Modell:** ${status.model || 'unbekannt'}\n**Dienst:** ${status.version || '-'}\n**Proxmox:** ${(status.info && status.info.product_version) || '-'} (${status.platform || '-'})\n**Kernel:** ${(status.info && status.info.kernel) || '-'}\n\n## Antworten\n${lines.join('\n')}\n\n## Kommentar\n${$('fb-comment').value || '-'}\n\n## Prüfung\n\`\`\`\n${fb.summary || fbSummary(status)}\n\`\`\`\n`;
-  $('fb-issue').href = 'https://github.com/alexanderschubert/ugreen-nas-control-proxmox/issues/new?title=' + encodeURIComponent('Rückmeldung: ' + (status.model || 'Gerät')) + '&body=' + encodeURIComponent(body);
+  $('fb-issue').href = 'https://github.com/alexanderschubert/ugreen-nas-control-proxmox/issues/new?title=' + encodeURIComponent('Feedback: ' + (status.model || 'Gerät')) + '&body=' + encodeURIComponent(body);
 }
 
 // ---------- updates and channel ----------
@@ -830,6 +1003,11 @@ function bindEvents() {
     applyTheme();
   };
   lightMq.addEventListener('change', applyTheme);
+  $('set-theme').value = themePref; $('set-unit').value = tUnit; $('set-both').checked = tBoth;
+  $('set-theme').onchange = (e) => { themePref = e.target.value; try { localStorage.setItem('ugreen-theme', themePref); } catch (err) { /* private mode */ } applyTheme(); };
+  // a new unit is drawn everywhere by loading the page again (on the same view); the tile reads it itself
+  const unitChanged = () => { try { localStorage.setItem('ugreen-unit', $('set-unit').value); localStorage.setItem('ugreen-unit-both', $('set-both').checked ? '1' : '0'); } catch (err) { /* private mode */ } location.reload(); };
+  $('set-unit').onchange = unitChanged; $('set-both').onchange = unitChanged;
   const toCustom = () => { const from = curveOf(cfg); if (from) cfg.points = from.map(([temp, pct]) => ({ temp, pct })); else if (!cfg.points.length) cfg.points = PRESETS.standard.map(([temp, pct]) => ({ temp, pct })); if (cfg.points.length < 2) cfg.points = [{ temp: 40, pct: 40 }, { temp: 70, pct: 100 }]; };
   $('modes').onclick = (e) => { const b = e.target.closest('[data-mode]'); if (!b) return; if (b.dataset.mode === 'custom') toCustom(); cfg.mode = b.dataset.mode; dirty.fan = true; built.fan = ''; buildFanForm(); };
   $('customize').onclick = () => { toCustom(); cfg.mode = 'custom'; dirty.fan = true; built.fan = ''; buildFanForm(); };
@@ -879,6 +1057,9 @@ function bindEvents() {
     built.drives = ''; poll();
   });
   $('hist-range').onclick = (e) => { const b = e.target.closest('[data-range]'); if (b) { histRange = b.dataset.range; loadHistory(); } };
+  const hb = $('hist-body');
+  hb.addEventListener('pointermove', histHover); hb.addEventListener('pointerdown', histHover); hb.addEventListener('pointerleave', histLeave);
+  if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => { const w = Math.round(document.querySelector('#hist-body .unc-hist-plot')?.clientWidth || 0); if (w && histGeom && w !== histGeom.W) histPaint(); }).observe(hb);
   $('fb-items').addEventListener('click', (e) => { const b = e.target.closest('[data-fb]'); if (!b) return; fb.ans[b.dataset.fb] = b.dataset.a; buildFeedback(); });
   $('fb-comment').addEventListener('input', updateFeedbackLink);
   $('fb-collect').onclick = () => { fb.summary = fbSummary(status); $('fb-pre').textContent = fb.summary; $('fb-pre').hidden = false; $('fb-copyrow').hidden = false; updateFeedbackLink(); };
@@ -919,6 +1100,17 @@ function bindEvents() {
     for (const [k] of LEDS) cfg.led.manual[k] = { color: LED_DEFAULT[k], effect: 'static' };
     cfg.led.speed = { enabled: false, colors: {} }; cfg.led.brightness = 80; dirty.led = true; built.led = ''; buildLedForm();
   };
+  $('sd-on').onchange = (e) => { shutdownCfg().enabled = e.target.checked; touch(); };
+  $('sd-effect').onchange = (e) => { shutdownCfg().effect = e.target.value; touch(); };
+  $('sd-color').oninput = (e) => { shutdownCfg().color = e.target.value.toLowerCase(); $('sd-hex').value = e.target.value.toUpperCase(); touch(); };
+  $('sd-hex').oninput = (e) => { e.target.classList.toggle('bad', !hexOk(e.target.value)); if (hexOk(e.target.value)) { shutdownCfg().color = e.target.value.toLowerCase(); $('sd-color').value = e.target.value.toLowerCase(); touch(); } };
+  $('sd-test').onclick = async () => {
+    const msg = $('msg-sd'), saved = await post(cfg); // like the Unraid plugin: the test uses what is on the page, so it is saved first
+    if (!saved.ok) { msg.textContent = saved.body.error; return; }
+    cfg = saved.body; dirty.led = false; built.led = '';
+    const r = await fetch('api/led/shutdown-test', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+    msg.textContent = r.ok ? 'Die Power-LED zeigt das Signal 6 Sekunden lang' : (await r.json()).error || 'Fehler';
+  };
   $('night-on').onchange = (e) => { cfg.led.night.enabled = e.target.checked; touch(); };
   $('night-from').onchange = (e) => { cfg.led.night.from = +e.target.value; touch(); };
   $('night-to').onchange = (e) => { cfg.led.night.to = +e.target.value; touch(); };
@@ -933,6 +1125,18 @@ function bindEvents() {
   const saveLed = (msg) => async () => { const r = await post(cfg); $(msg).textContent = r.ok ? 'Gespeichert' : r.body.error; if (r.ok) { cfg = r.body; dirty.led = false; built.led = ''; } };
   $('save-led').onclick = saveLed('msg-led');
   $('save-night').onclick = saveLed('msg-night');
+  const ntChange = () => { const n = notifyCfg(); n.enabled = $('nt-on').checked; n.stall = $('nt-stall').checked; n.emergency = $('nt-emg').checked; dirty.notify = true; buildNotifyForm(); };
+  for (const id of ['nt-on', 'nt-stall', 'nt-emg']) $(id).onchange = ntChange;
+  const ntSave = async () => { const r = await post(cfg); if (r.ok) { cfg = r.body; dirty.notify = false; built.notify = ''; } return r; };
+  $('nt-save').onclick = async () => { const r = await ntSave(); $('msg-nt').textContent = r.ok ? 'Gespeichert' : r.body.error; };
+  $('nt-test').onclick = async () => {
+    const msg = $('msg-nt'), saved = await ntSave(); // the test goes out with what is on the page
+    if (!saved.ok) { msg.textContent = saved.body.error; return; }
+    msg.textContent = 'Wird gesendet …';
+    const r = await fetch('api/notify/test', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+    msg.textContent = r.ok ? 'Die Mail an root wurde an Postfix übergeben. Ob sie ankommt, siehst du bei deinem Ziel unter Benachrichtigungen in Proxmox.' : (await r.json()).error || 'Fehler';
+  };
+  $('save-sd').onclick = saveLed('msg-sd');
 }
 
 // ---------- poll ----------
@@ -951,7 +1155,7 @@ async function poll() {
     $('online').textContent = 'Online'; $('online').className = 'unc-pill is-lg is-ok';
     $('demo').hidden = !s.demo;
     if (!cfg) cfg = s.config;
-    if (!dirty.fan && !dirty.led) cfg = s.config;
+    if (!dirty.fan && !dirty.led && !dirty.notify) cfg = s.config;
     if (view === 'history' && Date.now() - histAt > 30000) loadHistory();
     updateOverview(s); updateCase(s); updateSensors(s); updateFans(s); updateLeds(s); updateDrives(s); updateAbout(s);
   } catch (e) { $('online').textContent = 'Offline'; $('online').className = 'unc-pill is-lg is-bad'; }

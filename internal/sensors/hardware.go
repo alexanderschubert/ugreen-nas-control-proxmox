@@ -119,6 +119,7 @@ type Bay struct {
 	Present   bool     `json:"present"`
 	Device    string   `json:"device,omitempty"`
 	Model     string   `json:"model,omitempty"`
+	Serial    string   `json:"serial,omitempty"`
 	SizeBytes int64    `json:"size_bytes,omitempty"`
 	HDD       bool     `json:"hdd"`
 	Role      string   `json:"role,omitempty"`
@@ -178,7 +179,7 @@ func BuildHardware(model string, disks []Disk, order map[string]int, bays int, n
 			continue
 		}
 		if n := order[d.Dev]; n >= 1 && n <= bays {
-			h.Bays[n-1] = Bay{Bay: n, AtaPort: n, Present: true, Device: d.Dev, Model: d.Model, SizeBytes: d.SizeBytes, HDD: d.Rotary, ID: d.Dev, Temp: d.TempC, Standby: d.Standby}
+			h.Bays[n-1] = Bay{Bay: n, AtaPort: n, Present: true, Device: d.Dev, Model: d.Model, Serial: d.Serial, SizeBytes: d.SizeBytes, HDD: d.Rotary, ID: d.Dev, Temp: d.TempC, Standby: d.Standby}
 		}
 	}
 	sort.Slice(nvmes, func(i, j int) bool { return nvmes[i].Dev < nvmes[j].Dev })

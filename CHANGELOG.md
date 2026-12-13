@@ -1,3 +1,22 @@
+## 1.2.0 - 2026-12-13
+
+### Features
+- Drive status: the bay cards show the serial number, the state OK (or warm, too hot, empty) and below it Standby or the temperature, like the plugin.
+- Drive status: one card per bay in a grid, with the LED of the bay, port, drive, state and the Identify button.
+- History: the fan history looks and works like the one of the Unraid plugin, with a lane of what drives the fan (the CPU, the hottest disk by name, or the BIOS when the service does not regulate), crosshair and tooltip, legend, a finer 24 hour view and a table.
+- History: the lane names the kind of the hottest drive (HDD, SSD or NVMe), each with its own colour and legend entry; the device name stays in the tooltip.
+- Settings: the service can report to Proxmox when a fan stands still or an emergency limit is reached (a mail to root that Proxmox turns into a system-mail notification), with a test button.
+- Settings: a new page with the fan control switch, the colour scheme (system, dark, light) and the temperature unit (°C, °F or both); the page, the history and the dashboard tile follow the unit.
+- LEDs: the power LED can signal a shutdown or reboot by blinking or breathing in a colour of your choice, with a test button, like the Unraid plugin.
+
+### Fixes
+- Drive status: on the DXP2800 the bay order is confirmed with Identify, so the page no longer asks to check it.
+- Proxmox Backup Server: the page stays open after a reload and opens again from the menu entry.
+- History: the CPU temperature curve is visible again; the line of the input that drives the fan no longer hides it.
+- The menu entry "Rückmeldung" is now called "Feedback".
+- The start-up self test of the login no longer writes "login check refused a ticket" to the journal; its made-up ticket is refused on purpose.
+- Messages to Proxmox: the test message no longer fails with "getifaddrs: Address family not supported"; the service may now use netlink sockets, which Postfix needs.
+
 ## 1.1.1 - 2026-12-12
 
 ### Fixes

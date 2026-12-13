@@ -52,6 +52,18 @@
         }).show();
     }
 
+    // The page is open when the address names it (#ugreenNasControl) or the entry was clicked, but the panel is not in the content area:
+    // after a reload the interface checks the route before the entry exists, drops it, and a click on the same address does nothing.
+    // The route is then forced once more.
+    function showPage(clicked) {
+        var name = (window.location.hash || '').replace(/^#/, '').split(':')[0];
+        if (!clicked && name !== PATH) { return; }
+        var main = Ext.ComponentQuery.query('mainview')[0];
+        if (!main || main.down(PATH)) { return; }
+        var ctrl = main.getController && main.getController();
+        if (ctrl && ctrl.redirectTo) { ctrl.redirectTo(PATH, true); }
+    }
+
     // A menu entry in the navigation tree, when the tree is there (after the login).
     function addNavigation() {
         var tree = Ext.ComponentQuery.query('navigationtree')[0];
@@ -60,6 +72,10 @@
         if (!root || !root.appendChild) { return false; }
         if (root.findChild && root.findChild('path', PATH, true)) { return true; }
         root.appendChild({ text: TITLE, iconCls: 'fa fa-fw ugreen-nas-icon', path: PATH, leaf: true });
+        tree.on('itemclick', function (view, rec) {
+            if (rec && rec.get && rec.get('path') === PATH) { setTimeout(function () { showPage(true); }, 50); }
+        });
+        showPage(false);
         return true;
     }
 
@@ -140,6 +156,9 @@
             w.setTitle(TITLE + (e.data.text ? ' <span style="opacity:.7;font-weight:normal">' + Ext.String.htmlEncode(String(e.data.text)) + '</span>' : ''));
         }
     });
+
+    // Defined at once, not only by the timer: the route of a reloaded page is checked right at the start.
+    try { define(); } catch (e) { /* the timer tries again */ }
 
     setInterval(function () {
         try { if (define()) { addWidget(); } } catch (e) { if (window.console) { console.warn('ugreen-nas-control-proxmox:', e); } }

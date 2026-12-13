@@ -48,6 +48,8 @@ func Sample(src Source, c config.Config, now time.Time) history.Sample {
 		s.Target = &t
 	}
 	switch r := st.Fan.Reason; {
+	case strings.HasPrefix(r, "BIOS mode"):
+		s.Driver = "bios" // the plugin does not regulate: the BIOS drives the fan
 	case strings.Contains(r, "limit") || strings.Contains(r, "unreadable"):
 		s.Driver = "emergency"
 	case strings.Contains(r, "hottest disk"):
@@ -72,6 +74,9 @@ func DemoHistory(r *history.Recorder, now time.Time) {
 		d := history.Sample{T: t.Unix(), CPU: &cpu, Disk: &disk, Duty: &duty, RPM: &rpm, Target: &duty, Driver: "cpu"}
 		if disk > cpu { // the curve follows the hotter of the two
 			d.Driver = "disk:sda"
+		}
+		if t.Before(now.Add(-21 * time.Hour)) { // the first hours of the invented day the BIOS drove the fan
+			d.Driver, d.Target = "bios", nil
 		}
 		r.Add(d)
 	}

@@ -371,6 +371,14 @@ func TestSampleFollowsTheDecision(t *testing.T) {
 	}
 }
 
+func TestSampleInBiosMode(t *testing.T) {
+	c := config.Default()
+	c.Mode = "bios"
+	if s := Sample(Demo{Start: time.Now()}, c, time.Now()); s.Driver != "bios" {
+		t.Errorf("in BIOS mode the BIOS drives the fan: %q", s.Driver)
+	}
+}
+
 func TestUpdateRoutes(t *testing.T) {
 	ts, _ := newServer(t)
 	defer ts.Close()

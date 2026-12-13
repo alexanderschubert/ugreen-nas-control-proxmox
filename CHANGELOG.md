@@ -1,3 +1,8 @@
+## 1.2.2 - 2026-12-13
+
+### Fixes
+- About page: "Fragen und Austausch" links to the discussions of this repository instead of the ones of the Unraid plugin.
+
 ## 1.2.1 - 2026-12-13
 
 ### Fixes

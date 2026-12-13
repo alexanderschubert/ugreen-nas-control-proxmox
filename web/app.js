@@ -9,7 +9,7 @@ const VIEWS = [
   ['Cockpit', [['overview', 'Übersicht', 'home', 'Gehäuse, Kühlung und Temperaturen auf einen Blick.'], ['case', 'Gehäuse', 'box', 'Die Laufwerke im Einzelnen, die Rückseite und der Innenraum.'], ['sensors', 'Sensoren', 'thermo', 'Temperaturen, Platten und der Lüfterchip.']]],
   ['Lüfter', [['fans', 'Lüfter', 'curve', 'Modus und Kurve. Gespeichert wird mit „Speichern“ unten.'], ['history', 'Verlauf', 'activity', 'Was der Lüfter getan hat und welche Temperatur ihn gesteuert hat.'], ['safety', 'Sicherheit', 'shield', 'Grenzen, die immer vor den Kurven gelten (nicht im BIOS-Modus).']]],
   ['LEDs', [['leds', 'LED-Übersicht', 'bulb', 'Farben, Effekte und Laufwerksstatus der Front-LEDs.'], ['drives', 'Laufwerksstatus', 'drives', 'Welche Platte in welchem Schacht steckt und was die LED dazu zeigt.'], ['night', 'Nachtmodus', 'clock', 'Die LEDs zu festen Zeiten dimmen oder ausschalten.']]],
-  ['System', [['feedback', 'Rückmeldung', 'chat', 'Sag, was auf deinem Gerät funktioniert, und schick die Daten in wenigen Klicks.'], ['about', 'Über', 'info', 'Was der Dienst erkannt hat.']]],
+  ['System', [['feedback', 'Feedback', 'chat', 'Sag, was auf deinem Gerät funktioniert, und schick die Daten in wenigen Klicks.'], ['about', 'Über', 'info', 'Was der Dienst erkannt hat.']]],
 ];
 const MODES = [['bios', 'BIOS', 'bios', 'Feste Werte, keine Regelung'], ['quiet', 'Leise', 'leaf', 'Zurückhaltend, ab 20 %'], ['standard', 'Standard', 'gauge', 'Ausgewogen, ab 25 %'],
   ['performance', 'Leistung', 'flame', 'Kühler, lauter, ab 35 %'], ['full', 'Volle Drehzahl', 'max', 'Immer 100 %'], ['custom', 'Eigene Kurve', 'pen', 'Deine eigenen Kurven']];
@@ -194,7 +194,7 @@ function buildViews() {
          <div class="ctl-row">${U.btn({ label: 'Speichern', ico: 'check', tone: 'primary', attrs: 'id="save-night"' })}<span id="msg-night" role="status"></span></div></article>
      </section>`,
     `<section class="unc-view" data-view="feedback">
-       <article class="unc-card">${U.cardHead('Rückmeldung', { ico: 'chat' })}
+       <article class="unc-card">${U.cardHead('Feedback', { ico: 'chat' })}
          <h3><span class="fb-n">1.</span> Dein Gerät</h3>
          <p class="unc-muted" id="fb-intro"></p>
          <div class="fb-items" id="fb-items"></div>
@@ -701,7 +701,7 @@ function updateFeedbackLink() {
   if (!status) return;
   const lines = FB_ITEMS.map(([k, t]) => `- ${t.split(':')[0]}: ${{ ok: 'funktioniert', bad: 'funktioniert nicht', none: 'nicht probiert' }[fb.ans[k]]}`);
   const body = `**Modell:** ${status.model || 'unbekannt'}\n**Dienst:** ${status.version || '-'}\n**Proxmox:** ${(status.info && status.info.product_version) || '-'} (${status.platform || '-'})\n**Kernel:** ${(status.info && status.info.kernel) || '-'}\n\n## Antworten\n${lines.join('\n')}\n\n## Kommentar\n${$('fb-comment').value || '-'}\n\n## Prüfung\n\`\`\`\n${fb.summary || fbSummary(status)}\n\`\`\`\n`;
-  $('fb-issue').href = 'https://github.com/alexanderschubert/ugreen-nas-control-proxmox/issues/new?title=' + encodeURIComponent('Rückmeldung: ' + (status.model || 'Gerät')) + '&body=' + encodeURIComponent(body);
+  $('fb-issue').href = 'https://github.com/alexanderschubert/ugreen-nas-control-proxmox/issues/new?title=' + encodeURIComponent('Feedback: ' + (status.model || 'Gerät')) + '&body=' + encodeURIComponent(body);
 }
 
 // ---------- updates and channel ----------

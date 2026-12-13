@@ -39,7 +39,7 @@ Verglichen mit der Oberfläche des Unraid-Plugins (Seitenleiste „Cockpit, Lüf
 | Hinweise und Herunterfahren | ○ | Power-LED bei offenen Meldungen (PBS-Aufgabenfehler) und beim Herunterfahren |
 | Frontpanel | ○ | Tasten und Signalton |
 | Einstellungen | ○ | Einheit °C/°F, Sprache, Einschalten nach Stromausfall, MQTT |
-| Rückmeldung | ✓ | |
+| Feedback | ✓ | |
 | Über | ✓ | Aktualisierung und Kanal (stable/next) sind dazugekommen |
 | Sprachen | ○ | sieben Sprachen, jetzt nur Deutsch |
 | MQTT | ○ | Status an Home Assistant, nur lesen |

@@ -22,6 +22,7 @@ import (
 	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/history"
 	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/hw"
 	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/led"
+	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/notify"
 	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/regstate"
 	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/sensors"
 	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/server"
@@ -299,7 +300,31 @@ func main() {
 				return exec.CommandContext(ctx, name, args...).CombinedOutput()
 			}}}
 	}
-	srv := &http.Server{Addr: *listen, Handler: server.Handler(src, store, web.Files, server.Options{Demo: *demo, AllowedHosts: hosts, Auth: authCfg, History: rec, Version: version, Updater: upd})}
+	// Messages to Proxmox: a mail to root, which Proxmox turns into a notification of the type system-mail.
+	var notifyFn func(subject, body string) error
+	if *demo {
+		notifyFn = func(string, string) error { return nil }
+	} else {
+		mail := notify.Mail{Bin: sendmailPath(), Run: func(stdin, name string, args ...string) error {
+			cmd := exec.Command(name, args...)
+			cmd.Stdin = strings.NewReader(stdin)
+			if out, err := cmd.CombinedOutput(); err != nil {
+				return fmt.Errorf("%s: %v: %s", name, err, strings.TrimSpace(string(out)))
+			}
+			return nil
+		}}
+		notifyFn = mail.Send
+		w := &notify.Watcher{Send: mail.Send, MinGap: 10 * time.Minute, Log: log.Printf,
+			Settings:  func() notify.Settings { return store.Get().Notify },
+			Stalled:   func() bool { c := src.Control(); return c != nil && c.Stalled },
+			Emergency: func() (bool, string) { return server.FanEmergency(src, store.Get()) }}
+		go func() {
+			for range time.Tick(10 * time.Second) {
+				w.Tick()
+			}
+		}()
+	}
+	srv := &http.Server{Addr: *listen, Handler: server.Handler(src, store, web.Files, server.Options{Demo: *demo, AllowedHosts: hosts, Auth: authCfg, History: rec, Version: version, Updater: upd, Notify: notifyFn})}
 	go func() {
 		<-ctx.Done()
 		sh, cancel := context.WithTimeout(context.Background(), 3*time.Second)
@@ -462,6 +487,19 @@ func startLEDs(ctx context.Context, r sensors.Reader, rl real, names []string, s
 		}
 	}
 	return mgr, signal, nil
+}
+
+// sendmailPath finds sendmail (Postfix provides it on Proxmox); empty when there is none.
+func sendmailPath() string {
+	if p, err := exec.LookPath("sendmail"); err == nil {
+		return p
+	}
+	for _, p := range []string{"/usr/sbin/sendmail", "/usr/lib/sendmail"} {
+		if _, err := os.Stat(p); err == nil {
+			return p
+		}
+	}
+	return ""
 }
 
 func loopback(addr string) bool {

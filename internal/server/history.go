@@ -116,3 +116,9 @@ func (o Options) historyHandler() http.HandlerFunc {
 		write(w, http.StatusOK, o.History.Query(win, time.Now(), points))
 	}
 }
+
+// FanEmergency says whether the fans are held at full speed by an emergency (a limit reached, or the CPU temperature unreadable) and why.
+func FanEmergency(src Source, c config.Config) (bool, string) {
+	st := snapshot(src, c, false)
+	return st.Fan.Emergency, st.Fan.Reason
+}

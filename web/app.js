@@ -9,7 +9,7 @@ const VIEWS = [
   ['Cockpit', [['overview', 'Übersicht', 'home', 'Gehäuse, Kühlung und Temperaturen auf einen Blick.'], ['case', 'Gehäuse', 'box', 'Die Laufwerke im Einzelnen, die Rückseite und der Innenraum.'], ['sensors', 'Sensoren', 'thermo', 'Temperaturen, Platten und der Lüfterchip.']]],
   ['Lüfter', [['fans', 'Lüfter', 'curve', 'Modus und Kurve. Gespeichert wird mit „Speichern“ unten.'], ['history', 'Verlauf', 'activity', 'Was der Lüfter getan hat und welche Temperatur ihn gesteuert hat.'], ['safety', 'Sicherheit', 'shield', 'Grenzen, die immer vor den Kurven gelten (nicht im BIOS-Modus).']]],
   ['LEDs', [['leds', 'LED-Übersicht', 'bulb', 'Farben, Effekte und Laufwerksstatus der Front-LEDs.'], ['drives', 'Laufwerksstatus', 'drives', 'Welche Platte in welchem Schacht steckt und was die LED dazu zeigt.'], ['ledsys', 'Benachrichtigungen & Herunterfahren', 'bell', 'Das Signal der Power-LED beim Herunterfahren und Neustart.'], ['night', 'Nachtmodus', 'clock', 'Die LEDs zu festen Zeiten dimmen oder ausschalten.']]],
-  ['System', [['settings', 'Einstellungen', 'gear', 'Lüftersteuerung, Farbschema und Temperatureinheit.'], ['feedback', 'Feedback', 'chat', 'Sag, was auf deinem Gerät funktioniert, und schick die Daten in wenigen Klicks.'], ['about', 'Über', 'info', 'Was der Dienst erkannt hat.']]],
+  ['System', [['settings', 'Einstellungen', 'gear', 'Lüftersteuerung, Meldungen an Proxmox, Farbschema und Temperatureinheit.'], ['feedback', 'Feedback', 'chat', 'Sag, was auf deinem Gerät funktioniert, und schick die Daten in wenigen Klicks.'], ['about', 'Über', 'info', 'Was der Dienst erkannt hat.']]],
 ];
 const MODES = [['bios', 'BIOS', 'bios', 'Feste Werte, keine Regelung'], ['quiet', 'Leise', 'leaf', 'Zurückhaltend, ab 20 %'], ['standard', 'Standard', 'gauge', 'Ausgewogen, ab 25 %'],
   ['performance', 'Leistung', 'flame', 'Kühler, lauter, ab 35 %'], ['full', 'Volle Drehzahl', 'max', 'Immer 100 %'], ['custom', 'Eigene Kurve', 'pen', 'Deine eigenen Kurven']];
@@ -26,7 +26,7 @@ const PLATFORMS = { pbs: ['PBS', 'Proxmox Backup Server', 'PBS'], pve: ['PVE', '
 const DRAWINGS = { DXP2800: { rear: (hw) => U.rear2800Html(hw, 'LAN 2.5G'), inside: (hw) => U.inside2800gtHtml(hw) } };
 
 let status = null, cfg = null, view = 'overview';
-const dirty = { fan: false, led: false };
+const dirty = { fan: false, led: false, notify: false };
 const built = {};
 
 const shortCpu = (n) => String(n || '').replace(/\((R|TM)\)/gi, '').replace(/\bCPU\b/g, '').replace(/@\s*[\d.]+\s*GHz/i, '').replace(/\s+/g, ' ').trim();
@@ -215,6 +215,12 @@ function buildViews() {
          ${U.switchRow({ id: 'ctl-on', title: 'Lüftersteuerung dieses Dienstes einschalten', hint: '', hintId: 'ctl-state' })}
          <p class="unc-note">Ausschalten, wenn ein anderes Programm die Lüfter steuert. Dann fasst dieser Dienst den Lüfter-Chip nicht an, und die Lüfter bekommen die Automatik des Chips zurück. Die Kurve stellst du unter Lüfter ein.</p>
          <p class="unc-note" id="ctl-na" hidden>Für dieses Gerät gibt es keine Lüftersteuerung. Sie setzt eine bestätigte Verdrahtung voraus.</p></article>
+       <article class="unc-card">${U.cardHead('Meldungen an Proxmox', { ico: 'bell' })}
+         <p class="unc-muted">Der Dienst kann Proxmox etwas melden, zum Beispiel wenn ein Lüfter steht. Er schickt dazu eine Mail an root; Proxmox macht daraus eine Benachrichtigung vom Typ <b>system-mail</b> und leitet sie über deine Matcher und Ziele weiter (Mail, Gotify, Webhook). Der Betreff beginnt mit „UGREEN NAS Control:“, daran kannst du einen Matcher festmachen.</p>
+         ${U.switchRow({ id: 'nt-on', title: 'Meldungen an Proxmox senden', hint: 'Setzt voraus, dass Proxmox Mails und Benachrichtigungen verschicken kann (Postfix mit Relay oder ein Ziel unter Benachrichtigungen).' })}
+         ${U.switchRow({ id: 'nt-stall', title: 'Wenn ein Lüfter steht', hint: 'Ein angesteuerter Lüfter meldet 0 U/min. Höchstens eine Meldung alle 10 Minuten.' })}
+         ${U.switchRow({ id: 'nt-emg', title: 'Wenn eine Notfall-Grenze erreicht ist', hint: 'Die Lüfter laufen mit voller Drehzahl, weil die CPU oder eine Platte die Grenze erreicht hat oder die CPU-Temperatur nicht lesbar ist.' })}
+         <div class="ctl-row">${U.btn({ label: 'Testnachricht senden', ico: 'bell', attrs: 'id="nt-test"' })}${U.btn({ label: 'Speichern', ico: 'check', tone: 'primary', attrs: 'id="nt-save"' })}<span id="msg-nt" role="status"></span></div></article>
        <article class="unc-card">${U.cardHead('Oberfläche', { ico: 'gear' })}
          <div class="unc-form">
            <label for="set-theme">Farbschema</label>
@@ -536,6 +542,14 @@ function effectTiles(keys, id) {
   $(id).innerHTML = EFFECTS.map(([e, n, i, sub]) => `<button type="button" class="unc-effect ${same && cur === e ? 'active' : ''}" data-fx="${e}" data-keys="${keys.join(',')}" aria-pressed="${same && cur === e}">${U.icon(i)}<strong>${n}</strong><small>${sub}</small></button>`).join('');
 }
 
+// the messages to Proxmox: three switches, saved with their own button
+const notifyCfg = () => { const n = cfg.notify = cfg.notify || {}; n.enabled = !!n.enabled; n.stall = n.stall !== false; n.emergency = n.emergency !== false; return n; };
+function buildNotifyForm() {
+  const n = notifyCfg();
+  $('nt-on').checked = n.enabled; $('nt-stall').checked = n.stall; $('nt-emg').checked = n.emergency;
+  for (const id of ['nt-stall', 'nt-emg']) $(id).closest('.unc-switch-row').style.opacity = n.enabled ? '' : '.55';
+}
+
 function buildLedForm() {
   const l = cfg.led, manual = l.mode === 'manual';
   $('led-mode').value = l.mode;
@@ -616,6 +630,7 @@ function updateLeds(s) {
   const now = $('led-speed-now'), mbit = linkSpeed();
   now.hidden = !speedCfg().enabled;
   now.textContent = mbit ? `Aktuelle Verbindung: ${speedName(mbit)}.` : 'Die Verbindungsgeschwindigkeit ist gerade nicht lesbar.';
+  if (!dirty.notify && built.notify !== JSON.stringify(cfg.notify)) { built.notify = JSON.stringify(cfg.notify); buildNotifyForm(); }
   if (!dirty.led && built.led !== JSON.stringify(cfg.led)) { built.led = JSON.stringify(cfg.led); buildLedForm(); }
   else paintPreview();
 }
@@ -1110,6 +1125,17 @@ function bindEvents() {
   const saveLed = (msg) => async () => { const r = await post(cfg); $(msg).textContent = r.ok ? 'Gespeichert' : r.body.error; if (r.ok) { cfg = r.body; dirty.led = false; built.led = ''; } };
   $('save-led').onclick = saveLed('msg-led');
   $('save-night').onclick = saveLed('msg-night');
+  const ntChange = () => { const n = notifyCfg(); n.enabled = $('nt-on').checked; n.stall = $('nt-stall').checked; n.emergency = $('nt-emg').checked; dirty.notify = true; buildNotifyForm(); };
+  for (const id of ['nt-on', 'nt-stall', 'nt-emg']) $(id).onchange = ntChange;
+  const ntSave = async () => { const r = await post(cfg); if (r.ok) { cfg = r.body; dirty.notify = false; built.notify = ''; } return r; };
+  $('nt-save').onclick = async () => { const r = await ntSave(); $('msg-nt').textContent = r.ok ? 'Gespeichert' : r.body.error; };
+  $('nt-test').onclick = async () => {
+    const msg = $('msg-nt'), saved = await ntSave(); // the test goes out with what is on the page
+    if (!saved.ok) { msg.textContent = saved.body.error; return; }
+    msg.textContent = 'Wird gesendet …';
+    const r = await fetch('api/notify/test', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+    msg.textContent = r.ok ? 'Die Mail an root wurde an Postfix übergeben. Ob sie ankommt, siehst du bei deinem Ziel unter Benachrichtigungen in Proxmox.' : (await r.json()).error || 'Fehler';
+  };
   $('save-sd').onclick = saveLed('msg-sd');
 }
 
@@ -1129,7 +1155,7 @@ async function poll() {
     $('online').textContent = 'Online'; $('online').className = 'unc-pill is-lg is-ok';
     $('demo').hidden = !s.demo;
     if (!cfg) cfg = s.config;
-    if (!dirty.fan && !dirty.led) cfg = s.config;
+    if (!dirty.fan && !dirty.led && !dirty.notify) cfg = s.config;
     if (view === 'history' && Date.now() - histAt > 30000) loadHistory();
     updateOverview(s); updateCase(s); updateSensors(s); updateFans(s); updateLeds(s); updateDrives(s); updateAbout(s);
   } catch (e) { $('online').textContent = 'Offline'; $('online').className = 'unc-pill is-lg is-bad'; }

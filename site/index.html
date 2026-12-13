@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UGREEN NAS Control für Proxmox</title>
+<meta name="description" content="Lüfter, LEDs und Laufwerke von UGREEN-NAS unter Proxmox Backup Server und Proxmox VE. Die echte Oberfläche mit Beispieldaten zum Ausprobieren.">
+<link rel="icon" type="image/svg+xml" href="logo.svg">
+<style>
+:root { --bg:#f6f7f9; --surface:#fff; --text:#1c2128; --muted:#5b6571; --line:#dde1e6; --accent:#1f5fcc; --accent-text:#fff; --warn-bg:#fff4e0; --warn-line:#e8b04a; --code:#eef0f3; --ring:#e57000; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg:#14171b; --surface:#1d2127; --text:#e8ebef; --muted:#9aa4af; --line:#2f353d; --accent:#5b9bff; --accent-text:#0b1220; --warn-bg:#2b2416; --warn-line:#8a6a22; --code:#252a31; } }
+:root[data-theme="dark"] { --bg:#14171b; --surface:#1d2127; --text:#e8ebef; --muted:#9aa4af; --line:#2f353d; --accent:#5b9bff; --accent-text:#0b1220; --warn-bg:#2b2416; --warn-line:#8a6a22; --code:#252a31; }
+* { box-sizing: border-box; }
+body { margin:0; background:var(--bg); color:var(--text); font:16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+a { color:var(--accent); }
+.wrap { max-width:1100px; margin:0 auto; padding:0 16px; }
+header.top { border-bottom:1px solid var(--line); background:var(--surface); }
+header.top .wrap { display:flex; align-items:center; gap:12px; min-height:60px; flex-wrap:wrap; }
+.brand { display:flex; align-items:center; gap:10px; font-weight:650; text-decoration:none; color:var(--text); margin-right:auto; }
+.brand img { width:32px; height:32px; }
+.brand-for { color:var(--muted); font-weight:500; }
+.seg { display:inline-flex; border:1px solid var(--line); border-radius:8px; overflow:hidden; }
+.seg button { border:0; background:transparent; color:var(--text); padding:6px 12px; font:inherit; font-size:14px; cursor:pointer; }
+.seg button[aria-pressed="true"] { background:var(--accent); color:var(--accent-text); font-weight:600; }
+.seg button:focus-visible, .btn:focus-visible, a:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+.hero { padding:48px 0 24px; }
+.hero h1 { font-size:clamp(28px, 5vw, 44px); line-height:1.15; margin:0 0 12px; }
+.hero p { max-width:62ch; color:var(--muted); font-size:18px; margin:0 0 20px; }
+.btns { display:flex; gap:12px; flex-wrap:wrap; }
+.btn { display:inline-block; padding:10px 18px; border-radius:8px; border:1px solid var(--line); background:var(--surface); color:var(--text); text-decoration:none; font-weight:600; }
+.btn.primary { background:var(--accent); border-color:var(--accent); color:var(--accent-text); }
+section { padding:28px 0; }
+h2 { font-size:26px; margin:0 0 6px; }
+.lead { color:var(--muted); margin:0 0 16px; max-width:70ch; }
+.frame { border:1px solid var(--line); border-radius:12px; overflow:hidden; background:var(--surface); }
+.frame .bar { display:flex; gap:8px; align-items:center; padding:8px 12px; border-bottom:1px solid var(--line); font-size:14px; color:var(--muted); flex-wrap:wrap; }
+.frame .bar .pill { border:1px solid var(--line); border-radius:99px; padding:1px 10px; color:var(--text); }
+.frame iframe { display:block; width:100%; height:min(80vh, 760px); min-height:520px; border:0; background:var(--bg); }
+.table-wrap { overflow-x:auto; border:1px solid var(--line); border-radius:12px; background:var(--surface); }
+table { border-collapse:collapse; width:100%; min-width:640px; }
+th, td { text-align:left; padding:10px 14px; border-bottom:1px solid var(--line); vertical-align:top; }
+tr:last-child td { border-bottom:0; }
+th { font-size:13px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); }
+.legend { color:var(--muted); font-size:14px; margin:10px 0 0; }
+.dot { display:inline-block; width:12px; height:12px; border-radius:50%; border:2px solid currentColor; vertical-align:-1px; margin-right:8px; }
+.dot.verified { background:currentColor; }
+.dot.reported { background:linear-gradient(90deg, currentColor 50%, transparent 50%); }
+.call { background:var(--warn-bg); border:1px solid var(--warn-line); border-radius:12px; padding:18px 20px; }
+.call h2 { font-size:22px; }
+.call ul { margin:8px 0 14px; padding-left:20px; }
+pre { background:var(--code); border:1px solid var(--line); border-radius:8px; padding:12px 14px; overflow-x:auto; font:14px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; margin:8px 0 0; }
+code { font-family:ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size:.92em; background:var(--code); padding:1px 5px; border-radius:4px; }
+pre code { background:none; padding:0; }
+footer { border-top:1px solid var(--line); padding:24px 0 40px; color:var(--muted); font-size:15px; }
+footer .wrap { display:flex; gap:8px 20px; flex-wrap:wrap; }
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <a class="brand" href="./"><img src="logo.svg" alt=""><span>UGREEN NAS Control <span class="brand-for" data-i18n="brand_for">für Proxmox</span></span></a>
+  <div class="seg" role="group" data-i18n-aria="aria_product" aria-label="Produkt">
+    <button type="button" data-product="pbs" aria-pressed="true">PBS</button>
+    <button type="button" data-product="pve" aria-pressed="false">PVE</button>
+  </div>
+  <div class="seg" role="group" aria-label="Sprache / Language">
+    <button type="button" data-lang="de" aria-pressed="true">DE</button>
+    <button type="button" data-lang="en" aria-pressed="false">EN</button>
+  </div>
+</div></header>
+
+<main class="wrap">
+  <div class="hero">
+    <h1 data-i18n="h1">Lüfter, LEDs und Laufwerke deines UGREEN-NAS unter Proxmox</h1>
+    <p data-i18n="lead">Ein kleiner Dienst für Proxmox Backup Server und Proxmox VE: Temperaturen und Lüfter lesen, die LEDs steuern, den Zustand jedes Schachts sehen. Ohne Kernelmodul. Unten läuft die echte Oberfläche mit Beispieldaten.</p>
+    <div class="btns">
+      <a class="btn primary" href="#demo" data-i18n="try">Live ausprobieren</a>
+      <a class="btn" href="https://github.com/ugreen-nas-control/ugreen-nas-control-proxmox/releases" data-i18n="download">Pakete herunterladen</a>
+    </div>
+  </div>
+
+  <section id="demo">
+    <h2 data-i18n="demo_h">Die Oberfläche ausprobieren</h2>
+    <p class="lead" data-i18n="demo_p">Das ist die echte Seite des Dienstes auf erfundenen Daten eines DXP2800. Klick dich durch: Gehäuse, Lüfter, Verlauf, LEDs, Einstellungen. Änderungen bleiben in deinem Browser, es wird nichts gesendet. Die Oberfläche selbst ist auf Deutsch.</p>
+    <div class="frame">
+      <div class="bar"><span class="pill" data-i18n="sample">Beispieldaten</span><span id="demo-product"></span><a id="demo-open" href="demo/" target="_blank" rel="noopener" style="margin-left:auto" data-i18n="open_full">In eigenem Tab öffnen</a></div>
+      <iframe id="demo-frame" title="UGREEN NAS Control" src="demo/?product=pbs" loading="lazy"></iframe>
+    </div>
+  </section>
+
+  <section id="models">
+    <h2 data-i18n="models_h">Dein Modell, dein Stand</h2>
+    <p class="lead" data-i18n="models_p">Der Dienst läuft auf x86-UGREEN-NAS mit Proxmox Backup Server 4 oder Proxmox VE 9. Die ARM-Modelle können kein Proxmox. Getestet ist bisher nur ein Gerät.</p>
+    <div class="table-wrap"><table>
+      <thead><tr id="models-head"></tr></thead>
+      <tbody id="models-body"></tbody>
+    </table></div>
+    <p class="legend"><span class="dot verified"></span><span data-i18n="leg_verified">auf einem Gerät bestätigt</span> · <span class="dot reported"></span><span data-i18n="leg_reported">auf einem Gerät benutzt und als funktionierend gemeldet</span> · <span class="dot open"></span><span data-i18n="leg_open">noch nicht</span> · <a id="evidence" href="#" data-i18n="evidence">Belege im Testprotokoll</a></p>
+    <p class="legend" data-i18n="pve_note">Proxmox VE ist als Paket gebaut, aber auf keinem Gerät getestet.</p>
+  </section>
+
+  <section id="testers">
+    <div class="call">
+      <h2 data-i18n="call_h">Tester gesucht</h2>
+      <p data-i18n="call_p">Bisher gibt es genau ein Testgerät: einen DXP2800 mit Proxmox Backup Server. Alles andere ist nicht bestätigt. Du kannst helfen, auch mit einem Gerät, das hier noch nicht steht:</p>
+      <ul>
+        <li data-i18n="call_1">Du hast ein anderes UGREEN-Modell mit x86-Prozessor? Lass den Dienst deine Werte lesen und melde, was er findet.</li>
+        <li data-i18n="call_2">Du nutzt Proxmox VE? Dieses Paket ist noch auf keinem Gerät gelaufen.</li>
+        <li data-i18n="call_3">Du hast einen DXP2800 und traust dich an den Lüfterregler oder die LEDs? Das ist der Teil, der am dringendsten bestätigt werden muss.</li>
+      </ul>
+      <p data-i18n="call_cmd">So gehst du vor: Paket installieren und diesen Befehl ausführen, dann die Ausgabe in einem Issue schicken.</p>
+      <pre><code>ugreen-nas-proxmox -probe-once</code></pre>
+      <p class="btns" style="margin-top:14px"><a class="btn primary" href="https://github.com/ugreen-nas-control/ugreen-nas-control-proxmox/issues/new/choose" data-i18n="call_btn">Gerät melden</a> <a class="btn" href="https://github.com/ugreen-nas-control/ugreen-nas-control-proxmox/discussions" data-i18n="ask_btn">Fragen stellen</a></p>
+    </div>
+  </section>
+
+  <section id="install">
+    <h2 data-i18n="inst_h">Installieren</h2>
+    <p class="lead" data-i18n="inst_p">Jedes Release enthält ein Paket je Produkt. Die Einstellungen bleiben bei Updates erhalten. Die Pakete findest du unter Releases, den Namen und die Version siehst du dort.</p>
+    <pre><code id="inst-cmd"></code></pre>
+  </section>
+</main>
+
+<footer><div class="wrap">
+  <a href="https://github.com/ugreen-nas-control/ugreen-nas-control-proxmox">GitHub</a>
+  <a href="https://github.com/ugreen-nas-control/ugreen-nas-control-proxmox/discussions" data-i18n="f_disc">Fragen und Austausch</a>
+  <a href="https://ugreen-nas-control.github.io/ugreen-nas-control/" data-i18n="f_unraid">Du nutzt Unraid? Zum Unraid-Plugin</a>
+  <span data-i18n="f_lic">MIT-Lizenz. Kein offizielles Produkt von UGREEN oder Proxmox.</span>
+</div></footer>
+
+<script>
+(function () {
+  'use strict';
+  var T = {
+    de: {
+      h1: 'Lüfter, LEDs und Laufwerke deines UGREEN-NAS unter Proxmox',
+      lead: 'Ein kleiner Dienst für Proxmox Backup Server und Proxmox VE: Temperaturen und Lüfter lesen, die LEDs steuern, den Zustand jedes Schachts sehen. Ohne Kernelmodul. Unten läuft die echte Oberfläche mit Beispieldaten.',
+      try: 'Live ausprobieren', download: 'Pakete herunterladen',
+      demo_h: 'Die Oberfläche ausprobieren',
+      demo_p: 'Das ist die echte Seite des Dienstes auf erfundenen Daten eines DXP2800. Klick dich durch: Gehäuse, Lüfter, Verlauf, LEDs, Einstellungen. Änderungen bleiben in deinem Browser, es wird nichts gesendet. Die Oberfläche selbst ist auf Deutsch.',
+      sample: 'Beispieldaten', open_full: 'In eigenem Tab öffnen',
+      models_h: 'Dein Modell, dein Stand',
+      models_p: 'Der Dienst läuft auf x86-UGREEN-NAS mit Proxmox Backup Server 4 oder Proxmox VE 9. Die ARM-Modelle können kein Proxmox. Getestet ist bisher nur ein Gerät.',
+      leg_verified: 'auf einem Gerät bestätigt', leg_reported: 'auf einem Gerät benutzt und als funktionierend gemeldet', leg_open: 'noch nicht', evidence: 'Belege im Testprotokoll',
+      pve_note: 'Proxmox VE ist als Paket gebaut, aber auf keinem Gerät getestet.',
+      call_h: 'Tester gesucht',
+      call_p: 'Bisher gibt es genau ein Testgerät: einen DXP2800 mit Proxmox Backup Server. Alles andere ist nicht bestätigt. Du kannst helfen, auch mit einem Gerät, das hier noch nicht steht:',
+      call_1: 'Du hast ein anderes UGREEN-Modell mit x86-Prozessor? Lass den Dienst deine Werte lesen und melde, was er findet.',
+      call_2: 'Du nutzt Proxmox VE? Dieses Paket ist noch auf keinem Gerät gelaufen.',
+      call_3: 'Du hast einen DXP2800 und traust dich an den Lüfterregler oder die LEDs? Das ist der Teil, der am dringendsten bestätigt werden muss.',
+      call_cmd: 'So gehst du vor: Paket installieren und diesen Befehl ausführen, dann die Ausgabe in einem Issue schicken.',
+      call_btn: 'Gerät melden', ask_btn: 'Fragen stellen',
+      inst_h: 'Installieren',
+      inst_p: 'Jedes Release enthält ein Paket je Produkt. Die Einstellungen bleiben bei Updates erhalten. Die Pakete findest du unter Releases, den Namen und die Version siehst du dort.',
+      f_disc: 'Fragen und Austausch', f_unraid: 'Du nutzt Unraid? Zum Unraid-Plugin', f_lic: 'MIT-Lizenz. Kein offizielles Produkt von UGREEN oder Proxmox.',
+      aria_product: 'Produkt', brand_for: 'für Proxmox',
+      col: { model: 'Modell', read: 'Lesen', fan_test: 'Lüftertest', web: 'Webseite', fan_controller: 'Lüfterregler', leds: 'LEDs' },
+      product_pbs: 'Proxmox Backup Server', product_pve: 'Proxmox VE'
+    },
+    en: {
+      h1: 'Fans, LEDs and drives of your UGREEN NAS under Proxmox',
+      lead: 'A small service for Proxmox Backup Server and Proxmox VE: read temperatures and fans, control the LEDs, see the state of every bay. No kernel module. Below is the real interface on sample data.',
+      try: 'Try it live', download: 'Download the packages',
+      demo_h: 'Try the interface',
+      demo_p: 'This is the real page of the service on made-up data of a DXP2800. Click through: case, fans, history, LEDs, settings. Changes stay in your browser, nothing is sent. The interface itself is in German.',
+      sample: 'Sample data', open_full: 'Open in its own tab',
+      models_h: 'Your model, your status',
+      models_p: 'The service runs on x86 UGREEN NAS with Proxmox Backup Server 4 or Proxmox VE 9. The ARM models cannot run Proxmox. So far only one device has been tested.',
+      leg_verified: 'verified on a device', leg_reported: 'used on a device and reported to work', leg_open: 'not yet', evidence: 'Evidence in the test log',
+      pve_note: 'Proxmox VE is built as a package but has not been tested on any device.',
+      call_h: 'Testers wanted',
+      call_p: 'So far there is exactly one test device: a DXP2800 with Proxmox Backup Server. Everything else is unconfirmed. You can help, also with a device that is not listed here:',
+      call_1: 'Do you have another UGREEN model with an x86 CPU? Let the service read your values and report what it finds.',
+      call_2: 'Do you run Proxmox VE? This package has not run on any device yet.',
+      call_3: 'Do you have a DXP2800 and dare to try the fan controller or the LEDs? That is the part that most needs confirmation.',
+      call_cmd: 'How: install the package, run this command and send the output in an issue.',
+      call_btn: 'Report a device', ask_btn: 'Ask a question',
+      inst_h: 'Install',
+      inst_p: 'Every release has one package per product. Your settings are kept on updates. You find the packages under Releases, with name and version.',
+      f_disc: 'Questions and discussion', f_unraid: 'Using Unraid? Go to the Unraid plugin', f_lic: 'MIT licence. Not an official product of UGREEN or Proxmox.',
+      aria_product: 'Product', brand_for: 'for Proxmox',
+      col: { model: 'Model', read: 'Read', fan_test: 'Fan test', web: 'Web page', fan_controller: 'Fan controller', leds: 'LEDs' },
+      product_pbs: 'Proxmox Backup Server', product_pve: 'Proxmox VE'
+    }
+  };
+  var q = new URLSearchParams(location.search);
+  var store = { get: function (k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: function (k, v) { try { localStorage.setItem(k, v); } catch (e) {} } };
+  var lang = q.get('lang') || store.get('unc-lang') || ((navigator.language || 'de').slice(0, 2) === 'en' ? 'en' : 'de');
+  if (!T[lang]) lang = 'de';
+  var product = q.get('product') === 'pve' ? 'pve' : (q.get('product') === 'pbs' ? 'pbs' : (store.get('unc-product') === 'pve' ? 'pve' : 'pbs'));
+  var models = null;
+
+  function $(s) { return document.querySelector(s); }
+  function cell(c, l) {
+    return '<span class="dot ' + c.state + '" aria-hidden="true"></span>' + (c.note[l] || '');
+  }
+  function renderModels() {
+    if (!models) return;
+    var t = T[lang];
+    $('#models-head').innerHTML = '<th>' + t.col.model + '</th>' + models.columns.map(function (c) { return '<th>' + t.col[c] + '</th>'; }).join('');
+    $('#models-body').innerHTML = models.models.map(function (m) {
+      return '<tr><td><strong>' + m.name + '</strong></td>' + models.columns.map(function (c) { return '<td>' + cell(m.status[c], lang) + '</td>'; }).join('') + '</tr>';
+    }).join('');
+    $('#evidence').href = models.evidence;
+  }
+  function render() {
+    var t = T[lang];
+    document.documentElement.lang = lang;
+    document.querySelectorAll('[data-i18n]').forEach(function (e) { if (t[e.dataset.i18n] != null) e.textContent = t[e.dataset.i18n]; });
+    document.querySelectorAll('[data-i18n-aria]').forEach(function (e) { e.setAttribute('aria-label', t[e.dataset.i18nAria]); });
+    document.querySelectorAll('[data-lang]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.lang === lang)); });
+    document.querySelectorAll('[data-product]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.product === product)); });
+    var frame = $('#demo-frame'), src = 'demo/?product=' + product;
+    if (frame.getAttribute('src') !== src) frame.setAttribute('src', src);
+    $('#demo-open').href = src;
+    $('#demo-product').textContent = t['product_' + product];
+    var pkg = 'ugreen-nas-control-' + product + '_<' + (lang === 'en' ? 'version' : 'Version') + '>_amd64.deb';
+    $('#inst-cmd').textContent = '# ' + t['product_' + product] + '\napt install ./' + pkg;
+    renderModels();
+  }
+  document.addEventListener('click', function (e) {
+    var l = e.target.closest('[data-lang]'), p = e.target.closest('[data-product]');
+    if (l) { lang = l.dataset.lang; store.set('unc-lang', lang); render(); }
+    if (p) { product = p.dataset.product; store.set('unc-product', product); render(); }
+  });
+  fetch('models.json').then(function (r) { return r.json(); }).then(function (m) { models = m; renderModels(); }).catch(function () {
+    $('#models-body').innerHTML = '<tr><td>DXP2800</td></tr>';
+  });
+  render();
+})();
+</script>
+</body>
+</html>

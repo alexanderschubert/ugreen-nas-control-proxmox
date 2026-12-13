@@ -10,9 +10,9 @@ import (
 	"regexp"
 	"sync"
 
-	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/curve"
-	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/led"
-	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/notify"
+	"github.com/ugreen-nas-control/ugreen-nas-control-proxmox/internal/curve"
+	"github.com/ugreen-nas-control/ugreen-nas-control-proxmox/internal/led"
+	"github.com/ugreen-nas-control/ugreen-nas-control-proxmox/internal/notify"
 )
 
 // Modes: bios leaves the fans alone; quiet, standard, performance and full use fixed curves; custom uses Points.

@@ -2,7 +2,7 @@ package fantest
 
 import (
 	"context"
-	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/regstate"
+	"github.com/ugreen-nas-control/ugreen-nas-control-proxmox/internal/regstate"
 	"os"
 	"path/filepath"
 	"testing"

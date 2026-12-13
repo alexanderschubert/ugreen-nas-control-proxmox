@@ -1,7 +1,7 @@
 package config
 
 import (
-	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/led"
+	"github.com/ugreen-nas-control/ugreen-nas-control-proxmox/internal/led"
 	"os"
 	"path/filepath"
 	"testing"

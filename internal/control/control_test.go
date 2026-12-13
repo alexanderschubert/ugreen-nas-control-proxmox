@@ -5,9 +5,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/curve"
-	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/regstate"
-	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/sensors"
+	"github.com/ugreen-nas-control/ugreen-nas-control-proxmox/internal/curve"
+	"github.com/ugreen-nas-control/ugreen-nas-control-proxmox/internal/regstate"
+	"github.com/ugreen-nas-control/ugreen-nas-control-proxmox/internal/sensors"
 )
 
 type fakeChip struct {

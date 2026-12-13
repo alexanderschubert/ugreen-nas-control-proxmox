@@ -3,7 +3,7 @@
 The About page can switch the service between two channels, as the Unraid plugin does.
 
 - **stable**: the releases `pbs-vX.Y.Z` and `pve-vX.Y.Z` on GitHub.
-- **next**: the rolling prerelease `next`, built from every push to the branch `next` ([releasing.md](releasing.md#channels)). Not for production.
+- **next**: the rolling prerelease `next-channel`, built from every push to the branch `next` ([releasing.md](releasing.md#channels)). Not for production.
 
 The version of a test build is `X.Y.Z+next.<run>`, newer than the last stable and older than the following one. A local build (`make deb`) is neither.
 
@@ -31,7 +31,7 @@ Only a page that belongs to a version with this display shows it: the update fro
 ## Who may do it
 
 Only a logged-in Proxmox user in `-admin` (default `root@pam`): the switch is a POST, and a service without `-auth` shows the state but installs nothing.
-`-update off` in `UGREEN_ARGS` switches it off completely. `-repo owner/name` changes the repository the updates come from.
+`-update off` in `UGREEN_ARGS` switches it off completely. `-repo owner/name` changes the repository the updates come from; the address before the move (`alexanderschubert/...`) is replaced by the current one.
 
 The trust is in GitHub and the repository owner: the sum comes from the same release as the package. There is no signature yet. Whoever can publish a release of
 the repository can publish a package that the service installs as root when an administrator presses the button.
@@ -46,5 +46,5 @@ over HTTPS, and `systemd-run` and `dpkg` exist (they do on Proxmox). Without tha
 ```bash
 # stable
 apt install ./ugreen-nas-control-pbs_X.Y.Z_amd64.deb
-# next: the same with the package of the prerelease "next"
+# next: the same with the package of the prerelease "next-channel"
 ```

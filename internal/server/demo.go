@@ -6,9 +6,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/control"
-	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/led"
-	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/sensors"
+	"github.com/ugreen-nas-control/ugreen-nas-control-proxmox/internal/control"
+	"github.com/ugreen-nas-control/ugreen-nas-control-proxmox/internal/led"
+	"github.com/ugreen-nas-control/ugreen-nas-control-proxmox/internal/sensors"
 )
 
 // Demo is a Source with made-up numbers that move a little, for trying the page on any machine.

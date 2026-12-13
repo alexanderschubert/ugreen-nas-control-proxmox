@@ -10,12 +10,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/config"
-	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/control"
-	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/curve"
-	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/history"
-	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/led"
-	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/sensors"
+	"github.com/ugreen-nas-control/ugreen-nas-control-proxmox/internal/config"
+	"github.com/ugreen-nas-control/ugreen-nas-control-proxmox/internal/control"
+	"github.com/ugreen-nas-control/ugreen-nas-control-proxmox/internal/curve"
+	"github.com/ugreen-nas-control/ugreen-nas-control-proxmox/internal/history"
+	"github.com/ugreen-nas-control/ugreen-nas-control-proxmox/internal/led"
+	"github.com/ugreen-nas-control/ugreen-nas-control-proxmox/internal/sensors"
 )
 
 // Source is where the numbers come from: the real machine or the demo.

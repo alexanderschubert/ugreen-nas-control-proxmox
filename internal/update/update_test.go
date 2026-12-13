@@ -58,7 +58,7 @@ func newGitHub(t *testing.T) *fakeGitHub {
 			rel("pbs-v1.0.0", false, "ugreen-nas-control-pbs_1.0.0_amd64.deb", 1),
 			rel("pve-v1.1.0", false, "ugreen-nas-control-pve_1.1.0_amd64.deb", 9),
 			rel("pbs-v1.1.0", false, "ugreen-nas-control-pbs_1.1.0_amd64.deb", 8),
-			rel("next", true, "ugreen-nas-control-pbs_1.1.0+next.12_amd64.deb", 10),
+			rel(NextTag, true, "ugreen-nas-control-pbs_1.1.0+next.12_amd64.deb", 10),
 		})
 	})
 	mux.HandleFunc("/dl/SHA256SUMS", func(w http.ResponseWriter, r *http.Request) {
@@ -311,5 +311,18 @@ func TestProgressAndStages(t *testing.T) {
 	os.WriteFile(filepath.Join(c.Dir, "stage"), []byte("restarting\n"), 0o600)
 	if st := m.State(context.Background()); st.Busy != "restarting" {
 		t.Errorf("the script is restarting the service: %+v", st)
+	}
+}
+
+func TestCanonicalRepo(t *testing.T) {
+	for in, want := range map[string]string{
+		LegacyRepo: CurrentRepo,
+		"Alexanderschubert/ugreen-nas-control-proxmox/": CurrentRepo,
+		CurrentRepo:    CurrentRepo,
+		"someone/fork": "someone/fork",
+	} {
+		if got := CanonicalRepo(in); got != want {
+			t.Errorf("CanonicalRepo(%q) = %q, want %q", in, got, want)
+		}
 	}
 }

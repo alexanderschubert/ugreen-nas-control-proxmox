@@ -11,8 +11,8 @@ import (
 	"os"
 	"time"
 
-	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/regstate"
-	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/sensors"
+	"github.com/ugreen-nas-control/ugreen-nas-control-proxmox/internal/regstate"
+	"github.com/ugreen-nas-control/ugreen-nas-control-proxmox/internal/sensors"
 )
 
 // Regs is the monitor of the chip.

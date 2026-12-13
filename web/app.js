@@ -8,7 +8,7 @@ const ico = (name) => `<span class="unc-ico">${U.icon(name)}</span>`;
 const VIEWS = [
   ['Cockpit', [['overview', 'Übersicht', 'home', 'Gehäuse, Kühlung und Temperaturen auf einen Blick.'], ['case', 'Gehäuse', 'box', 'Die Laufwerke im Einzelnen, die Rückseite und der Innenraum.'], ['sensors', 'Sensoren', 'thermo', 'Temperaturen, Platten und der Lüfterchip.']]],
   ['Lüfter', [['fans', 'Lüfter', 'curve', 'Modus und Kurve. Gespeichert wird mit „Speichern“ unten.'], ['history', 'Verlauf', 'activity', 'Was der Lüfter getan hat und welche Temperatur ihn gesteuert hat.'], ['safety', 'Sicherheit', 'shield', 'Grenzen, die immer vor den Kurven gelten (nicht im BIOS-Modus).']]],
-  ['LEDs', [['leds', 'LED-Übersicht', 'bulb', 'Farben, Effekte und Laufwerksstatus der Front-LEDs.'], ['drives', 'Laufwerksstatus', 'drives', 'Welche Platte in welchem Schacht steckt und was die LED dazu zeigt.'], ['night', 'Nachtmodus', 'clock', 'Die LEDs zu festen Zeiten dimmen oder ausschalten.']]],
+  ['LEDs', [['leds', 'LED-Übersicht', 'bulb', 'Farben, Effekte und Laufwerksstatus der Front-LEDs.'], ['drives', 'Laufwerksstatus', 'drives', 'Welche Platte in welchem Schacht steckt und was die LED dazu zeigt.'], ['ledsys', 'Benachrichtigungen & Herunterfahren', 'bell', 'Das Signal der Power-LED beim Herunterfahren und Neustart.'], ['night', 'Nachtmodus', 'clock', 'Die LEDs zu festen Zeiten dimmen oder ausschalten.']]],
   ['System', [['feedback', 'Feedback', 'chat', 'Sag, was auf deinem Gerät funktioniert, und schick die Daten in wenigen Klicks.'], ['about', 'Über', 'info', 'Was der Dienst erkannt hat.']]],
 ];
 const MODES = [['bios', 'BIOS', 'bios', 'Feste Werte, keine Regelung'], ['quiet', 'Leise', 'leaf', 'Zurückhaltend, ab 20 %'], ['standard', 'Standard', 'gauge', 'Ausgewogen, ab 25 %'],
@@ -162,12 +162,6 @@ function buildViews() {
            <div id="led-drives"></div>
            <details class="led-bays"><summary>Einzelne Schächte</summary><div id="led-bays"></div></details>
            <div id="fx-drv-wrap"><h3>Effekt</h3><div class="unc-effects" id="fx-drv"></div></div></article>
-         <article class="unc-card"><h2>Herunterfahren und Neustart</h2>
-           <p class="unc-muted">Die Power-LED zeigt, dass das NAS herunterfährt oder neu startet: ab dem Moment, in dem der Dienst beendet wird, bis das Gerät aus ist oder wieder hochfährt.</p>
-           ${U.switchRow({ id: 'sd-on', title: 'Beim Herunterfahren und Neustart signalisieren', hint: 'Gilt nur, wenn das NAS wirklich herunterfährt oder neu startet, nicht beim bloßen Neustart des Dienstes (zum Beispiel bei einer Aktualisierung). Der Nachtmodus gilt weiter. Setzt eingeschaltete LED-Steuerung voraus.' })}
-           <div class="led-row"><span class="led-name">Farbe</span><span class="led-color"><input type="color" id="sd-color" value="#ff8c00" aria-label="Farbe des Signals"><input type="text" class="led-hex" id="sd-hex" value="#FF8C00" maxlength="7" spellcheck="false" aria-label="Farbe des Signals als Hexwert"></span></div>
-           <div class="led-row"><span class="led-name">Darstellung</span><select id="sd-effect" aria-label="Darstellung des Signals"><option value="blink">Blinken</option><option value="breath">Atmen</option></select></div>
-           <div class="ctl-row">${U.btn({ label: 'Testen (6 Sekunden)', ico: 'bulb', attrs: 'id="sd-test"' })}<span id="msg-sd" role="status"></span></div></article>
          </div><div class="led-col led-side">
          <article class="unc-card"><h2>Vorschau</h2>
            <div class="unc-hero led-preview" id="led-hero"></div>
@@ -184,6 +178,16 @@ function buildViews() {
          <p class="unc-muted">Im Statusmodus zeigt die LED eines Schachts:</p>
          <div class="legend" id="bay-legend"></div>
          <p class="unc-muted">Warnschwellen: gelb ab 45 °C, rot ab der Platten-Grenze (<span id="bay-limit">55</span> °C, unter Lüfter einstellbar). Optionen wie SMART-Warnungen oder Blinken bei Plattenaktivität gibt es noch nicht.</p></article>
+     </section>`,
+    `<section class="unc-view" data-view="ledsys">
+         <article class="unc-card">${U.cardHead('Herunterfahren und Neustart', { ico: 'power' })}
+           <p class="unc-muted">Die Power-LED zeigt, dass das NAS herunterfährt oder neu startet: ab dem Moment, in dem der Dienst beendet wird, bis das Gerät aus ist oder wieder hochfährt.</p>
+           ${U.switchRow({ id: 'sd-on', title: 'Beim Herunterfahren und Neustart signalisieren', hint: 'Gilt nur, wenn das NAS wirklich herunterfährt oder neu startet, nicht beim bloßen Neustart des Dienstes (zum Beispiel bei einer Aktualisierung). Der Nachtmodus gilt weiter. Setzt eingeschaltete LED-Steuerung voraus.' })}
+           <div class="led-row"><span class="led-name">Farbe</span><span class="led-color"><input type="color" id="sd-color" value="#ff8c00" aria-label="Farbe des Signals"><input type="text" class="led-hex" id="sd-hex" value="#FF8C00" maxlength="7" spellcheck="false" aria-label="Farbe des Signals als Hexwert"></span></div>
+           <div class="led-row"><span class="led-name">Darstellung</span><select id="sd-effect" aria-label="Darstellung des Signals"><option value="blink">Blinken</option><option value="breath">Atmen</option></select></div>
+           <div class="ctl-row">${U.btn({ label: 'Testen (6 Sekunden)', ico: 'bulb', attrs: 'id="sd-test"' })}${U.btn({ label: 'Speichern', ico: 'check', tone: 'primary', attrs: 'id="save-sd"' })}<span id="msg-sd" role="status"></span></div></article>
+       <article class="unc-card">${U.cardHead('Benachrichtigungen', { ico: 'bell' })}
+         <p class="unc-muted">Die Power-LED soll bei offenen Meldungen von Proxmox blinken, wie im Unraid-Plugin bei ungelesenen Benachrichtigungen. Das gibt es hier noch nicht.</p></article>
      </section>`,
     `<section class="unc-view" data-view="night">
        <article class="unc-card">${U.cardHead('Nachtmodus', { ico: 'clock' })}
@@ -1066,6 +1070,7 @@ function bindEvents() {
   const saveLed = (msg) => async () => { const r = await post(cfg); $(msg).textContent = r.ok ? 'Gespeichert' : r.body.error; if (r.ok) { cfg = r.body; dirty.led = false; built.led = ''; } };
   $('save-led').onclick = saveLed('msg-led');
   $('save-night').onclick = saveLed('msg-night');
+  $('save-sd').onclick = saveLed('msg-sd');
 }
 
 // ---------- poll ----------

@@ -7,6 +7,7 @@ One line per file.
 | [development.md](development.md) | layout, recipes, testing on a real NAS, adding a write path |
 | [updates.md](updates.md) | the channels stable and next, the switch on the About page, what it installs and who may press it |
 | [releasing.md](releasing.md) | branches, versions, the release flow |
+| [site.md](site.md) | the start page and the demo on GitHub Pages: what is in it, how it is built and published |
 | [controller.md](controller.md) | the fan controller: rules, switching it on, what is missing |
 | [fan-test.md](fan-test.md) | the one-shot fan test and its restore |
 | [leds.md](leds.md) | LED control: frames, modes, what is not confirmed |

@@ -13,7 +13,7 @@ This service is the bridge, for Proxmox Backup Server and Proxmox VE.
 [![Proxmox VE](https://img.shields.io/badge/Proxmox%20VE-9.x%20(untested)-e57000)](#install)
 [![License: MIT](https://img.shields.io/github/license/ugreen-nas-control/ugreen-nas-control-proxmox?color=lightgrey)](LICENSE)
 
-**[Releases](https://github.com/ugreen-nas-control/ugreen-nas-control-proxmox/releases)** · [Install](#install) · [Models](#your-model-your-status) · [Help](#help) · [All docs](docs/README.md)
+**[Releases](https://github.com/ugreen-nas-control/ugreen-nas-control-proxmox/releases)** · [Live demo](https://ugreen-nas-control.github.io/ugreen-nas-control-proxmox/) · [Install](#install) · [Models](#your-model-your-status) · [Help](#help) · [All docs](docs/README.md)
 
 </div>
 

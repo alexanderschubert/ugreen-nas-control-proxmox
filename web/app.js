@@ -249,7 +249,7 @@ function buildViews() {
          <div class="ctl-row" id="fb-copyrow" hidden>${U.btn({ label: 'Kopieren', ico: 'copy', small: true, attrs: 'id="fb-copy"' })}<span id="fb-copied" role="status"></span></div>
          <h3><span class="fb-n">3.</span> Senden</h3>
          <p class="unc-muted">Öffnet ein vorausgefülltes GitHub-Issue. Gesendet wird erst, wenn du es dort abschickst.</p>
-         <div class="ctl-row"><a class="unc-btn primary" id="fb-issue" target="_blank" rel="noopener noreferrer"><span class="unc-ico">${U.icon('check')}</span>GitHub-Issue erstellen</a><a class="unc-btn" href="https://github.com/alexanderschubert/ugreen-nas-control-proxmox/issues/new/choose" target="_blank" rel="noopener noreferrer"><span class="unc-ico">${U.icon('alert')}</span>Problem melden</a></div>
+         <div class="ctl-row"><a class="unc-btn primary" id="fb-issue" target="_blank" rel="noopener noreferrer"><span class="unc-ico">${U.icon('check')}</span>GitHub-Issue erstellen</a><a class="unc-btn" href="https://github.com/ugreen-nas-control/ugreen-nas-control-proxmox/issues/new/choose" target="_blank" rel="noopener noreferrer"><span class="unc-ico">${U.icon('alert')}</span>Problem melden</a></div>
          <p class="unc-note">Im Issue stehen Modell, Dienst-, Proxmox- und Kernelversion, deine Antworten, die Kurzfassung der Prüfung und dein Kommentar. Die vollständigen Daten gehen nur hinaus, wenn du sie selbst einfügst: Sie enthalten keine Seriennummern, IP- oder MAC-Adressen, Rechner- oder Plattennamen.</p></article>
      </section>`,
     `<section class="unc-view" data-view="about">
@@ -259,8 +259,8 @@ function buildViews() {
        <article class="unc-card about-project">
          <div class="about-title"><img src="logo.svg" alt="" width="76" height="76"><div><h2>UGREEN NAS Control für Proxmox</h2><p class="unc-muted">Lüfter- und LED-Steuerung und Systeminfo für UGREEN-NAS unter Proxmox Backup Server und Proxmox VE</p><div class="about-chips" id="about-chips"></div></div></div>
          <div class="about-tiles">
-           <a class="about-tile" href="https://github.com/alexanderschubert/ugreen-nas-control-proxmox" target="_blank" rel="noopener noreferrer"><span class="unc-ico">${U.icon('download')}</span><span><strong>GitHub</strong><small>Quellcode, Releases und Änderungen</small></span></a>
-           <a class="about-tile" href="https://github.com/alexanderschubert/ugreen-nas-control-proxmox/issues/new/choose" target="_blank" rel="noopener noreferrer"><span class="unc-ico">${U.icon('alert')}</span><span><strong>Problem melden</strong><small>Fehler und Modellberichte als Issue</small></span></a>
+           <a class="about-tile" href="https://github.com/ugreen-nas-control/ugreen-nas-control-proxmox" target="_blank" rel="noopener noreferrer"><span class="unc-ico">${U.icon('download')}</span><span><strong>GitHub</strong><small>Quellcode, Releases und Änderungen</small></span></a>
+           <a class="about-tile" href="https://github.com/ugreen-nas-control/ugreen-nas-control-proxmox/issues/new/choose" target="_blank" rel="noopener noreferrer"><span class="unc-ico">${U.icon('alert')}</span><span><strong>Problem melden</strong><small>Fehler und Modellberichte als Issue</small></span></a>
            <a class="about-tile" href="https://github.com/ugreen-nas-control/ugreen-nas-control/discussions" target="_blank" rel="noopener noreferrer"><span class="unc-ico">${U.icon('chat')}</span><span><strong>Fragen und Austausch</strong><small>Diskussionen zum Unraid-Plugin und zu dessen Hardware</small></span></a>
          </div>
          <p class="unc-muted">Hilf dem Projekt: Testberichte und Testgeräte werden gebraucht. Bestätige dein Gerät mit einem Issue.</p>
@@ -874,7 +874,7 @@ function updateFeedbackLink() {
   if (!status) return;
   const lines = FB_ITEMS.map(([k, t]) => `- ${t.split(':')[0]}: ${{ ok: 'funktioniert', bad: 'funktioniert nicht', none: 'nicht probiert' }[fb.ans[k]]}`);
   const body = `**Modell:** ${status.model || 'unbekannt'}\n**Dienst:** ${status.version || '-'}\n**Proxmox:** ${(status.info && status.info.product_version) || '-'} (${status.platform || '-'})\n**Kernel:** ${(status.info && status.info.kernel) || '-'}\n\n## Antworten\n${lines.join('\n')}\n\n## Kommentar\n${$('fb-comment').value || '-'}\n\n## Prüfung\n\`\`\`\n${fb.summary || fbSummary(status)}\n\`\`\`\n`;
-  $('fb-issue').href = 'https://github.com/alexanderschubert/ugreen-nas-control-proxmox/issues/new?title=' + encodeURIComponent('Feedback: ' + (status.model || 'Gerät')) + '&body=' + encodeURIComponent(body);
+  $('fb-issue').href = 'https://github.com/ugreen-nas-control/ugreen-nas-control-proxmox/issues/new?title=' + encodeURIComponent('Feedback: ' + (status.model || 'Gerät')) + '&body=' + encodeURIComponent(body);
 }
 
 // ---------- updates and channel ----------
@@ -973,7 +973,7 @@ function updateAbout(s) {
     (rows ? `<div class="about-status">${rows.map(([n, k, t]) => `<div class="about-srow"><strong>${n}</strong>${U.pill({ tone: STATUS_PILL[k][0], text: STATUS_PILL[k][1] })}<span>${esc(t)}</span></div>`).join('')}</div>`
       : '<p class="unc-note">Für dieses Modell gibt es noch keine Erfahrungswerte: der Dienst liest Werte, schreibt aber nichts. Ein Modellbericht hilft allen Besitzern.</p>') +
     (open.length ? `<p class="unc-note is-warn">Noch nicht bestätigt auf deinem ${esc(s.model)}: ${open.join(', ')}. Zwei Minuten deiner Zeit helfen jedem Besitzer dieses Modells.</p>` : '') +
-    `<div class="ctl-row"><a class="unc-btn primary" href="https://github.com/alexanderschubert/ugreen-nas-control-proxmox/issues/new/choose" target="_blank" rel="noopener noreferrer"><span class="unc-ico">${U.icon('check')}</span>Mein Gerät bestätigen</a><a class="led-link" href="https://github.com/alexanderschubert/ugreen-nas-control-proxmox#your-model-your-status" target="_blank" rel="noopener noreferrer">Alle unterstützten Modelle</a></div>`;
+    `<div class="ctl-row"><a class="unc-btn primary" href="https://github.com/ugreen-nas-control/ugreen-nas-control-proxmox/issues/new/choose" target="_blank" rel="noopener noreferrer"><span class="unc-ico">${U.icon('check')}</span>Mein Gerät bestätigen</a><a class="led-link" href="https://github.com/ugreen-nas-control/ugreen-nas-control-proxmox#your-model-your-status" target="_blank" rel="noopener noreferrer">Alle unterstützten Modelle</a></div>`;
   const filled = (hw.memory || []).filter((m) => m.size_mb > 0), ramMb = filled.reduce((n, m) => n + m.size_mb, 0);
   const kv = (l, v) => (v ? `<span>${l}</span><span>${v}</span>` : '');
   const product = { pbs: 'Proxmox Backup Server', pve: 'Proxmox VE', proxmox: 'Proxmox' }[s.platform];

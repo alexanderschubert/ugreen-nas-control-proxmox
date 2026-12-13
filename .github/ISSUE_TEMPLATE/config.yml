@@ -4,5 +4,5 @@ contact_links:
     url: https://github.com/ugreen-nas-control/ugreen-nas-control
     about: Questions about the Unraid plugin belong there.
   - name: Security problem
-    url: https://github.com/alexanderschubert/ugreen-nas-control-proxmox/security/advisories/new
+    url: https://github.com/ugreen-nas-control/ugreen-nas-control-proxmox/security/advisories/new
     about: Report privately, not as a public issue.

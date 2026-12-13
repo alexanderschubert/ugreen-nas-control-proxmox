@@ -5,7 +5,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/gui"
+	"github.com/ugreen-nas-control/ugreen-nas-control-proxmox/internal/gui"
 )
 
 const (

@@ -9,7 +9,7 @@ const VIEWS = [
   ['Cockpit', [['overview', 'Übersicht', 'home', 'Gehäuse, Kühlung und Temperaturen auf einen Blick.'], ['case', 'Gehäuse', 'box', 'Die Laufwerke im Einzelnen, die Rückseite und der Innenraum.'], ['sensors', 'Sensoren', 'thermo', 'Temperaturen, Platten und der Lüfterchip.']]],
   ['Lüfter', [['fans', 'Lüfter', 'curve', 'Modus und Kurve. Gespeichert wird mit „Speichern“ unten.'], ['history', 'Verlauf', 'activity', 'Was der Lüfter getan hat und welche Temperatur ihn gesteuert hat.'], ['safety', 'Sicherheit', 'shield', 'Grenzen, die immer vor den Kurven gelten (nicht im BIOS-Modus).']]],
   ['LEDs', [['leds', 'LED-Übersicht', 'bulb', 'Farben, Effekte und Laufwerksstatus der Front-LEDs.'], ['drives', 'Laufwerksstatus', 'drives', 'Welche Platte in welchem Schacht steckt und was die LED dazu zeigt.'], ['night', 'Nachtmodus', 'clock', 'Die LEDs zu festen Zeiten dimmen oder ausschalten.']]],
-  ['System', [['feedback', 'Feedback', 'chat', 'Sag, was auf deinem Gerät funktioniert, und schick die Daten in wenigen Klicks.'], ['about', 'Über', 'info', 'Was der Dienst erkannt hat.']]],
+  ['System', [['settings', 'Einstellungen', 'gear', 'Lüftersteuerung, Farbschema und Temperatureinheit.'], ['feedback', 'Feedback', 'chat', 'Sag, was auf deinem Gerät funktioniert, und schick die Daten in wenigen Klicks.'], ['about', 'Über', 'info', 'Was der Dienst erkannt hat.']]],
 ];
 const MODES = [['bios', 'BIOS', 'bios', 'Feste Werte, keine Regelung'], ['quiet', 'Leise', 'leaf', 'Zurückhaltend, ab 20 %'], ['standard', 'Standard', 'gauge', 'Ausgewogen, ab 25 %'],
   ['performance', 'Leistung', 'flame', 'Kühler, lauter, ab 35 %'], ['full', 'Volle Drehzahl', 'max', 'Immer 100 %'], ['custom', 'Eigene Kurve', 'pen', 'Deine eigenen Kurven']];
@@ -32,6 +32,17 @@ const built = {};
 const shortCpu = (n) => String(n || '').replace(/\((R|TM)\)/gi, '').replace(/\bCPU\b/g, '').replace(/@\s*[\d.]+\s*GHz/i, '').replace(/\s+/g, ' ').trim();
 const ramText = (mb) => (mb >= 1024 ? Math.round(mb / 1024) + ' GB' : mb + ' MB');
 const fmt = (v, unit) => (v == null ? '–' : Math.round(v) + ' ' + unit);
+// Temperature unit of the display (the curve, the limits and what is saved stay in °C): °C or °F, optionally both; kept in the browser
+// and shared with the tile of the web interface, which is on the same address.
+let tUnit = 'c', tBoth = false;
+try { tUnit = localStorage.getItem('ugreen-unit') === 'f' ? 'f' : 'c'; tBoth = localStorage.getItem('ugreen-unit-both') === '1'; } catch (e) { /* private mode */ }
+const tConv = (c, u) => (u === 'f' ? c * 9 / 5 + 32 : c);
+const tSign = () => (tUnit === 'f' ? '°F' : '°C');
+function tDeg(c, dec) {
+  if (c == null) return '–';
+  const one = (u) => { const v = tConv(c, u); return (dec ? (Math.round(v * 10) / 10).toString().replace('.', ',') : Math.round(v)) + ' ' + (u === 'f' ? '°F' : '°C'); };
+  return tBoth ? `${one(tUnit)} (${one(tUnit === 'f' ? 'c' : 'f')})` : one(tUnit);
+}
 const range = (id, min, max, value, unit) => U.rangeField({ id, min, max, value, unit });
 const fill = (el) => el.style.setProperty('--fill', ((el.value - el.min) / (el.max - el.min)) * 100 + '%');
 const card = (title, ico, body, actions) => `<article class="unc-card">${U.cardHead(title, { ico, actions })}${body}</article>`;
@@ -79,6 +90,7 @@ function applyTheme() {
   const t = themePref === 'auto' ? (lightMq.matches ? 'light' : 'dark') : themePref;
   $('unc').dataset.theme = t;
   $('theme').textContent = { auto: 'Auto', light: 'Hell', dark: 'Dunkel' }[themePref];
+  if ($('set-theme')) $('set-theme').value = themePref;
   $('theme').title = 'Darstellung: ' + { auto: 'wie das System', light: 'immer hell', dark: 'immer dunkel' }[themePref];
 }
 
@@ -107,9 +119,6 @@ function buildViews() {
        <article class="unc-card">${U.cardHead('Lüfterchip IT8613E', { ico: 'fan' })}<div class="unc-table-wrap"><table class="unc-table" id="t-mon"><thead><tr><th>Anschluss</th><th>U/min</th><th>Leistung</th><th>Modus</th><th>Hinweis</th></tr></thead><tbody></tbody></table></div><p class="unc-muted" id="mon-note"></p><div id="t-temps"></div></article>
      </section>`,
     `<section class="unc-view" data-view="fans">
-       <article class="unc-card">${U.cardHead('Lüftersteuerung', { ico: 'gear' })}
-         ${U.switchRow({ id: 'ctl-on', title: 'Lüftersteuerung dieses Dienstes einschalten', hint: '', hintId: 'ctl-state' })}
-         <p class="unc-note" id="ctl-na" hidden>Für dieses Gerät gibt es keine Lüftersteuerung. Sie setzt eine bestätigte Verdrahtung voraus.</p></article>
        <article class="unc-card" id="fan-main">
          <div class="unc-fantiles" id="fan-tiles"></div>
          <h3>Lüftermodus</h3>
@@ -177,7 +186,7 @@ function buildViews() {
        <article class="unc-card">${U.cardHead('Statusanzeige', { ico: 'bulb' })}
          <p class="unc-muted">Im Statusmodus zeigt die LED eines Schachts:</p>
          <div class="legend" id="bay-legend"></div>
-         <p class="unc-muted">Warnschwellen: gelb ab 45 °C, rot ab der Platten-Grenze (<span id="bay-limit">55</span> °C, unter Lüfter einstellbar). Optionen wie SMART-Warnungen oder Blinken bei Plattenaktivität gibt es noch nicht.</p></article>
+         <p class="unc-muted">Warnschwellen: gelb ab ${tDeg(45)}, rot ab der Platten-Grenze (<span id="bay-limit">55</span>, unter Lüfter einstellbar). Optionen wie SMART-Warnungen oder Blinken bei Plattenaktivität gibt es noch nicht.</p></article>
      </section>`,
     `<section class="unc-view" data-view="night">
        <article class="unc-card">${U.cardHead('Nachtmodus', { ico: 'clock' })}
@@ -190,6 +199,24 @@ function buildViews() {
            <label for="night-b" id="night-b-label">Helligkeit in der Nacht</label><div>${range('night-b', 1, 100, 10, '%')}</div>
          </div>
          <div class="ctl-row">${U.btn({ label: 'Speichern', ico: 'check', tone: 'primary', attrs: 'id="save-night"' })}<span id="msg-night" role="status"></span></div></article>
+     </section>`,
+    `<section class="unc-view" data-view="settings">
+       <article class="unc-card">${U.cardHead('Lüftersteuerung', { ico: 'fan' })}
+         ${U.switchRow({ id: 'ctl-on', title: 'Lüftersteuerung dieses Dienstes einschalten', hint: '', hintId: 'ctl-state' })}
+         <p class="unc-note">Ausschalten, wenn ein anderes Programm die Lüfter steuert. Dann fasst dieser Dienst den Lüfter-Chip nicht an, und die Lüfter bekommen die Automatik des Chips zurück. Die Kurve stellst du unter Lüfter ein.</p>
+         <p class="unc-note" id="ctl-na" hidden>Für dieses Gerät gibt es keine Lüftersteuerung. Sie setzt eine bestätigte Verdrahtung voraus.</p></article>
+       <article class="unc-card">${U.cardHead('Oberfläche', { ico: 'gear' })}
+         <div class="unc-form">
+           <label for="set-theme">Farbschema</label>
+           <select id="set-theme"><option value="auto">Wie System</option><option value="dark">Dunkel</option><option value="light">Hell</option></select>
+         </div>
+         <p class="unc-note">„Wie System“ richtet sich nach dem Farbschema deines Browsers oder Betriebssystems (hell oder dunkel). Die Wahl gilt in diesem Browser, auch für die Kachel im Dashboard.</p>
+         <div class="unc-form">
+           <label for="set-unit">Temperatureinheit</label>
+           <select id="set-unit"><option value="c">Celsius (°C)</option><option value="f">Fahrenheit (°F)</option></select>
+         </div>
+         ${U.switchRow({ id: 'set-both', title: 'Beide Einheiten anzeigen', hint: 'Zeigt die andere Einheit in Klammern dazu, zum Beispiel 53 °C (127 °F). Die Kachel im Dashboard und die Zeichnungen zeigen nur eine Einheit.' })}
+         <p class="unc-note">Nur die Anzeige ändert sich. Lüfterkurven und Grenzwerte gibst du weiter in °C ein, gespeichert wird ebenfalls °C. Die Wahl gilt in diesem Browser.</p></article>
      </section>`,
     `<section class="unc-view" data-view="feedback">
        <article class="unc-card">${U.cardHead('Feedback', { ico: 'chat' })}
@@ -298,8 +325,8 @@ function updateOverview(s) {
 
   const hot = (s.disks || []).reduce((m, d) => (d.temp_c != null && (m == null || d.temp_c > m) ? d.temp_c : m), null);
   const row = (l, v, cls) => `<div class="kv ${cls || ''}"><span>${l}</span><b>${v}</b></div>`;
-  $('compute').innerHTML = row('Prozessor', fmt(s.cpu_c, '°C')) + row('Heißeste Platte', fmt(hot, '°C')) +
-    (s.disks || []).map((d) => row('/dev/' + d.dev, d.standby ? 'Standby' : fmt(d.temp_c, '°C'), 'sub')).join('');
+  $('compute').innerHTML = row('Prozessor', tDeg(s.cpu_c)) + row('Heißeste Platte', tDeg(hot)) +
+    (s.disks || []).map((d) => row('/dev/' + d.dev, d.standby ? 'Standby' : tDeg(d.temp_c), 'sub')).join('');
   const hwm = s.hardware || {}, modules = hwm.memory || [], filled = modules.filter((m) => m.size_mb > 0);
   const ramMb = filled.reduce((n, m) => n + m.size_mb, 0), mt = filled[0] && (filled[0].configured_mt || filled[0].speed_mt);
   $('cpuinfo').innerHTML = `<p class="unc-ov-main">${ico('chip')}<strong>${esc(shortCpu(hwm.cpu) || 'Prozessor unbekannt')}</strong>${hwm.threads ? ` <span class="unc-muted">${hwm.threads} Threads</span>` : ''}</p>` +
@@ -307,7 +334,7 @@ function updateOverview(s) {
       <span class="unc-dimms">${modules.map((m) => `<span class="${m.size_mb ? '' : 'empty'}">${m.size_mb ? ramText(m.size_mb) : '–'}</span>`).join('')}</span>${mt ? `<span class="unc-muted">${mt} MT/s</span>` : ''}</p>`
       : '<p class="unc-empty">Die Speichermodule sind nicht lesbar (der Dienst braucht Root-Rechte und SMBIOS).</p>');
   const net = hwm.net || [];
-  const nicTemp = (t) => `<b class="unc-t ${t >= 85 ? 'hot' : t >= 70 ? 'warm' : 'ok'}">${Math.round(t)} °C</b>`;
+  const nicTemp = (t) => `<b class="unc-t ${t >= 85 ? 'hot' : t >= 70 ? 'warm' : 'ok'}">${tDeg(t)}</b>`;
   $('netinfo').innerHTML = net.length ? net.map((n) => `<div class="kv"><span>${esc(n.name)}</span><b>${n.link ? (n.speed_mbit >= 1000 ? String(n.speed_mbit / 1000).replace('.', ',') + ' Gbit/s' : n.speed_mbit + ' Mbit/s') : 'kein Link'}${n.temp_c != null && n.link ? ' &nbsp;' + nicTemp(n.temp_c) : ''}</b></div>`).join('') : '<p class="unc-empty">Kein Netzwerkanschluss erkannt.</p>';
 }
 
@@ -332,7 +359,7 @@ function updateCase(s) {
 }
 
 function driveCard(b) {
-  const t = b.standby ? '<span class="unc-t na">Standby</span>' : b.temp == null ? '<span class="unc-t na">–</span>' : `<b class="unc-t ${b.temp >= 55 ? 'hot' : b.temp >= 45 ? 'warm' : 'ok'}">${Math.round(b.temp)} °C</b>`;
+  const t = b.standby ? '<span class="unc-t na">Standby</span>' : b.temp == null ? '<span class="unc-t na">–</span>' : `<b class="unc-t ${b.temp >= 55 ? 'hot' : b.temp >= 45 ? 'warm' : 'ok'}">${tDeg(b.temp)}</b>`;
   const size = b.size_bytes ? (b.size_bytes >= 1e12 ? Math.round(b.size_bytes / 1e12) + ' TB' : Math.round(b.size_bytes / 1e9) + ' GB') : '';
   return `<div class="unc-dcard"><div class="d-top"><b class="d-bay">${String(b.bay).padStart(2, '0')}</b>${U.pill({ text: b.role || b.device || '–' })}</div>
     <div class="d-main"><div class="d-pic ${b.hdd ? 'hdd' : 'ssd'}">${b.hdd ? U.DRIVE_HDD_SVG : U.DRIVE_SSD_SVG}</div>
@@ -341,7 +368,7 @@ function driveCard(b) {
 }
 
 const TEMP_AT = { cpu: [70, 85], disk: [45, 55], nvme: [60, 75], other: [60, 80] };
-const tempB = (t, kind) => (t == null ? '<b class="unc-t na">–</b>' : `<b class="unc-t ${t >= TEMP_AT[kind][1] ? 'hot' : t >= TEMP_AT[kind][0] ? 'warm' : 'ok'}">${Math.round(t)} °C</b>`);
+const tempB = (t, kind) => (t == null ? '<b class="unc-t na">–</b>' : `<b class="unc-t ${t >= TEMP_AT[kind][1] ? 'hot' : t >= TEMP_AT[kind][0] ? 'warm' : 'ok'}">${tDeg(t)}</b>`);
 const snRow = (ico, name, sub, right) => `<div class="sn-row"><span class="sn-ico">${ico}</span><div class="sn-name"><strong>${name}</strong><small class="unc-muted">${sub}</small></div><div class="sn-val">${right}</div></div>`;
 const snRead = (label, v, kind) => `<span class="sn-read"><small>${esc(label)}</small>${tempB(v, kind)}</span>`;
 
@@ -371,7 +398,7 @@ function updateSensors(s) {
   $('t-mon').tBodies[0].innerHTML = m && m.fans ? m.fans.map((f) => `<tr><td>${f.header}</td><td>${f.rpm || '–'}</td><td>${f.duty_pct == null ? '–' : f.duty_pct + ' %'}</td><td>${f.auto == null ? '–' : f.auto ? 'automatisch' : 'manuell'}</td><td>${f.note ? 'kein PWM-Ausgang bekannt' : f.confirmed ? (f.rpm ? 'Lüfter dreht' : 'kein Lüfter erkannt') : 'im Unraid-Plugin noch unbestätigt'}</td></tr>`).join('') : '';
   $('mon-note').textContent = m ? (m.error || '') : 'Der Lüfterchip wird nur gelesen, wenn der Dienst mit -monitor läuft.';
   const temps = (m && m.temps) || [];
-  $('t-temps').innerHTML = temps.length ? '<h3>Chip-Eingänge</h3>' + temps.map((t, i) => `<div class="kv"><span>Eingang ${i + 1}</span><b>${t == null ? '–' : t + ' °C'}</b></div>`).join('') : '';
+  $('t-temps').innerHTML = temps.length ? '<h3>Chip-Eingänge</h3>' + temps.map((t, i) => `<div class="kv"><span>Eingang ${i + 1}</span><b>${t == null ? '–' : tDeg(t)}</b></div>`).join('') : '';
 }
 
 const CH = { x0: 56, x1: 586, y0: 14, y1: 226, t0: 20, t1: 100 };
@@ -513,7 +540,7 @@ function buildLedForm() {
   $('led-drives').innerHTML = colorRow('Alle Schächte', bays, `<span class="unc-ico">${U.icon('drives')}</span>`);
   $('led-bays').innerHTML = bayNames().map(([k, n]) => colorRow(n, [k])).join('');
   $('led-drive-note').innerHTML = manual ? 'Die Laufwerks-LEDs sind von Hand eingestellt. <button type="button" class="led-link" data-mode-go="status">Laufwerksstatus anzeigen</button>'
-    : 'Die Laufwerks-LEDs folgen dem Laufwerksstatus: grün, gelb ab 45 °C, rot ab der Platten-Grenze, gedimmt im Standby, aus ohne Platte. Hier stellst du die Farbe des Normalzustands ein. <button type="button" class="led-link" data-mode-go="manual">Manuell einstellen</button>';
+    : 'Die Laufwerks-LEDs folgen dem Laufwerksstatus: grün, gelb ab ' + tDeg(45) + ', rot ab der Platten-Grenze, gedimmt im Standby, aus ohne Platte. Hier stellst du die Farbe des Normalzustands ein. <button type="button" class="led-link" data-mode-go="manual">Manuell einstellen</button>';
   $('fx-drv-wrap').hidden = !manual;
   if (manual) effectTiles(bays, 'fx-drv');
   const n = l.night;
@@ -578,13 +605,13 @@ function updateLeds(s) {
   else paintPreview();
 }
 
-const LEGEND = [['#2e9d4f', 'Grün', 'Platte läuft, Temperatur in Ordnung (die Farbe stellst du unter LED-Übersicht ein)'], ['#e0a000', 'Gelb', 'Platte ab 45 °C'], ['#d9352b', 'Rot', 'Platte an oder über der Platten-Grenze'],
+const LEGEND = [['#2e9d4f', 'Grün', 'Platte läuft, Temperatur in Ordnung (die Farbe stellst du unter LED-Übersicht ein)'], ['#e0a000', 'Gelb', 'Platte ab ' + tDeg(45)], ['#d9352b', 'Rot', 'Platte an oder über der Platten-Grenze'],
   ['#2e9d4f66', 'Gedimmt', 'Platte im Standby'], ['#3d444c', 'Aus', 'kein Laufwerk im Schacht']];
 
 function updateDrives(s) {
   const hw = s.hardware, st = s.led;
   const bays = (hw && hw.bays) || [];
-  $('bay-limit').textContent = (s.config.limits && s.config.limits.disk) || 55;
+  $('bay-limit').textContent = tDeg((s.config.limits && s.config.limits.disk) || 55);
   $('bay-legend').innerHTML = LEGEND.map(([c, n, t]) => `<div class="legend-row"><i style="background:${c}"></i><b>${n}</b><span>${t}</span></div>`).join('');
   const ident = (st && st.identify) || {};
   const canId = !!(st && st.enabled);
@@ -597,7 +624,7 @@ function updateDrives(s) {
     const led = 'disk' + b.bay, look = (st && st.looks && st.looks[led]) || '', color = look.startsWith('#') ? look.split(' ')[0] : '#3d444c';
     const left = ident[led];
     const state = !b.present ? U.pill({ text: 'leer' }) : b.standby ? U.pill({ text: 'Standby' }) : b.temp == null ? U.pill({ text: 'läuft' })
-      : b.temp >= ((s.config.limits && s.config.limits.disk) || 55) ? U.pill({ tone: 'bad', text: Math.round(b.temp) + ' °C, zu heiß' }) : b.temp >= 45 ? U.pill({ tone: 'warn', text: Math.round(b.temp) + ' °C, warm' }) : U.pill({ tone: 'ok', text: Math.round(b.temp) + ' °C' });
+      : b.temp >= ((s.config.limits && s.config.limits.disk) || 55) ? U.pill({ tone: 'bad', text: tDeg(b.temp) + ', zu heiß' }) : b.temp >= 45 ? U.pill({ tone: 'warn', text: tDeg(b.temp) + ', warm' }) : U.pill({ tone: 'ok', text: tDeg(b.temp) });
     const size = b.size_bytes ? (b.size_bytes >= 1e12 ? Math.round(b.size_bytes / 1e12) + ' TB' : Math.round(b.size_bytes / 1e9) + ' GB') : '';
     const btn = st && look !== undefined && st.looks && led in st.looks
       ? (left ? U.btn({ label: `Stopp (${left} s)`, ico: 'check', attrs: `data-ident="${led}" data-on="0"` }) : U.btn({ label: 'Identifizieren', ico: 'bulb', attrs: `data-ident="${led}" data-on="1"${canId ? '' : ' disabled title="Schalte erst die LED-Steuerung ein"'}` }))
@@ -624,7 +651,7 @@ const histText = (d) => histType(d) ? 'Heißeste Platte: ' + histType(d) + (hist
 const histShort = (d) => histType(d) || ({ cpu: 'CPU', disk: 'Platte', emergency: 'Notfall', off: 'BIOS' })[histKind(d)] || '';
 const hh = (t, sec) => new Date(t * 1000).toLocaleTimeString('de-DE', sec ? { hour: '2-digit', minute: '2-digit', second: '2-digit' } : { hour: '2-digit', minute: '2-digit' });
 const hday = (t, sec) => new Date(t * 1000).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' }) + ' ' + hh(t, sec);
-const hdeg = (v) => (v == null ? '–' : (Math.round(v * 10) / 10).toString().replace('.', ',') + ' °C');
+const hdeg = (v) => tDeg(v, 1);
 const hnum = (n) => Math.round(n * 10) / 10;
 // the temperature of the input that drives the fan: the hottest disk or the CPU
 const histInput = (x) => (histKind(x.driver) === 'off' ? null : ['disk', 'hdd', 'ssd', 'nvme'].includes(histKind(x.driver)) ? x.disk : x.cpu);
@@ -681,8 +708,8 @@ function histChart(d, g) {
   }
   for (const v of [0, 50, 100]) o += `<line class="grid" x1="${g.L}" x2="${right}" y1="${ySp(v)}" y2="${ySp(v)}"/><text class="axis" x="${g.L - 6}" y="${ySp(v) + 3.5}" text-anchor="end">${v}</text>`;
   for (const v of [0, rpmTop]) o += `<line class="grid" x1="${g.L}" x2="${right}" y1="${yRpm(v)}" y2="${yRpm(v)}"/><text class="axis" x="${g.L - 6}" y="${yRpm(v) + 3.5}" text-anchor="end">${v}</text>`;
-  for (const v of [tLo, (tLo + tHi) / 2, tHi]) o += `<line class="grid" x1="${g.L}" x2="${right}" y1="${yT(v)}" y2="${yT(v)}"/><text class="axis" x="${g.L - 6}" y="${yT(v) + 3.5}" text-anchor="end">${hnum(v)}</text>`;
-  o += `<text class="rowtitle" x="${g.L}" y="${g.speed[0] - 7}">Drehzahl %</text><text class="rowtitle" x="${g.L}" y="${g.rpm[0] - 7}">U/min</text><text class="rowtitle" x="${g.L}" y="${g.temp[0] - 7}">Temperatur °C</text>`;
+  for (const v of [tLo, (tLo + tHi) / 2, tHi]) o += `<line class="grid" x1="${g.L}" x2="${right}" y1="${yT(v)}" y2="${yT(v)}"/><text class="axis" x="${g.L - 6}" y="${yT(v) + 3.5}" text-anchor="end">${hnum(tConv(v, tUnit))}</text>`;
+  o += `<text class="rowtitle" x="${g.L}" y="${g.speed[0] - 7}">Drehzahl %</text><text class="rowtitle" x="${g.L}" y="${g.rpm[0] - 7}">U/min</text><text class="rowtitle" x="${g.L}" y="${g.temp[0] - 7}">Temperatur ${tSign()}</text>`;
   // an emergency shades all rows
   for (const r of histRuns(smp, (a, b) => histKind(a.driver) === 'emergency' && histKind(b.driver) === 'emergency')) {
     if (histKind(smp[r.from].driver) !== 'emergency') continue;
@@ -707,7 +734,7 @@ function histLegend(smp) {
   const sw = (cls, label) => `<span class="unc-hist-key"><i class="sw ${cls}" aria-hidden="true"></i>${esc(label)}</span>`;
   const group = (title, items) => (items.length ? `<div class="unc-hist-group"><b>${esc(title)}</b>${items.join('')}</div>` : '');
   return group('Gesteuert von', HIST_KINDS.filter(([k]) => kinds.has(k)).map(([k, l]) => sw('band k-' + k, l)))
-    + group('Temperatur °C', [sw('line', 'Eingang, der den Lüfter steuert'), sw('line ref cpu', 'CPU'), sw('line ref disk', 'Heißeste Platte')]);
+    + group('Temperatur ' + tSign(), [sw('line', 'Eingang, der den Lüfter steuert'), sw('line ref cpu', 'CPU'), sw('line ref disk', 'Heißeste Platte')]);
 }
 
 function histTip(d, i) {
@@ -938,6 +965,11 @@ function bindEvents() {
     applyTheme();
   };
   lightMq.addEventListener('change', applyTheme);
+  $('set-theme').value = themePref; $('set-unit').value = tUnit; $('set-both').checked = tBoth;
+  $('set-theme').onchange = (e) => { themePref = e.target.value; try { localStorage.setItem('ugreen-theme', themePref); } catch (err) { /* private mode */ } applyTheme(); };
+  // a new unit is drawn everywhere by loading the page again (on the same view); the tile reads it itself
+  const unitChanged = () => { try { localStorage.setItem('ugreen-unit', $('set-unit').value); localStorage.setItem('ugreen-unit-both', $('set-both').checked ? '1' : '0'); } catch (err) { /* private mode */ } location.reload(); };
+  $('set-unit').onchange = unitChanged; $('set-both').onchange = unitChanged;
   const toCustom = () => { const from = curveOf(cfg); if (from) cfg.points = from.map(([temp, pct]) => ({ temp, pct })); else if (!cfg.points.length) cfg.points = PRESETS.standard.map(([temp, pct]) => ({ temp, pct })); if (cfg.points.length < 2) cfg.points = [{ temp: 40, pct: 40 }, { temp: 70, pct: 100 }]; };
   $('modes').onclick = (e) => { const b = e.target.closest('[data-mode]'); if (!b) return; if (b.dataset.mode === 'custom') toCustom(); cfg.mode = b.dataset.mode; dirty.fan = true; built.fan = ''; buildFanForm(); };
   $('customize').onclick = () => { toCustom(); cfg.mode = 'custom'; dirty.fan = true; built.fan = ''; buildFanForm(); };

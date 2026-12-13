@@ -7,7 +7,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/update"
+	"github.com/ugreen-nas-control/ugreen-nas-control-proxmox/internal/update"
 )
 
 // Updater is what the About page needs for the channel switch: the state, a fresh look at GitHub and the switch itself.
@@ -80,7 +80,7 @@ func (d *DemoUpdater) State(ctx context.Context) update.State {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	t := time.Now().Add(-26 * time.Hour)
-	st := update.State{Enabled: true, Version: d.current, Channel: update.ChannelOf(d.current), Flavor: "pbs", Repo: "alexanderschubert/ugreen-nas-control-proxmox", Busy: d.busy, Done: d.done, Target: d.target, Checked: time.Now().Unix(),
+	st := update.State{Enabled: true, Version: d.current, Channel: update.ChannelOf(d.current), Flavor: "pbs", Repo: "ugreen-nas-control/ugreen-nas-control-proxmox", Busy: d.busy, Done: d.done, Target: d.target, Checked: time.Now().Unix(),
 		Stable: &update.Release{Channel: update.Stable, Version: "1.1.0", Tag: "pbs-v1.1.0", Name: "ugreen-nas-control-pbs_1.1.0_amd64.deb", Published: t, Size: demoSize},
 		Next:   &update.Release{Channel: update.Next, Version: "1.1.0+next.12", Tag: "next", Name: "ugreen-nas-control-pbs_1.1.0+next.12_amd64.deb", Published: time.Now().Add(-2 * time.Hour), Size: demoSize}}
 	if d.busy != "" {

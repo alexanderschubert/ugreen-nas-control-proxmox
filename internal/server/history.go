@@ -6,9 +6,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/config"
-	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/history"
-	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/sensors"
+	"github.com/ugreen-nas-control/ugreen-nas-control-proxmox/internal/config"
+	"github.com/ugreen-nas-control/ugreen-nas-control-proxmox/internal/history"
+	"github.com/ugreen-nas-control/ugreen-nas-control-proxmox/internal/sensors"
 )
 
 // SampleInterval is how often the service records a sample; 8640 samples are 24 hours.

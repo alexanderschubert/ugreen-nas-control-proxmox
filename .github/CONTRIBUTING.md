@@ -8,7 +8,7 @@ This is the Proxmox VE and Backup Server variant of the [Unraid plugin](https://
 ## Setup
 
 ```bash
-git clone https://github.com/alexanderschubert/ugreen-nas-control-proxmox && cd ugreen-nas-control-proxmox
+git clone https://github.com/ugreen-nas-control/ugreen-nas-control-proxmox && cd ugreen-nas-control-proxmox
 git switch next
 make test
 make demo

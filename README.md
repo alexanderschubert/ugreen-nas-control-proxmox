@@ -11,9 +11,9 @@ This service is the bridge, for Proxmox Backup Server and Proxmox VE.
 
 [![Proxmox Backup Server](https://img.shields.io/badge/Proxmox%20Backup%20Server-4.x-e57000)](#install)
 [![Proxmox VE](https://img.shields.io/badge/Proxmox%20VE-9.x%20(untested)-e57000)](#install)
-[![License: MIT](https://img.shields.io/github/license/alexanderschubert/ugreen-nas-control-proxmox?color=lightgrey)](LICENSE)
+[![License: MIT](https://img.shields.io/github/license/ugreen-nas-control/ugreen-nas-control-proxmox?color=lightgrey)](LICENSE)
 
-**[Releases](https://github.com/alexanderschubert/ugreen-nas-control-proxmox/releases)** · [Install](#install) · [Models](#your-model-your-status) · [Help](#help) · [All docs](docs/README.md)
+**[Releases](https://github.com/ugreen-nas-control/ugreen-nas-control-proxmox/releases)** · [Install](#install) · [Models](#your-model-your-status) · [Help](#help) · [All docs](docs/README.md)
 
 </div>
 
@@ -44,11 +44,11 @@ Runs on x86 UGREEN NAS with Proxmox Backup Server 4 or Proxmox VE 9 (Debian 13).
 
 ● verified on a device · ◐ used on a device and reported to work, single steps not recorded ([test log](docs/test-log.md)) · ○ not yet. Other models read their values but write nothing until a model is added and tested.
 
-Your model is missing? Open an [issue](https://github.com/alexanderschubert/ugreen-nas-control-proxmox/issues/new/choose) with the output of `ugreen-nas-proxmox -probe-once`.
+Your model is missing? Open an [issue](https://github.com/ugreen-nas-control/ugreen-nas-control-proxmox/issues/new/choose) with the output of `ugreen-nas-proxmox -probe-once`.
 
 ## Install
 
-Every release has one package per product: [Releases](https://github.com/alexanderschubert/ugreen-nas-control-proxmox/releases).
+Every release has one package per product: [Releases](https://github.com/ugreen-nas-control/ugreen-nas-control-proxmox/releases).
 
 | | Product | Package |
 |---|---|---|
@@ -83,7 +83,7 @@ Try it without hardware or root: `make demo`, then open `http://127.0.0.1:8444`.
 
 ## Help
 
-[GitHub issues](https://github.com/alexanderschubert/ugreen-nas-control-proxmox/issues/new/choose) · [Which channel for what](.github/CONTRIBUTING.md) · [First test on a node](docs/spike-checklist.md)
+[GitHub issues](https://github.com/ugreen-nas-control/ugreen-nas-control-proxmox/issues/new/choose) · [Which channel for what](.github/CONTRIBUTING.md) · [First test on a node](docs/spike-checklist.md)
 
 The project takes no money. It needs test reports and test hardware, above all for the fan controller, the LEDs and Proxmox VE.
 

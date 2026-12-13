@@ -5,7 +5,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/sensors"
+	"github.com/ugreen-nas-control/ugreen-nas-control-proxmox/internal/sensors"
 )
 
 // diskCache keeps the last disk list. Asking smartctl for every disk on each page poll is slow and, for a drive that is

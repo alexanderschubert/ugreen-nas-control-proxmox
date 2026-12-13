@@ -10,8 +10,8 @@ import (
 	"testing/fstest"
 	"time"
 
-	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/config"
-	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/history"
+	"github.com/ugreen-nas-control/ugreen-nas-control-proxmox/internal/config"
+	"github.com/ugreen-nas-control/ugreen-nas-control-proxmox/internal/history"
 )
 
 func newServer(t *testing.T) (*httptest.Server, *config.Store) {

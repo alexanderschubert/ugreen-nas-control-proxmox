@@ -11,7 +11,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/hw"
+	"github.com/ugreen-nas-control/ugreen-nas-control-proxmox/internal/hw"
 )
 
 // Reader reads from the given roots, so tests can point it at a fake tree.

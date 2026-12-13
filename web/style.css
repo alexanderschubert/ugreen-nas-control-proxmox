@@ -203,3 +203,8 @@ button.night-pill { cursor: pointer; font: inherit; }
 .upd-bar.indet > span { width: 35%; position: absolute; animation: updslide 1.2s ease-in-out infinite; }
 @keyframes updslide { 0% { left: -35%; } 100% { left: 100%; } }
 .unc-note.is-ok { border-left-color: #22c55e; }
+/* the lane of the fan history: HDD, SSD and NVMe each have a colour of their own (the others come with the plugin stylesheet) */
+.unc { --hist-hdd: var(--hist-disk); --hist-ssd: #f59e0b; }
+.unc[data-theme="light"] { --hist-ssd: #b45309; }
+.unc-hist-svg .band.k-hdd, .unc-hist .sw.band.k-hdd { fill: var(--hist-hdd); background: var(--hist-hdd); }
+.unc-hist-svg .band.k-ssd, .unc-hist .sw.band.k-ssd { fill: var(--hist-ssd); background: var(--hist-ssd); }

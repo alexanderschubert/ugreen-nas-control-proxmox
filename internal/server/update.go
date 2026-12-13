@@ -82,7 +82,7 @@ func (d *DemoUpdater) State(ctx context.Context) update.State {
 	t := time.Now().Add(-26 * time.Hour)
 	st := update.State{Enabled: true, Version: d.current, Channel: update.ChannelOf(d.current), Flavor: "pbs", Repo: "ugreen-nas-control/ugreen-nas-control-proxmox", Busy: d.busy, Done: d.done, Target: d.target, Checked: time.Now().Unix(),
 		Stable: &update.Release{Channel: update.Stable, Version: "1.1.0", Tag: "pbs-v1.1.0", Name: "ugreen-nas-control-pbs_1.1.0_amd64.deb", Published: t, Size: demoSize},
-		Next:   &update.Release{Channel: update.Next, Version: "1.1.0+next.12", Tag: "next", Name: "ugreen-nas-control-pbs_1.1.0+next.12_amd64.deb", Published: time.Now().Add(-2 * time.Hour), Size: demoSize}}
+		Next:   &update.Release{Channel: update.Next, Version: "1.1.0+next.12", Tag: update.NextTag, Name: "ugreen-nas-control-pbs_1.1.0+next.12_amd64.deb", Published: time.Now().Add(-2 * time.Hour), Size: demoSize}}
 	if d.busy != "" {
 		st.Total = demoSize
 	}

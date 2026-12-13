@@ -77,7 +77,7 @@ systemctl enable --now ugreen-nas-control-proxmox
 
 The page is on `https://<host>:8444` behind the Proxmox login.
 
-Update: on the About page of the service ("Aktualisierung und Kanal"), or install the new package by hand; settings are kept. The test channel (latest head of `next`, not for production) is the prerelease `next`. [Branches and releases →](docs/releasing.md)
+Update: on the About page of the service ("Aktualisierung und Kanal"), or install the new package by hand; settings are kept. The test channel (latest head of `next`, not for production) is the prerelease `next-channel`. [Branches and releases →](docs/releasing.md)
 
 Try it without hardware or root: `make demo`, then open `http://127.0.0.1:8444`. The numbers are made up.
 

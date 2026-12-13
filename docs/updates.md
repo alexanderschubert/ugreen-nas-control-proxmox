@@ -3,7 +3,7 @@
 The About page can switch the service between two channels, as the Unraid plugin does.
 
 - **stable**: the releases `pbs-vX.Y.Z` and `pve-vX.Y.Z` on GitHub.
-- **next**: the rolling prerelease `next`, built from every push to the branch `next` ([releasing.md](releasing.md#channels)). Not for production.
+- **next**: the rolling prerelease `next-channel`, built from every push to the branch `next` ([releasing.md](releasing.md#channels)). Not for production.
 
 The version of a test build is `X.Y.Z+next.<run>`, newer than the last stable and older than the following one. A local build (`make deb`) is neither.
 
@@ -46,5 +46,5 @@ over HTTPS, and `systemd-run` and `dpkg` exist (they do on Proxmox). Without tha
 ```bash
 # stable
 apt install ./ugreen-nas-control-pbs_X.Y.Z_amd64.deb
-# next: the same with the package of the prerelease "next"
+# next: the same with the package of the prerelease "next-channel"
 ```

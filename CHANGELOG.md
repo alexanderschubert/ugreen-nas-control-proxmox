@@ -1,3 +1,16 @@
+## 1.2.1 - 2026-12-13
+
+### Fixes
+- Test channel: the rolling prerelease is now called `next-channel`, because GitHub keeps the tag `next` reserved after an immutable release; versions before this one do not see the test channel any more and need a manual update.
+- The tag on the logo (PBS, PVE or Proxmox) is black with an orange ring, the colours of Proxmox, like the icon in the README.
+
+### Docs
+- The README and the notes of each release show the icon with the tag PBS or PVE.
+
+### Maintenance
+- The repository moved to ugreen-nas-control/ugreen-nas-control-proxmox: the updater and all links use the new address, and installed versions (1.2.0) that still ask the old address are redirected by GitHub.
+- Updates: a service that still has the old repository address in `-repo` now asks the new address directly instead of relying on the GitHub redirect.
+
 ## 1.2.0 - 2026-12-13
 
 ### Features

@@ -101,6 +101,7 @@ func (r Reader) Fans() []Fan {
 type Disk struct {
 	Dev       string   `json:"dev"`
 	Model     string   `json:"model"`
+	Serial    string   `json:"serial,omitempty"`
 	Size      string   `json:"size"`
 	SizeBytes int64    `json:"size_bytes"`
 	Rotary    bool     `json:"hdd"`
@@ -111,17 +112,18 @@ type Disk struct {
 // Disks lists physical disks with lsblk and asks smartctl for the temperature without waking a sleeping drive
 // (-n standby). A missing tool shows as a disk without temperature.
 func (r Reader) Disks() []Disk {
-	b, err := r.Run("lsblk", "-J", "-b", "-d", "-o", "NAME,MODEL,SIZE,ROTA,TYPE")
+	b, err := r.Run("lsblk", "-J", "-b", "-d", "-o", "NAME,MODEL,SERIAL,SIZE,ROTA,TYPE")
 	if err != nil {
 		return []Disk{}
 	}
 	var doc struct {
 		Blockdevices []struct {
-			Name  string `json:"name"`
-			Model string `json:"model"`
-			Size  any    `json:"size"`
-			Rota  any    `json:"rota"`
-			Type  string `json:"type"`
+			Name   string `json:"name"`
+			Model  string `json:"model"`
+			Serial string `json:"serial"`
+			Size   any    `json:"size"`
+			Rota   any    `json:"rota"`
+			Type   string `json:"type"`
 		} `json:"blockdevices"`
 	}
 	if json.Unmarshal(b, &doc) != nil {
@@ -133,7 +135,7 @@ func (r Reader) Disks() []Disk {
 			continue
 		}
 		bytes := sizeBytes(d.Size)
-		disk := Disk{Dev: d.Name, Model: strings.TrimSpace(d.Model), Size: humanSize(bytes), SizeBytes: bytes, Rotary: d.Rota == true || d.Rota == "1" || d.Rota == float64(1)}
+		disk := Disk{Dev: d.Name, Model: strings.TrimSpace(d.Model), Serial: strings.TrimSpace(d.Serial), Size: humanSize(bytes), SizeBytes: bytes, Rotary: d.Rota == true || d.Rota == "1" || d.Rota == float64(1)}
 		o, _ := r.Run("smartctl", "-n", "standby", "-j", "-A", "/dev/"+d.Name)
 		if strings.Contains(string(o), "STANDBY") {
 			disk.Standby = true

@@ -64,15 +64,8 @@ svg.curve { width: 100%; height: auto; max-height: 300px; }
 .led-preview [data-front], .led-preview .unc-front { max-width: 320px; }
 @media (max-width: 720px) { .led-row, .led-row.led-bright, .led-night { grid-template-columns: 1fr; gap: 8px; } }
 /* Drive status page */
-.bay-row { display: grid; grid-template-columns: 48px minmax(0, 1.6fr) 150px minmax(0, 1.2fr) auto; gap: 14px; align-items: center; padding: 12px 0; }
-.bay-row + .bay-row { border-top: 1px solid var(--unc-border); }
-.bay-disk { display: flex; flex-direction: column; min-width: 0; }
-.bay-disk strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.bay-led { display: flex; align-items: center; gap: 10px; }
-.bay-led .led-dot { width: 22px; height: 6px; border-radius: 3px; background: var(--c); box-shadow: 0 0 6px var(--c); flex: none; }
 .legend-row { display: grid; grid-template-columns: 22px 90px minmax(0, 1fr); gap: 12px; align-items: center; padding: 6px 0; }
 .legend-row i { width: 22px; height: 6px; border-radius: 3px; display: block; }
-@media (max-width: 820px) { .bay-row { grid-template-columns: 48px minmax(0, 1fr); } .bay-state, .bay-led, .bay-act { grid-column: 2; } }
 /* Overview: processor, memory and network lines like the plugin's */
 .unc-ov-lines { display: flex; flex-direction: column; gap: 12px; font-size: 14px; }
 .unc-ov-lines p { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
@@ -208,3 +201,16 @@ button.night-pill { cursor: pointer; font: inherit; }
 .unc[data-theme="light"] { --hist-ssd: #b45309; }
 .unc-hist-svg .band.k-hdd, .unc-hist .sw.band.k-hdd { fill: var(--hist-hdd); background: var(--hist-hdd); }
 .unc-hist-svg .band.k-ssd, .unc-hist .sw.band.k-ssd { fill: var(--hist-ssd); background: var(--hist-ssd); }
+
+/* Drive status: one card per bay in a grid, the LED of the bay as a small bar at the top */
+.bay-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
+.bay-card { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; border: 1px solid var(--unc-border); border-radius: 10px; background: var(--unc-card-2); min-width: 0; }
+.bay-card.hot { border-color: rgba(239, 68, 68, .6); }
+.bay-card.empty { opacity: .75; }
+.bay-card strong { display: flex; gap: 8px; align-items: center; }
+.bay-card .led-dot { width: 22px; height: 6px; border-radius: 3px; background: var(--c); box-shadow: 0 0 6px var(--c); flex: none; }
+.bay-card small { color: var(--unc-muted); overflow-wrap: anywhere; }
+.bay-card small:empty::before { content: "\00a0"; }
+.bay-card .bay-state { align-self: flex-start; margin: 2px 0; }
+.bay-card .bay-act { margin-top: auto; padding-top: 10px; display: flex; flex-direction: column; gap: 6px; }
+.bay-card .bay-act .unc-btn { width: 100%; justify-content: center; }

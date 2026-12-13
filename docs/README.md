@@ -11,6 +11,7 @@ One line per file.
 | [fan-test.md](fan-test.md) | the one-shot fan test and its restore |
 | [leds.md](leds.md) | LED control: frames, modes, what is not confirmed |
 | [web-ui.md](web-ui.md) | the web page: design from the Unraid plugin, pages, vendored files, data for the drawings |
+| [notifications.md](notifications.md) | messages to Proxmox as a mail to root: events, requirements, what is not confirmed |
 | [gui.md](gui.md) | the page inside the Backup Server web interface: entry, login, removal |
 | [architecture.md](architecture.md) | how the parts talk, decisions |
 | [spike-checklist.md](spike-checklist.md) | the first test on a PVE or PBS node |

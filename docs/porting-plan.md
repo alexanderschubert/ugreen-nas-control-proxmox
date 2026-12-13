@@ -37,7 +37,7 @@ Verglichen mit der Oberfläche des Unraid-Plugins (Seitenleiste „Cockpit, Lüf
 | Laufwerksstatus | ◐ | Tabelle, Identifizieren, Legende da; es fehlen SMART-Warnungen, Standby-Optionen, Anzeige bei Scrub/Resilver (ZFS), Fehlerfarbe, Blinken bei Aktivität |
 | Nachtmodus | ✓ | |
 | Herunterfahren und Neustart | ✓ | Signal der Power-LED, Testen; noch nicht auf dem Gerät bestätigt |
-| Hinweise | ○ | Power-LED bei offenen Meldungen (PBS-Aufgabenfehler) |
+| Hinweise | ◐ | Meldungen an Proxmox (Lüfter steht, Notfall) als Mail an root, siehe [notifications.md](notifications.md); fehlt: Power-LED bei offenen Meldungen (PBS-Aufgabenfehler) |
 | Frontpanel | ○ | Tasten und Signalton |
 | Einstellungen | ◐ | Lüftersteuerung, Farbschema, Einheit °C/°F da; es fehlen Sprache, Einschalten nach Stromausfall, MQTT |
 | Feedback | ✓ | |

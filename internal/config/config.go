@@ -12,6 +12,7 @@ import (
 
 	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/curve"
 	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/led"
+	"github.com/alexanderschubert/ugreen-nas-control-proxmox/internal/notify"
 )
 
 // Modes: bios leaves the fans alone; quiet, standard, performance and full use fixed curves; custom uses Points.
@@ -26,6 +27,8 @@ type Config struct {
 	// Control switches the fan controller on. Off means the chip's own automatic mode drives the fans.
 	Control bool `json:"control"`
 	LED     LED  `json:"led"`
+	// Notify sends messages to Proxmox (a mail to root, which its notification system picks up).
+	Notify notify.Settings `json:"notify"`
 }
 
 // LED is the setting of the front LEDs. Off means the page writes nothing and the LEDs keep their last state.
@@ -84,6 +87,7 @@ func (l LED) Validate() error {
 // Default is standard mode with the safety limits of the main project's UI.
 func Default() Config {
 	return Config{
+		Notify: notify.Settings{Stall: true, Emergency: true},
 		Mode:   "standard",
 		MinPct: 20,
 		Points: append([]curve.Point(nil), curve.Presets["standard"]...),

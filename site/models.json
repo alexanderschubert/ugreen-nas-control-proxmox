@@ -1,0 +1,53 @@
+{
+  "columns": [
+    "read",
+    "fan_test",
+    "web",
+    "fan_controller",
+    "leds"
+  ],
+  "evidence": "https://github.com/ugreen-nas-control/ugreen-nas-control-proxmox/blob/main/docs/test-log.md",
+  "models": [
+    {
+      "name": "DXP2800",
+      "tested_on": "Proxmox Backup Server 4.2",
+      "status": {
+        "read": {
+          "state": "verified",
+          "note": {
+            "de": "PBS 4.2",
+            "en": "PBS 4.2"
+          }
+        },
+        "fan_test": {
+          "state": "verified",
+          "note": {
+            "de": "PBS 4.2",
+            "en": "PBS 4.2"
+          }
+        },
+        "web": {
+          "state": "verified",
+          "note": {
+            "de": "PBS 4.2",
+            "en": "PBS 4.2"
+          }
+        },
+        "fan_controller": {
+          "state": "open",
+          "note": {
+            "de": "nur simulierter Chip",
+            "en": "simulated chip only"
+          }
+        },
+        "leds": {
+          "state": "reported",
+          "note": {
+            "de": "PBS 4.2, Einzelschritte offen",
+            "en": "PBS 4.2, details open"
+          }
+        }
+      }
+    }
+  ]
+}

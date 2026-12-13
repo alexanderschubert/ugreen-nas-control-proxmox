@@ -12,7 +12,7 @@ test:
 demo:
 	go run ./cmd/ugreen-nas-proxmox -demo -config /tmp/ugreen-nas-proxmox-demo.json
 
-# The page as a static demo without a service, in build/site/demo (scripts/build-site.sh)
+# The start page and the demo without a service, in build/site (scripts/build-site.sh)
 site:
 	scripts/build-site.sh
 

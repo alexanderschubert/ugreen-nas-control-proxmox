@@ -19,6 +19,15 @@ Einstellungen, Karte „Meldungen an Proxmox“ (aus, bis du sie einschaltest):
 - Der Dienst läuft in einer Sandbox; die Unit erlaubt ihm das Schreiben in `/var/spool/postfix`, damit `sendmail` die Mail in die Warteschlange legen kann.
 - Der Dienst sieht nur, ob `sendmail` die Mail angenommen hat, nicht ob sie ankommt. Bei einem Fehler steht die Meldung von `sendmail` im Journal (`journalctl -u ugreen-nas-control-proxmox`).
 
-## Nicht bestätigt
+## Bestätigt und nicht bestätigt
 
-Auf einem Gerät ist der Weg noch nicht geprüft: Kommt die Testnachricht beim Ziel an, und greift ein Matcher auf `system-mail`? In einem Forumsbeitrag wird berichtet, dass `system-mail`-Benachrichtigungen bei einem Nutzer nicht ankamen. Bis zum Test ist das hier eine Annahme nach der Proxmox-Dokumentation ([Notifications](https://pbs.proxmox.com/docs/notifications.html)).
+Bestätigt auf dem DXP2800 (PBS 4.2.15, Testkanal 1.1.1+next.30): Die Testnachricht geht über `sendmail` und Postfix an `proxmox-mail-forward` (Journal: „submitted notification … to notification queue“) und kommt über einen Matcher mit `type` = `system-mail` bei einem Gotify-Ziel an. Wichtig: Im Matcher muss das Ziel wirklich **angehakt** sein, sonst läuft die Meldung nur über den Standard-Matcher an „mail-to-root“.
+
+Der Standard-Matcher schickt jede Benachrichtigung zusätzlich an „mail-to-root“. Kann Postfix nicht nach außen zustellen (zum Beispiel weil die IP gesperrt ist), bleibt diese Mail in der Warteschlange (`mailq`) und wird immer wieder versucht; das betrifft alle Proxmox-Meldungen, nicht nur unsere.
+
+Nicht bestätigt: die echten Ereignisse („Lüfter steht“, „Notfall-Grenze erreicht“) auf dem Gerät, und PVE.
+
+Fehler beim Test und ihre Ursachen:
+
+- `getifaddrs: Address family not supported by protocol`: die Unit erlaubte keine Netlink-Sockets (behoben mit `AF_NETLINK` in `RestrictAddressFamilies`, ab 1.1.1+next.30).
+- Die Meldung „Die Mail an root wurde an Postfix übergeben“ heißt nur, dass `sendmail` sie angenommen hat; wo sie danach bleibt, zeigt `journalctl -u postfix` und `mailq`.

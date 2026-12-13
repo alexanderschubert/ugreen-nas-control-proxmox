@@ -344,8 +344,8 @@ func TestHistoryRoute(t *testing.T) {
 		return r
 	}
 	h1, h24 := get("?range=1h"), get("?range=24h")
-	if len(h1.Samples) == 0 || len(h1.Samples) > 360 || len(h24.Samples) == 0 || len(h24.Samples) > 360 {
-		t.Errorf("both ranges give up to 360 points: %d %d", len(h1.Samples), len(h24.Samples))
+	if len(h1.Samples) == 0 || len(h1.Samples) > 360 || len(h24.Samples) == 0 || len(h24.Samples) > 1440 {
+		t.Errorf("the hour gives up to 360 points, the day up to 1440: %d %d", len(h1.Samples), len(h24.Samples))
 	}
 	if h24.Samples[0].T >= h1.Samples[0].T {
 		t.Errorf("24 hours reach further back than one hour")

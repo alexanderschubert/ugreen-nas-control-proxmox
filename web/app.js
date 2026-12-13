@@ -181,7 +181,7 @@ function buildViews() {
     `<section class="unc-view" data-view="drives">
        <article class="unc-card">${U.cardHead('Zuordnung & Status', { ico: 'drives' })}
          <p class="unc-muted">Welche Platte in welchem Schacht steckt und was die LED des Schachts zeigt. „Identifizieren“ lässt die LED eines Schachts 30 Sekunden weiß blinken.</p>
-         <p class="unc-note is-warn" id="bay-hint">Schacht n ist der SATA-Anschluss ataN (die erste Zeile unter dem Schacht zeigt den Anschluss). Für dieses Modell ist das noch nicht mit „Identifizieren“ bestätigt. Kontrolliere sie mit „Identifizieren“: Blinkt der richtige Schacht?</p>
+         <p class="unc-note is-warn" id="bay-hint"></p>
          <div class="bay-grid" id="bay-list"></div></article>
        <article class="unc-card">${U.cardHead('Statusanzeige', { ico: 'bulb' })}
          <p class="unc-muted">Im Statusmodus zeigt die LED eines Schachts:</p>
@@ -620,6 +620,9 @@ function updateLeds(s) {
   else paintPreview();
 }
 
+// models whose bay order was checked with "Identifizieren" on the device
+const BAYS_CONFIRMED = ['DXP2800'];
+const BAY_HINT = 'Schacht n ist der SATA-Anschluss ataN (die erste Zeile unter dem Schacht zeigt den Anschluss). Für dieses Modell ist das noch nicht mit „Identifizieren“ bestätigt. Kontrolliere sie mit „Identifizieren“: Blinkt der richtige Schacht?';
 const LEGEND = [['#2e9d4f', 'Grün', 'Platte läuft, Temperatur in Ordnung (die Farbe stellst du unter LED-Übersicht ein)'], ['#e0a000', 'Gelb', 'Platte ab ' + tDeg(45)], ['#d9352b', 'Rot', 'Platte an oder über der Platten-Grenze'],
   ['#2e9d4f66', 'Gedimmt', 'Platte im Standby'], ['#3d444c', 'Aus', 'kein Laufwerk im Schacht']];
 
@@ -633,7 +636,10 @@ function updateDrives(s) {
   const key = JSON.stringify([bays, ident, canId, st && st.looks]);
   if (built.drives === key) return;
   built.drives = key;
+  const confirmed = BAYS_CONFIRMED.includes(s.model);
   $('bay-hint').hidden = !bays.length;
+  $('bay-hint').classList.toggle('is-warn', !confirmed);
+  $('bay-hint').textContent = confirmed ? 'Schacht n ist der SATA-Anschluss ataN (die erste Zeile unter dem Schacht zeigt den Anschluss). Für dieses Modell ist die Zuordnung mit „Identifizieren“ bestätigt.' : BAY_HINT;
   if (!bays.length) { $('bay-list').innerHTML = '<p class="unc-empty">Keine Schächte erkannt.</p>'; return; }
   $('bay-list').innerHTML = bays.map((b) => {
     const led = 'disk' + b.bay, look = (st && st.looks && st.looks[led]) || '', color = look.startsWith('#') ? look.split(' ')[0] : '#3d444c';

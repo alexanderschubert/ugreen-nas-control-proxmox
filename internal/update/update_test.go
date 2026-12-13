@@ -313,3 +313,16 @@ func TestProgressAndStages(t *testing.T) {
 		t.Errorf("the script is restarting the service: %+v", st)
 	}
 }
+
+func TestCanonicalRepo(t *testing.T) {
+	for in, want := range map[string]string{
+		LegacyRepo: CurrentRepo,
+		"Alexanderschubert/ugreen-nas-control-proxmox/": CurrentRepo,
+		CurrentRepo:    CurrentRepo,
+		"someone/fork": "someone/fork",
+	} {
+		if got := CanonicalRepo(in); got != want {
+			t.Errorf("CanonicalRepo(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

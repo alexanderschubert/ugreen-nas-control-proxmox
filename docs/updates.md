@@ -31,7 +31,7 @@ Only a page that belongs to a version with this display shows it: the update fro
 ## Who may do it
 
 Only a logged-in Proxmox user in `-admin` (default `root@pam`): the switch is a POST, and a service without `-auth` shows the state but installs nothing.
-`-update off` in `UGREEN_ARGS` switches it off completely. `-repo owner/name` changes the repository the updates come from.
+`-update off` in `UGREEN_ARGS` switches it off completely. `-repo owner/name` changes the repository the updates come from; the address before the move (`alexanderschubert/...`) is replaced by the current one.
 
 The trust is in GitHub and the repository owner: the sum comes from the same release as the package. There is no signature yet. Whoever can publish a release of
 the repository can publish a package that the service installs as root when an administrator presses the button.

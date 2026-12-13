@@ -86,6 +86,11 @@ func DemoHistory(r *history.Recorder, now time.Time) {
 		d := history.Sample{T: t.Unix(), CPU: &cpu, Disk: &disk, Duty: &duty, RPM: &rpm, Target: &duty, Driver: "cpu"}
 		if disk > cpu { // the curve follows the hotter of the two
 			d.Driver = "hdd:sda"
+			if int(h)%3 == 0 { // the demo has the other kinds now and then too
+				d.Driver = "ssd:sdb"
+			} else if int(h)%3 == 1 {
+				d.Driver = "nvme:nvme0n1"
+			}
 		}
 		if t.Before(now.Add(-21 * time.Hour)) { // the first hours of the invented day the BIOS drove the fan
 			d.Driver, d.Target = "bios", nil

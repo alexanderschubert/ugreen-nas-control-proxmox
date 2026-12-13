@@ -50,10 +50,10 @@ Your model is missing? Open an [issue](https://github.com/alexanderschubert/ugre
 
 Every release has one package per product: [Releases](https://github.com/alexanderschubert/ugreen-nas-control-proxmox/releases).
 
-| Product | Package |
-|---|---|
-| Proxmox Backup Server | `ugreen-nas-control-pbs_<version>_amd64.deb` |
-| Proxmox VE | `ugreen-nas-control-pve_<version>_amd64.deb` |
+| | Product | Package |
+|---|---|---|
+| <img src="web/logo-pbs.svg" alt="PBS" width="64"> | Proxmox Backup Server | `ugreen-nas-control-pbs_<version>_amd64.deb` |
+| <img src="web/logo-pve.svg" alt="PVE" width="64"> | Proxmox VE | `ugreen-nas-control-pve_<version>_amd64.deb` |
 
 Each depends on its product (`proxmox-backup-server`, `pve-manager`) and they exclude each other.
 

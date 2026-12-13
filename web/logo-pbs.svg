@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 80 70">
+  <!-- The icon of the page with the tag of the product on its corner, in the colours of Proxmox: for the README and the release pages. -->
+  <g>
+  <!-- UGREEN NAS Control: a NAS as a small cube, four bays with a coloured LED each in front, a white fan in the lid -->
+  <defs>
+    <path id="blade" d="M1.500 -3C2.500-11 9.500-15 14.500-10.500 13-4.500 8.500-1 4 0.500Z"/>
+    <g id="fan">
+      <use xlink:href="#blade" href="#blade"/>
+      <use xlink:href="#blade" href="#blade" transform="rotate(51.43)"/>
+      <use xlink:href="#blade" href="#blade" transform="rotate(102.86)"/>
+      <use xlink:href="#blade" href="#blade" transform="rotate(154.29)"/>
+      <use xlink:href="#blade" href="#blade" transform="rotate(205.71)"/>
+      <use xlink:href="#blade" href="#blade" transform="rotate(257.14)"/>
+      <use xlink:href="#blade" href="#blade" transform="rotate(308.57)"/>
+    </g>
+  </defs>
+  <rect width="64" height="64" rx="14" fill="#1b222b"/>
+  <polygon points="32,8 56,21 32,34 8,21" fill="#d3d8de"/>
+  <polygon points="8,21 32,34 32,58 8,45" fill="#161a20"/>
+  <polygon points="32,34 56,21 56,45 32,58" fill="#aab1ba"/>
+  <g transform="matrix(.74 .4 -.74 .4 32 21)">
+    <circle r="8.600" fill="#2a323d"/>
+    <g transform="scale(.56)" fill="#e9edf1"><use xlink:href="#fan" href="#fan"/><circle r="3.800"/></g>
+  </g>
+  <g transform="matrix(1 .543 0 1 8 21)">
+    <g fill="#343c46">
+      <rect x="2" y="2.500" width="4.200" height="19" rx="1"/>
+      <rect x="7.200" y="2.500" width="4.200" height="19" rx="1"/>
+      <rect x="12.400" y="2.500" width="4.200" height="19" rx="1"/>
+      <rect x="17.600" y="2.500" width="4.200" height="19" rx="1"/>
+    </g>
+    <rect x="2.500" y="17.500" width="3.200" height="1.700" rx=".8" fill="#ff3b30"/>
+    <rect x="7.700" y="17.500" width="3.200" height="1.700" rx=".8" fill="#ffd60a"/>
+    <rect x="12.900" y="17.500" width="3.200" height="1.700" rx=".8" fill="#34c759"/>
+    <rect x="18.100" y="17.500" width="3.200" height="1.700" rx=".8" fill="#0a84ff"/>
+  </g>
+</g>
+  <rect x="42" y="49" width="37" height="19" rx="9.500" fill="#1b1b1b" stroke="#e57000" stroke-width="2"/>
+  <text x="60.500" y="62" text-anchor="middle" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="9" font-weight="800" letter-spacing=".4" fill="#ffffff">PBS</text>
+</svg>

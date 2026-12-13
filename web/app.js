@@ -187,7 +187,7 @@ function buildViews() {
            <div class="led-row"><span class="led-name">Darstellung</span><select id="sd-effect" aria-label="Darstellung des Signals"><option value="blink">Blinken</option><option value="breath">Atmen</option></select></div>
            <div class="ctl-row">${U.btn({ label: 'Testen (6 Sekunden)', ico: 'bulb', attrs: 'id="sd-test"' })}${U.btn({ label: 'Speichern', ico: 'check', tone: 'primary', attrs: 'id="save-sd"' })}<span id="msg-sd" role="status"></span></div></article>
        <article class="unc-card">${U.cardHead('Benachrichtigungen', { ico: 'bell' })}
-         <p class="unc-muted">Die Power-LED soll bei offenen Meldungen von Proxmox blinken, wie im Unraid-Plugin bei ungelesenen Benachrichtigungen. Das gibt es hier noch nicht.</p></article>
+         <p class="unc-muted">Die Power-LED soll bei offenen Meldungen von Proxmox blinken. Das gibt es noch nicht.</p></article>
      </section>`,
     `<section class="unc-view" data-view="night">
        <article class="unc-card">${U.cardHead('Nachtmodus', { ico: 'clock' })}

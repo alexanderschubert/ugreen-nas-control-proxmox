@@ -35,6 +35,6 @@
     <rect x="18.100" y="17.500" width="3.200" height="1.700" rx=".8" fill="#0a84ff"/>
   </g>
 </g>
-  <rect x="25" y="49" width="54" height="19" rx="9.500" fill="#2f7fd1" stroke="#ffffff" stroke-width="2"/>
-  <text x="52" y="62" text-anchor="middle" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="8.500" font-weight="800" letter-spacing=".3" fill="#ffffff">PROXMOX</text>
+  <rect x="25" y="49" width="54" height="19" rx="9.500" fill="#1b1b1b" stroke="#e57000" stroke-width="2"/>
+  <text x="52" y="62" text-anchor="middle" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="8.500" font-weight="800" letter-spacing=".3" fill="#ffffff">PRO<tspan fill="#e57000">X</tspan>MO<tspan fill="#e57000">X</tspan></text>
 </svg>

@@ -15,7 +15,7 @@ For maintainers. Contributors only need [CONTRIBUTING.md](../.github/CONTRIBUTIN
 ## Channels
 
 - **stable**: the releases `pbs-vX.Y.Z` and `pve-vX.Y.Z`, built from `main`. Each has a `SHA256SUMS` file.
-- **next**: every push to `next` is published by the `Next channel` workflow as the rolling prerelease `next` (`ugreen-nas-control-<product>_X.Y.Z+next.<run>_amd64.deb` and `SHA256SUMS`). The version is newer than the last stable and older than the following one. The prerelease is replaced on every push; stable assets never are.
+- **next**: every push to `next` is published by the `Next channel` workflow as the rolling prerelease `next-channel` (`ugreen-nas-control-<product>_X.Y.Z+next.<run>_amd64.deb` and `SHA256SUMS`). The version is newer than the last stable and older than the following one. The prerelease is replaced on every push; stable assets never are.
 - The service switches between the two on the About page.
 
 ## When to release

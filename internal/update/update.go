@@ -54,6 +54,9 @@ type Client struct {
 	GuiState string
 }
 
+// NextTag is the tag of the rolling prerelease. The tag "next" cannot be used again: a release that had it was immutable.
+const NextTag = "next-channel"
+
 // LegacyRepo is the address before the repository moved; GitHub redirects it, and a service that still has it in -repo uses the new one directly.
 const LegacyRepo = "alexanderschubert/ugreen-nas-control-proxmox"
 
@@ -170,7 +173,7 @@ func (c Client) pick(ctx context.Context, all []ghRelease, ch Channel) (Release,
 				continue
 			}
 		case Next:
-			if !r.Prerelease || r.Tag != "next" {
+			if !r.Prerelease || r.Tag != NextTag {
 				continue
 			}
 		default:

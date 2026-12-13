@@ -1,6 +1,6 @@
 name: 'Next channel'
 
-# Every push to next builds the packages and publishes them as the rolling prerelease "next" (the test channel the service can switch to,
+# Every push to next builds the packages and publishes them as the rolling prerelease "next-channel" (the test channel the service can switch to,
 # docs/releasing.md). The version is the Makefile version plus +next.<run>, so it is newer than the last stable release and older than the
 # next one. The prerelease is replaced on every push; stable releases are never replaced (release.yml).
 on:
@@ -39,6 +39,6 @@ jobs:
           GH_REPO: ${{ github.repository }}
           SHA: ${{ github.sha }}
         run: |
-          gh release delete next --yes --cleanup-tag >/dev/null 2>&1 || true
-          gh release create next build/*.deb build/SHA256SUMS --prerelease --target "$SHA" --title "Testkanal (next)" \
+          gh release delete next-channel --yes --cleanup-tag >/dev/null 2>&1 || true
+          gh release create next-channel build/*.deb build/SHA256SUMS --prerelease --target "$SHA" --title "Testkanal (next)" \
             --notes "Build of the branch next at ${SHA}. Not for production: use the stable releases. The service can switch to this channel and back on the About page."

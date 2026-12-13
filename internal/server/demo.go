@@ -92,6 +92,8 @@ func (d Demo) Identify(name string, on bool) error {
 	return nil
 }
 
+func (d Demo) ShutdownTest() error { return nil }
+
 func (d Demo) Hardware() *sensors.Hardware {
 	t := func(v float64) *float64 { return &v }
 	return &sensors.Hardware{Model: "DXP2800", CPU: "Intel(R) N100", Threads: 4, CPUChip: "coretemp", BoardC: t(29), GPUC: t(51), GPUChip: "i915",

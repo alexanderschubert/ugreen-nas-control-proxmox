@@ -34,6 +34,8 @@ type Source interface {
 	LED() *led.Status
 	// Identify makes the LED of a bay blink for a while (on) or stops it (off).
 	Identify(led string, on bool) error
+	// ShutdownTest shows the shutdown signal on the power LED for a few seconds.
+	ShutdownTest() error
 	// Hardware is what the case drawings show.
 	Hardware() *sensors.Hardware
 	// Platform is "pbs", "pve", "proxmox" or "".
@@ -132,6 +134,13 @@ func Handler(src Source, store *config.Store, static fs.FS, o Options) http.Hand
 			return
 		}
 		if err := src.Identify(q.LED, q.On); err != nil {
+			write(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+		write(w, http.StatusOK, map[string]bool{"ok": true})
+	})
+	mux.HandleFunc("POST /api/led/shutdown-test", func(w http.ResponseWriter, r *http.Request) {
+		if err := src.ShutdownTest(); err != nil {
 			write(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 			return
 		}

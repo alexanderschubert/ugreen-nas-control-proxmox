@@ -128,7 +128,7 @@ function buildViews() {
        <article class="unc-card">${U.cardHead('Lüfterverlauf', { ico: 'activity', actions: '<span class="hist-range" id="hist-range"><button type="button" class="unc-btn small primary" data-range="1h">1 Stunde</button><button type="button" class="unc-btn small" data-range="24h">24 Stunden</button></span>' })}
          <p class="unc-muted hist-note" id="hist-note"></p>
          <div class="hist-legend"><b>Gesteuert von</b><span><i class="sw" style="background:#a78bfa"></i>CPU</span><span><i class="sw" style="background:#3b82f6"></i>Platten</span><span><i class="sw" style="background:#ef4444"></i>Notfall</span>
-           <b>Temperatur °C</b><span><i class="ln"></i>Eingang, der den Lüfter steuert</span><span><i class="ln dash" style="--c:#a78bfa"></i>CPU</span><span><i class="ln dash" style="--c:#3b82f6"></i>Heißeste Platte</span></div>
+           <b>Temperatur °C</b><span><i class="ln" style="border-top:2px solid #a78bfa"></i>CPU</span><span><i class="ln" style="border-top:2px solid #3b82f6"></i>Heißeste Platte</span><span><i class="ln" style="border-top:5px solid #8b95a1;opacity:.55"></i>Eingang, der den Lüfter steuert</span></div>
          <div class="hist-card"><div class="hist-head"><strong>Gehäuselüfter</strong><span class="unc-muted" id="hist-now"></span></div><div id="hist-driver"></div><div id="hist-charts"></div></div>
          <details class="hist-table"><summary>Als Tabelle anzeigen</summary><div class="unc-table-wrap"><table class="unc-table"><thead><tr><th>Zeit</th><th>Drehzahl %</th><th>U/min</th><th>CPU °C</th><th>Platte °C</th><th>Gesteuert von</th></tr></thead><tbody id="hist-rows"></tbody></table></div></details></article>
      </section>`,
@@ -657,7 +657,7 @@ function renderHistory(r) {
       const pts = smp.filter((x) => x[l.k] != null).map((x) => X(x.t).toFixed(1) + ',' + Y(x[l.k]).toFixed(1));
       if (pts.length < 2) continue;
       if (l.area) g += `<polygon points="${X0},${y0 + h} ${pts.join(' ')} ${X1},${y0 + h}" fill="${l.c}" opacity=".18"/>`;
-      g += `<polyline points="${pts.join(' ')}" fill="none" stroke="${l.c}" stroke-width="${l.w || 1.6}"${l.dash ? ' stroke-dasharray="5 4"' : ''}/>`;
+      g += `<polyline points="${pts.join(' ')}" fill="none" stroke="${l.c}" stroke-width="${l.w || 1.6}"${l.soft ? ' opacity=".45"' : ''}${l.dash ? ' stroke-dasharray="5 4"' : ''}/>`;
     }
     return g;
   };
@@ -666,7 +666,7 @@ function renderHistory(r) {
   let svg = `<svg viewBox="0 0 ${W} 372" class="hist-svg" role="img" aria-label="Verlauf von Drehzahl und Temperatur">`;
   svg += panel(20, 78, 'Drehzahl %', null, [{ k: 'duty', c: '#3b82f6', area: true, w: 1.8 }], { min: 0, max: 100 });
   svg += panel(130, 70, 'U/min', null, [{ k: 'rpm', c: '#c7ced6', w: 1.4 }], { min: 0 });
-  svg += panel(240, 84, 'Temperatur °C', null, [{ k: 'cpu', c: '#a78bfa', dash: true }, { k: 'disk', c: '#3b82f6', dash: true }, { k: 'drv', c: '#ffffff', w: 2 }], { floor: 30 });
+  svg += panel(240, 84, 'Temperatur °C', null, [{ k: 'drv', c: '#8b95a1', w: 5, soft: true }, { k: 'cpu', c: '#a78bfa', w: 1.8 }, { k: 'disk', c: '#3b82f6', w: 1.8 }], { floor: 30 });
   for (const t of tickList) svg += `<text x="${X(t)}" y="348" text-anchor="middle" class="hist-ax">${histRange === '1h' ? hh(t) : (new Date(t * 1000).getHours() + ':00')}</text>`;
   $('hist-charts').innerHTML = svg + '</svg>';
   $('hist-rows').innerHTML = smp.slice(-80).reverse().map((x) => `<tr><td>${hh(x.t)}</td><td>${x.duty == null ? '–' : x.duty}</td><td>${x.rpm == null ? '–' : x.rpm}</td><td>${x.cpu == null ? '–' : Math.round(x.cpu)}</td><td>${x.disk == null ? '–' : Math.round(x.disk)}</td><td>${x.driver && DRIVER[x.driver] ? DRIVER[x.driver][0] : '–'}</td></tr>`).join('');

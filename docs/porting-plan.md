@@ -36,7 +36,8 @@ Verglichen mit der Oberfläche des Unraid-Plugins (Seitenleiste „Cockpit, Lüf
 | LED-Übersicht | ◐ | Farbe, Effekt Statisch/Atmen/Blinken/Aus, Netzwerk-LED nach Geschwindigkeit, Vorschau. Es fehlen: Helligkeit je LED, Effekte Regenbogen und Temperatur samt Geschwindigkeit und Richtung, Netzwerk-LED nur Link oder Verkehr, Test-Knopf |
 | Laufwerksstatus | ◐ | Tabelle, Identifizieren, Legende da; es fehlen SMART-Warnungen, Standby-Optionen, Anzeige bei Scrub/Resilver (ZFS), Fehlerfarbe, Blinken bei Aktivität |
 | Nachtmodus | ✓ | |
-| Hinweise und Herunterfahren | ○ | Power-LED bei offenen Meldungen (PBS-Aufgabenfehler) und beim Herunterfahren |
+| Herunterfahren und Neustart | ✓ | Signal der Power-LED, Testen; noch nicht auf dem Gerät bestätigt |
+| Hinweise | ○ | Power-LED bei offenen Meldungen (PBS-Aufgabenfehler) |
 | Frontpanel | ○ | Tasten und Signalton |
 | Einstellungen | ◐ | Lüftersteuerung, Farbschema, Einheit °C/°F da; es fehlen Sprache, Einschalten nach Stromausfall, MQTT |
 | Feedback | ✓ | |

@@ -174,11 +174,12 @@ func main() {
 	admins := flag.String("admin", "root@pam", "comma separated users that may change settings with -auth")
 	insecure := flag.Bool("insecure-no-auth", false, "allow a listen address other than localhost without a login (do not)")
 	updateFlag := flag.String("update", "on", "switch between the stable releases and the test channel from the About page: on or off (needs -auth, root@pam only)")
-	repoFlag := flag.String("repo", "ugreen-nas-control/ugreen-nas-control-proxmox", "GitHub repository (owner/name) the updates come from")
+	repoFlag := flag.String("repo", update.CurrentRepo, "GitHub repository (owner/name) the updates come from")
 	guiInst := flag.Bool("gui-install", false, "add the page to the Proxmox Backup Server web interface and switch the service to HTTPS with the Proxmox login")
 	guiRem := flag.Bool("gui-remove", false, "take the page out of the web interface again")
 	guiRef := flag.Bool("gui-refresh", false, "put the web interface entry back after a package update (run by the apt hook)")
 	flag.Parse()
+	*repoFlag = update.CanonicalRepo(*repoFlag)
 
 	switch {
 	case *guiInst:

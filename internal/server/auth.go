@@ -88,6 +88,11 @@ func (a *Auth) check(cookie string) (user string, ok bool) {
 
 // verify is check with the reason why a ticket was refused, for the log and the error text.
 func (a *Auth) verify(name, cookie string) (user string, ok bool, why string) {
+	return a.verifyLog(name, cookie, true)
+}
+
+// verifyLog is verify; logIt says whether a refusal is written to the log (the self test refuses a made-up ticket on purpose).
+func (a *Auth) verifyLog(name, cookie string, logIt bool) (user string, ok bool, why string) {
 	a.once.Do(func() {
 		a.client = &http.Client{Timeout: 5 * time.Second,
 			Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}} // loopback only
@@ -127,7 +132,7 @@ func (a *Auth) verify(name, cookie string) (user string, ok bool, why string) {
 	} else {
 		why = "the cookie has no user id"
 	}
-	if !ok && a.Logf != nil {
+	if !ok && logIt && a.Logf != nil {
 		dec, _ := url.PathUnescape(cookie)
 		a.Logf("login check refused a ticket in %s (%d bytes, %d parts after decoding, starts with %q): %s", name, len(cookie), len(strings.Split(dec, ":")), prefix(dec, 4), why)
 	}
@@ -253,7 +258,8 @@ func (a *Auth) WaitSelfTest(total, every time.Duration, sleep func(time.Duration
 }
 
 func (a *Auth) SelfTest() error {
-	if _, ok := a.check("PBS%3Anobody%40pam%3A00000000%3A%3Anot-a-ticket"); ok {
+	// the made-up ticket must be refused; that is the expected answer, so it is not logged as a refusal
+	if _, ok, _ := a.verifyLog(a.cookieName(), "PBS%3Anobody%40pam%3A00000000%3A%3Anot-a-ticket", false); ok {
 		return fmt.Errorf("%s%s accepts a made-up ticket: not using it for the login", a.API, checkPath)
 	}
 	req, _ := http.NewRequest("GET", strings.TrimRight(a.API, "/")+checkPath, nil)

@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="web/logo.svg" alt="" width="96">
+<img src="web/logo-readme.svg" alt="UGREEN NAS Control for Proxmox" width="120">
 
 # Proxmox on UGREEN. Fans, LEDs, status. Done right.
 

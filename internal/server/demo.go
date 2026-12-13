@@ -30,8 +30,8 @@ func (d Demo) Fans() []sensors.Fan {
 func (d Demo) Disks() []sensors.Disk {
 	t := func(v float64) *float64 { return &v }
 	return []sensors.Disk{
-		{Dev: "sda", Model: "ST8000VN004", Size: "7.3T", Rotary: true, TempC: t(36)},
-		{Dev: "sdb", Model: "ST8000VN004", Size: "7.3T", Rotary: true, TempC: t(47)},
+		{Dev: "sda", Model: "ST8000VN004", Serial: "ZW624X9Y", Size: "7.3T", Rotary: true, TempC: t(36)},
+		{Dev: "sdb", Model: "ST8000VN004", Serial: "ZW628KBL", Size: "7.3T", Rotary: true, TempC: t(47)},
 		{Dev: "sdc", Model: "ST8000VN004", Size: "7.3T", Rotary: true, Standby: true},
 		{Dev: "sdd", Model: "Samsung SSD 870 EVO 4TB", Size: "3.6T", TempC: t(33)},
 	}
@@ -98,8 +98,8 @@ func (d Demo) Hardware() *sensors.Hardware {
 	t := func(v float64) *float64 { return &v }
 	return &sensors.Hardware{Model: "DXP2800", CPU: "Intel(R) N100", Threads: 4, CPUChip: "coretemp", BoardC: t(29), GPUC: t(51), GPUChip: "i915",
 		Bays: []sensors.Bay{
-			{Bay: 1, AtaPort: 1, Present: true, Device: "sda", Model: "ST8000VN004", SizeBytes: 8e12, HDD: true, ID: "sda", Temp: t(36)},
-			{Bay: 2, AtaPort: 2, Present: true, Device: "sdb", Model: "ST8000VN004", SizeBytes: 8e12, HDD: true, ID: "sdb", Standby: true},
+			{Bay: 1, AtaPort: 1, Present: true, Device: "sda", Model: "ST8000VN004", Serial: "ZW624X9Y", SizeBytes: 8e12, HDD: true, ID: "sda", Temp: t(36)},
+			{Bay: 2, AtaPort: 2, Present: true, Device: "sdb", Model: "ST8000VN004", Serial: "ZW628KBL", SizeBytes: 8e12, HDD: true, ID: "sdb", Standby: true},
 		},
 		Net: []sensors.NetPort{{Name: "eno1", Link: true, SpeedMbit: 2500, TempC: t(67), Temps: []sensors.TempReading{{Label: "PHY", C: 67}, {Label: "MAC", C: 66}}}},
 		NVMe: []sensors.NVMe{

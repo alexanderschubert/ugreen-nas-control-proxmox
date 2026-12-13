@@ -638,19 +638,18 @@ function updateDrives(s) {
   $('bay-list').innerHTML = bays.map((b) => {
     const led = 'disk' + b.bay, look = (st && st.looks && st.looks[led]) || '', color = look.startsWith('#') ? look.split(' ')[0] : '#3d444c';
     const left = ident[led];
-    const state = !b.present ? U.pill({ text: 'leer' }) : b.standby ? U.pill({ text: 'Standby' }) : b.temp == null ? U.pill({ text: 'läuft' })
-      : b.temp >= ((s.config.limits && s.config.limits.disk) || 55) ? U.pill({ tone: 'bad', text: tDeg(b.temp) + ', zu heiß' }) : b.temp >= 45 ? U.pill({ tone: 'warn', text: tDeg(b.temp) + ', warm' }) : U.pill({ tone: 'ok', text: 'läuft, ' + tDeg(b.temp) });
-    const size = b.size_bytes ? (b.size_bytes >= 1e12 ? Math.round(b.size_bytes / 1e12) + ' TB' : Math.round(b.size_bytes / 1e9) + ' GB') : '';
+    const limit = (s.config.limits && s.config.limits.disk) || 55;
+    const state = !b.present ? U.pill({ text: 'leer' }) : b.temp != null && !b.standby && b.temp >= limit ? U.pill({ tone: 'bad', text: 'zu heiß' }) : b.temp != null && !b.standby && b.temp >= 45 ? U.pill({ tone: 'warn', text: 'warm' }) : U.pill({ tone: 'ok', text: 'OK' });
     const btn = st && look !== undefined && st.looks && led in st.looks
       ? (left ? U.btn({ label: `Stopp (${left} s)`, ico: 'check', attrs: `data-ident="${led}" data-on="0"` }) : U.btn({ label: 'Identifizieren', ico: 'bulb', attrs: `data-ident="${led}" data-on="1"${canId ? '' : ' disabled title="Schalte erst die LED-Steuerung ein"'}` }))
       : '';
-    const cls = !b.present ? ' empty' : b.temp != null && !b.standby && b.temp >= ((s.config.limits && s.config.limits.disk) || 55) ? ' hot' : '';
+    const cls = !b.present ? ' empty' : b.temp != null && !b.standby && b.temp >= limit ? ' hot' : '';
     return `<div class="bay-card${cls}">
       <strong><i class="led-dot${left ? ' fx-blink' : ''}" style="--c:${color}" title="${esc(look || 'LED aus oder nicht gesteuert')}"></i>Schacht ${b.bay}</strong>
       <small>${b.present ? esc([b.device && '/dev/' + b.device, b.ata_port && 'ata' + b.ata_port].filter(Boolean).join(' · ')) : 'Keine Platte erkannt'}</small>
-      <small>${b.present ? esc(b.model || '–') : ''}</small>
+      <small>${b.present ? esc(b.serial || '') : ''}</small>
       <span class="bay-state">${state}</span>
-      <small>${b.present ? esc([size, b.hdd ? 'HDD' : 'SSD'].filter(Boolean).join(' · ')) : ''}</small>
+      <small>${b.present ? (b.standby ? 'Standby' : b.temp != null ? tDeg(b.temp) : '') : ''}</small>
       <div class="bay-act">${btn}</div></div>`;
   }).join('');
   if (!canId) $('bay-list').insertAdjacentHTML('beforeend', '<p class="unc-muted led-small">„Identifizieren“ geht nur, wenn die LED-Steuerung eingeschaltet ist (LED-Übersicht).</p>');

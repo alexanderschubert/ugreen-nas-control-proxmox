@@ -203,7 +203,7 @@ button.night-pill { cursor: pointer; font: inherit; }
 .unc-hist-svg .band.k-ssd, .unc-hist .sw.band.k-ssd { fill: var(--hist-ssd); background: var(--hist-ssd); }
 
 /* Drive status: one card per bay in a grid, the LED of the bay as a small bar at the top */
-.bay-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
+.bay-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
 .bay-card { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; border: 1px solid var(--unc-border); border-radius: 10px; background: var(--unc-card-2); min-width: 0; }
 .bay-card.hot { border-color: rgba(239, 68, 68, .6); }
 .bay-card.empty { opacity: .75; }

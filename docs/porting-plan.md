@@ -39,7 +39,7 @@ Verglichen mit der Oberfläche des Unraid-Plugins (Seitenleiste „Cockpit, Lüf
 | Herunterfahren und Neustart | ✓ | Signal der Power-LED, Testen; noch nicht auf dem Gerät bestätigt |
 | Hinweise | ○ | Power-LED bei offenen Meldungen (PBS-Aufgabenfehler) |
 | Frontpanel | ○ | Tasten und Signalton |
-| Einstellungen | ○ | Einheit °C/°F, Sprache, Einschalten nach Stromausfall, MQTT |
+| Einstellungen | ◐ | Lüftersteuerung, Farbschema, Einheit °C/°F da; es fehlen Sprache, Einschalten nach Stromausfall, MQTT |
 | Feedback | ✓ | |
 | Über | ✓ | Aktualisierung und Kanal (stable/next) sind dazugekommen |
 | Sprachen | ○ | sieben Sprachen, jetzt nur Deutsch |

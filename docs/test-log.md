@@ -105,3 +105,6 @@ Neuladen der PBS-Oberfläche (F5) bei geöffneter Seite, Testkanal-Build nach PR
 beim Neuladen und kam auch durch Klicken nicht zurück.
 
 Schachtzuordnung (DXP2800, Paket 1.1.1+next.x): „Identifizieren“ lässt jeweils den richtigen Schacht blinken; Schacht n ist der Anschluss ataN. Die Schacht-Karten (Gerät, Port, Seriennummer, Status) nicht einzeln festgehalten.
+
+Meldungen an Proxmox (DXP2800, PBS 4.2.15, Testkanal 1.1.1+next.30): Die erste Testnachricht scheiterte mit `sendmail: getifaddrs: Address family not supported by protocol`, weil die Unit keine Netlink-Sockets erlaubte; mit `AF_NETLINK` nimmt `sendmail` sie an, `proxmox-mail-forward` übergibt sie dem Benachrichtigungssystem. Sie kam bei Gotify an, nachdem im Matcher (`type` = `system-mail`) das Ziel angehakt war. Der Standard-Matcher schickte sie zusätzlich an „mail-to-root“; diese Mail blieb in der Warteschlange hängen (Ionos sperrt die IP). Die echten Ereignisse (Lüfter steht, Notfall-Grenze) sind nicht ausgelöst worden.
+

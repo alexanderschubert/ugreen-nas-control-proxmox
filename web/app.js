@@ -261,7 +261,7 @@ function buildViews() {
          <div class="about-tiles">
            <a class="about-tile" href="https://github.com/ugreen-nas-control/ugreen-nas-control-proxmox" target="_blank" rel="noopener noreferrer"><span class="unc-ico">${U.icon('download')}</span><span><strong>GitHub</strong><small>Quellcode, Releases und Änderungen</small></span></a>
            <a class="about-tile" href="https://github.com/ugreen-nas-control/ugreen-nas-control-proxmox/issues/new/choose" target="_blank" rel="noopener noreferrer"><span class="unc-ico">${U.icon('alert')}</span><span><strong>Problem melden</strong><small>Fehler und Modellberichte als Issue</small></span></a>
-           <a class="about-tile" href="https://github.com/ugreen-nas-control/ugreen-nas-control/discussions" target="_blank" rel="noopener noreferrer"><span class="unc-ico">${U.icon('chat')}</span><span><strong>Fragen und Austausch</strong><small>Diskussionen zum Unraid-Plugin und zu dessen Hardware</small></span></a>
+           <a class="about-tile" href="https://github.com/ugreen-nas-control/ugreen-nas-control-proxmox/discussions" target="_blank" rel="noopener noreferrer"><span class="unc-ico">${U.icon('chat')}</span><span><strong>Fragen und Austausch</strong><small>Diskussionen zu Proxmox und zur Hardware</small></span></a>
          </div>
          <p class="unc-muted">Hilf dem Projekt: Testberichte und Testgeräte werden gebraucht. Bestätige dein Gerät mit einem Issue.</p>
          <div class="about-kv">

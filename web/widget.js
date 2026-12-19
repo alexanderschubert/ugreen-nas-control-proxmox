@@ -27,6 +27,19 @@ function paintLeds(status) {
   root.querySelectorAll('.unc-nbay .bar').forEach((bar, i) => apply(bar, looks['disk' + (i + 1)]));
 }
 
+// Six bays or more: every case is drawn as high as the DXP6800 Pro (312 px), so the eight-bay cases are wider, not flatter.
+const FRONT_HEIGHT = 312;
+function fitFront(front, bays) {
+  front.style.maxWidth = '';
+  if (bays < 6) return;
+  // Parts of the drawing do not scale with its width, so a few steps get close.
+  for (let i = 0; i < 4; i++) {
+    const r = front.getBoundingClientRect();
+    if (!r.width || !r.height || Math.abs(r.height - FRONT_HEIGHT) <= 1) return;
+    front.style.maxWidth = Math.round(r.width * FRONT_HEIGHT / r.height) + 'px';
+  }
+}
+
 function paint(s) {
   const front = $('[data-front]');
   const hw = s.hardware;
@@ -35,7 +48,7 @@ function paint(s) {
   // Four bays or more: the case gets a row of its own (wider with six or more), see widget.html.
   const n = hw ? hw.bays.length : 0;
   if (n >= 4) $('#w').dataset.many = n >= 6 ? 'wide' : 'mid'; else delete $('#w').dataset.many;
-  if (!front.hidden && front.dataset.h !== key) { front.dataset.h = key; front.innerHTML = U.frontHtml(hw); }
+  if (!front.hidden && front.dataset.h !== key) { front.dataset.h = key; front.innerHTML = U.frontHtml(hw); fitFront(front, hw.bays.length); }
   paintLeds(s);
 
   const mon = s.monitor && s.monitor.fans ? s.monitor.fans.filter((f) => f.confirmed && (f.rpm > 0 || f.header === 3)) : [];

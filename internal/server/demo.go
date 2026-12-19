@@ -84,7 +84,14 @@ func (d Demo) Watchdog() *sensors.Watchdog {
 
 // PowerOn is a DXP6800 Pro after the BIOS reset it to stay off.
 func (d Demo) PowerOn() *sensors.PowerOn {
-	p := sensors.DecodePowerOn(0x00, 0x60)
+	f2, f4 := byte(0x00), byte(0x60)
+	if d.Store != nil {
+		if m := d.Store.Get().PowerOn; m != "" {
+			f2, f4, _ = sensors.EncodePowerOn(f2, f4, m)
+		}
+	}
+	p := sensors.DecodePowerOn(f2, f4)
+	p.Settable = true
 	return &p
 }
 

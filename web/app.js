@@ -117,7 +117,7 @@ function buildViews() {
        <article class="unc-card">${U.cardHead('Arbeitsspeicher', { ico: 'ram' })}<div class="sn-list sn-two" id="sn-ram"></div><p class="unc-note">Die Speichermodule haben keinen Temperatursensor, es gibt also nichts zu lesen.</p></article>
        <article class="unc-card">${U.cardHead('Lüfterchip IT8613E', { ico: 'fan' })}<div class="unc-table-wrap"><table class="unc-table" id="t-mon"><thead><tr><th>Anschluss</th><th>U/min</th><th>Leistung</th><th>Modus</th><th>Hinweis</th></tr></thead><tbody></tbody></table></div><p class="unc-muted" id="mon-note"></p><div id="t-temps"></div></article>
        <article class="unc-card" id="c-wdt" hidden>${U.cardHead('Watchdog', { ico: 'shield' })}<div id="t-wdt"></div><p class="unc-muted" id="wdt-note"></p></article>
-       <article class="unc-card" id="c-pwr" hidden>${U.cardHead('Einschalten nach Stromausfall', { ico: 'power' })}<div id="t-pwr"></div><p class="unc-muted" id="pwr-note"></p></article>
+       <article class="unc-card" id="c-pwr" hidden>${U.cardHead('Einschalten nach Stromausfall', { ico: 'power' })}<div id="t-pwr"></div><div class="unc-form" id="pwr-set" hidden><label for="pwr-sel">Beim Start des Dienstes setzen</label><select id="pwr-sel"><option value="">nicht ändern</option><option value="on">einschalten</option><option value="off">ausgeschaltet bleiben</option><option value="last">Zustand vor dem Ausfall</option></select>${U.btn({ label: 'Übernehmen', ico: 'check', small: true, attrs: 'id="pwr-apply"' })}</div><p class="unc-muted" id="pwr-msg"></p><p class="unc-muted" id="pwr-note"></p></article>
      </section>`,
     `<section class="unc-view" data-view="fans">
        <article class="unc-card" id="fan-main">
@@ -488,9 +488,12 @@ function renderPowerOn(p) {
   let h = `<div class="kv"><span>Nach Stromausfall</span><b>${esc(PWR_NAME[p.mode] || p.mode)}</b></div>`;
   if (p.raw) h += `<div class="kv"><span>Register</span><b><code>${esc(p.raw)}</code></b></div>`;
   $('t-pwr').innerHTML = h;
+  $('pwr-set').hidden = !p.settable;
+  const sel = $('pwr-sel');
+  if (document.activeElement !== sel && sel.dataset.shown !== String(p.settable) + (status.config.power_on || '')) { sel.value = status.config.power_on || ''; sel.dataset.shown = String(p.settable) + (status.config.power_on || ''); }
   $('pwr-note').textContent = p.error || (p.mode === 'unknown'
     ? 'Dieses BIOS kodiert die Einstellung anders; der Dienst ändert nichts.'
-    : 'Der Dienst liest nur. Die BIOS-Option „Power Loss“ hat Vorrang: steht sie auf „Power On“, startet das Gerät in jedem Fall.');
+    : 'Die BIOS-Option „Power Loss“ hat Vorrang: steht sie auf „Power On“, startet das Gerät in jedem Fall. Das BIOS stellt die Einstellung bei jedem Start zurück; der Dienst schreibt sie dann neu.');
 }
 
 const CH = { x0: 56, x1: 586, y0: 14, y1: 226, t0: 20, t1: 100 };
@@ -1168,6 +1171,13 @@ function bindEvents() {
   });
   document.addEventListener('click', (e) => { const g = e.target.closest('[data-nav-go]'); if (g) show(g.dataset.navGo); });
   $('discard-fan').onclick = () => { cfg = JSON.parse(JSON.stringify(status.config)); dirty.fan = false; built.fan = ''; $('save-msg').textContent = 'Ungespeicherte Änderungen'; buildFanForm(); };
+  $('pwr-apply').onclick = async () => {
+    const v = $('pwr-sel').value;
+    if (v && !confirm('Der Dienst schreibt die Einstellung „' + $('pwr-sel').selectedOptions[0].textContent + '“ in den Chip des Mainboards. Das BIOS stellt sie bei jedem Start zurück, der Dienst schreibt sie dann neu. Weiter?')) return;
+    const r = await post({ ...status.config, power_on: v });
+    $('pwr-msg').textContent = r.ok ? (v ? 'Gespeichert. Der Dienst setzt es innerhalb von 10 Sekunden.' : 'Gespeichert. Der Dienst ändert die Einstellung nicht mehr.') : r.body.error;
+    if (r.ok) status.config.power_on = v;
+  };
   $('save-fan').onclick = async () => {
     const r = await post(cfg);
     if (r.ok) { cfg = r.body; dirty.fan = false; dirty.led = false; built.fan = ''; built.led = ''; $('save-msg').textContent = 'Ungespeicherte Änderungen'; updateSaveBar(); }

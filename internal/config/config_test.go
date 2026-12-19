@@ -144,3 +144,21 @@ func TestMQTTSettingsTakeTheHostNameWhenNoNameIsGiven(t *testing.T) {
 		t.Errorf("%q", got)
 	}
 }
+
+func TestPowerOnValidate(t *testing.T) {
+	for _, m := range []string{"", "on", "off", "last"} {
+		c := Default()
+		c.PowerOn = m
+		if err := c.Validate(); err != nil {
+			t.Errorf("%q: %v", m, err)
+		}
+	}
+	c := Default()
+	c.PowerOn = "sometimes"
+	if c.Validate() == nil {
+		t.Error("an unknown mode must be refused")
+	}
+	if Default().PowerOn != "" {
+		t.Error("writing the board must be off by default")
+	}
+}

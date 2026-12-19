@@ -59,6 +59,9 @@ type ButtonSpec struct {
 	Power *Pad // nil: not readable by address
 	Reset *Pad // nil: the model has no reset button
 	Cite  string
+	// PowerACPI: the power button of this model is a plain ACPI button, which the pad register does not follow. The
+	// registers are then not read for it.
+	PowerACPI bool
 }
 
 func pad(addr uint64, high bool) *Pad { return &Pad{Addr: addr, Bit: 1, ActiveHigh: high} }
@@ -90,11 +93,21 @@ var ButtonSpecs = []ButtonSpec{
 		Power: &Pad{Addr: 0xFED81510, Bit: 16, ActiveHigh: false}, Cite: "ug_gpio_btn.c:448-471"},
 }
 
+// acpiPower says that the power button of this product is an ACPI button (PNP0C0C). Seen on a DXP2800 (BIOS
+// EM_DXP2800_V1.0.26, kernel 7.0 with Proxmox): a press with the power key held back by the system left the pad word
+// 0xFD6A0980 unchanged while /proc/bus/input/devices lists the button as PNP0C0C/button. The Unraid plugin reports the
+// same for the DXP4800 Plus and DXP8800 Plus (its issues 266 and 165).
+func acpiPower(product string) bool {
+	return product == "DXP2800" || strings.HasPrefix(product, "DXP4800 Plus") || strings.HasPrefix(product, "DXP8800 Plus")
+}
+
 // ButtonsFor is the entry for a DMI product name, or nil.
 func ButtonsFor(product string) *ButtonSpec {
 	for i := range ButtonSpecs {
 		if ButtonSpecs[i].Match.ok(product) {
-			return &ButtonSpecs[i]
+			s := ButtonSpecs[i]
+			s.PowerACPI = acpiPower(product)
+			return &s
 		}
 	}
 	return nil
@@ -103,11 +116,13 @@ func ButtonsFor(product string) *ButtonSpec {
 // Buttons is what the front panel reads right now. A nil Power or Reset means "not held" is not known: the button is
 // unreadable or the model has none (NoReset).
 type Buttons struct {
-	Power   *bool  `json:"power"`
-	Reset   *bool  `json:"reset"`
-	NoReset bool   `json:"no_reset,omitempty"`
-	Raw     string `json:"raw,omitempty"` // the pad words as read, for reports
-	Error   string `json:"error,omitempty"`
+	Power   *bool `json:"power"`
+	Reset   *bool `json:"reset"`
+	NoReset bool  `json:"no_reset,omitempty"`
+	// PowerACPI: the power button is an ACPI button and cannot be seen here; Power stays nil.
+	PowerACPI bool   `json:"power_acpi,omitempty"`
+	Raw       string `json:"raw,omitempty"` // the pad words as read, for reports
+	Error     string `json:"error,omitempty"`
 }
 
 // padMasked is what a read of memory the bus does not answer returns. A real pad register has reserved bits that
@@ -143,7 +158,11 @@ func (s *ButtonSpec) Read(m MemReader) Buttons {
 		v := p.Pressed(w)
 		return &v
 	}
-	b.Power = read("power", s.Power)
+	if s.PowerACPI {
+		b.PowerACPI = true
+	} else {
+		b.Power = read("power", s.Power)
+	}
 	b.NoReset = s.Reset == nil
 	b.Reset = read("reset", s.Reset)
 	return b

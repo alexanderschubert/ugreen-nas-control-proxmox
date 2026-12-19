@@ -33,7 +33,7 @@ func TestButtonsFor(t *testing.T) {
 }
 
 func TestReadPolarity(t *testing.T) {
-	s := ButtonsFor("DXP2800")
+	s := ButtonsFor("DXP4800") // same pads as the DXP2800, whose power button is an ACPI button
 	// power active high, reset active low, both on bit 1
 	b := s.Read(fakeMem{0xFD6A0980: 0x2, 0xFD6D0B50: 0x2})
 	if b.Power == nil || !*b.Power || b.Reset == nil || *b.Reset {
@@ -69,5 +69,24 @@ func TestReadUnreadable(t *testing.T) {
 	b = ButtonsFor("DXP2800").Read(fakeMem{})
 	if b.Power != nil || b.Error == "" {
 		t.Fatalf("%+v", b)
+	}
+}
+
+func TestACPIPowerIsNotRead(t *testing.T) {
+	for _, p := range []string{"DXP2800", "DXP4800 Plus", "DXP8800 Plus"} {
+		s := ButtonsFor(p)
+		if !s.PowerACPI {
+			t.Errorf("%s: the power button is an ACPI button", p)
+		}
+		b := s.Read(fakeMem{0xFD6A0980: 0x2, 0xFD6D0B50: 0x2, 0xFD6D0A10: 0x2, 0xFD6A0B40: 0x2})
+		if b.Power != nil || !b.PowerACPI || b.Error != "" {
+			t.Errorf("%s: %+v", p, b)
+		}
+		if b.Reset == nil {
+			t.Errorf("%s: the reset button is still read", p)
+		}
+	}
+	if ButtonsFor("DXP6800 Pro").PowerACPI || ButtonsFor("DXP4800").PowerACPI {
+		t.Error("no evidence for these models: their pads stay in use")
 	}
 }

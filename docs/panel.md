@@ -22,6 +22,15 @@ The read maps one page of `/dev/mem` read only per pad register, at most every 2
 
 A pad that reads `0xFFFFFFFF` is unreadable, not released: real pad registers have reserved bits that read 0, and all ones is what a bus read nobody answers returns. A kernel with `STRICT_DEVMEM` may refuse the read; the card then shows the error.
 
+## Power button as ACPI button
+
+On some models the power button is a plain ACPI button (`PNP0C0C`), which the pad register does not follow. For these the page and `/api/status` (`power_acpi`) say so and the power register is not read; the reset button is still read.
+
+- DXP2800: seen on a box with BIOS `EM_DXP2800_V1.0.26` and a Proxmox kernel 7.0: the pad word `0xFD6A0980` read `0x44000100` before and during a press (the system's handling of the key was held back with `systemd-inhibit`), and `/proc/bus/input/devices` lists `Power Button` on `PNP0C0C/button/input0`.
+- DXP4800 Plus and DXP8800 Plus: reported by the Unraid plugin (its issues 266 and 165).
+
+The power button itself works as usual: a press makes the system shut down, or the firmware power off on a long hold. This service does not react to it. The reset button was not pressed in the test, so its register stays unconfirmed.
+
 ## Not done
 
 Reacting to the power button (shutdown on a held button), the beeper, and the press events of the vendor driver. On the DXP4800 Plus and DXP8800 Plus the power button is a plain ACPI button, which these registers may not show. The iDX6011/6012 power key may sit on ACPI too.

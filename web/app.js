@@ -130,6 +130,18 @@ function buildViews() {
          <div class="fan-all"><strong>Niedrigste Drehzahl</strong>
            <div class="ctl-row">${range('minpct', 0, 50, 20, '%')}</div>
            <p class="unc-muted">Kein Lüfter läuft langsamer als dies, auch wenn eine Kurve weniger sagt. Auf dem DXP2800 gilt zusätzlich die Untergrenze des Dienstes von 25 %.</p></div>
+         <h3>Glättung</h3>
+         <div class="fan-all"><strong>Totband</strong>
+           <div class="ctl-row">${range('deadband', 0, 10, 0, '%')}</div>
+           <p class="unc-muted">Der Lüfter folgt der Kurve erst, wenn sich ihr Wert um mindestens so viele Prozent ändert. Das beruhigt ihn, wenn die Temperatur um einen Wert schwankt. 0 ist aus. Volle Drehzahl hält das Totband nie zurück.</p></div>
+         <h3>Ruhezeit</h3>
+         ${U.switchRow({ id: 'q-on', title: 'Ruhezeit: höchstens diese Drehzahl', hint: '', hintId: 'q-state' })}
+         <div class="fan-all" id="q-box">
+           <div class="unc-form"><label for="q-from">Beginn</label><input id="q-from" type="time"><label for="q-to">Ende</label><input id="q-to" type="time"></div>
+           <div class="q-days" id="q-days" role="group" aria-label="Wochentage, an denen die Ruhezeit beginnt">${['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'].map((d, i) => `<button type="button" class="q-day" data-qday="${i}" aria-pressed="true">${d}</button>`).join('')}</div>
+           <strong>Höchste Drehzahl in der Ruhezeit</strong>
+           <div class="ctl-row">${range('qpct', 20, 90, 40, '%')}</div>
+           <p class="unc-muted">Gilt zu den Zeiten von Beginn bis Ende, auch über Mitternacht (die Ruhezeit gehört dem Tag, an dem sie beginnt). Der Lüfter läuft nie langsamer als die Untergrenze oder die niedrigste Drehzahl oben. <b>Die Notfall-Grenzen bleiben:</b> Erreicht die CPU oder eine Platte ihre Grenze, läuft der Lüfter voll.</p></div>
          <p><button type="button" class="led-link" data-nav-go="safety">Notfall-Grenzen: Seite Sicherheit</button></p></article>
      </section>`,
     `<section class="unc-view" data-view="history">
@@ -504,6 +516,19 @@ function buildFanForm() {
   for (const [id, set, val] of [['minpct', (v) => { cfg.min_pct = v; renderChart(status); }, cfg.min_pct], ['limcpu', (v) => { cfg.limits.cpu = v; renderChart(status); }, cfg.limits.cpu], ['limdisk', (v) => { cfg.limits.disk = v; }, cfg.limits.disk]]) {
     const r = $(id); r.value = val; bindRange(r, 'fan', set);
   }
+  // cfg is replaced by the poll while nothing is edited, so the handlers look it up again each time.
+  const qc = () => (cfg.quiet = cfg.quiet || { enabled: false, from: '23:00', to: '07:00', days: [], pct: 40 });
+  const q = qc();
+  cfg.deadband = cfg.deadband || 0;
+  const days = () => (q.days && q.days.length === 7 ? q.days : [true, true, true, true, true, true, true]);
+  $('q-on').checked = !!q.enabled; $('q-from').value = q.from || '23:00'; $('q-to').value = q.to || '07:00';
+  document.querySelectorAll('[data-qday]').forEach((b) => b.setAttribute('aria-pressed', String(days()[+b.dataset.qday])));
+  $('q-box').style.opacity = q.enabled ? '' : '.55';
+  for (const [id, set, val] of [['deadband', (v) => { cfg.deadband = v; }, cfg.deadband], ['qpct', (v) => { qc().pct = v; }, q.pct || 40]]) { const r = $(id); r.value = val; bindRange(r, 'fan', set); }
+  $('q-on').onchange = (e) => { qc().enabled = e.target.checked; $('q-box').style.opacity = e.target.checked ? '' : '.55'; setDirty(); };
+  $('q-from').onchange = (e) => { qc().from = e.target.value; setDirty(); };
+  $('q-to').onchange = (e) => { qc().to = e.target.value; setDirty(); };
+  document.querySelectorAll('[data-qday]').forEach((b) => { b.onclick = () => { b.setAttribute('aria-pressed', String(b.getAttribute('aria-pressed') !== 'true')); qc().days = [...document.querySelectorAll('[data-qday]')].map((x) => x.getAttribute('aria-pressed') === 'true'); setDirty(); }; });
   renderChart(status);
   renderPoints(true);
   updateSaveBar();
@@ -523,6 +548,7 @@ function updateFans(s) {
     $('ctl-on').checked = !!s.config.control;
     $('ctl-state').textContent = c.error ? 'Fehler: ' + c.error : c.stalled ? 'Lüfter steht: der Chip regelt wieder selbst' : c.active ? `Regelt: Ziel ${c.target_pct} %, eingestellt ${c.applied_pct} %` : c.enabled ? 'An, wartet (Modus BIOS gibt den Lüfter an den Chip zurück)' : 'Aus: die Automatik des Chips regelt';
   }
+  $('q-state').textContent = c && c.quiet ? `Ruhezeit läuft: höchstens ${c.quiet_pct} %.` : (s.config.quiet && s.config.quiet.enabled ? `Von ${s.config.quiet.from} bis ${s.config.quiet.to}, höchstens ${s.config.quiet.pct} %.` : 'Aus.');
   $('fan-tiles').innerHTML = fanTiles(s);
   const hot = (s.disks || []).reduce((m, d) => (d.temp_c != null && (m == null || d.temp_c > m) ? d.temp_c : m), null);
   const safe = (id, now, limit) => {

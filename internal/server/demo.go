@@ -78,7 +78,18 @@ func (d Demo) Monitor() *sensors.Monitor {
 
 func (d Demo) Control() *control.Status {
 	t, a := 34, 34
-	return &control.Status{Enabled: true, Active: true, TargetPct: &t, AppliedPct: &a, Reason: "curve follows the CPU"}
+	st := &control.Status{Enabled: true, Active: true, TargetPct: &t, AppliedPct: &a, Reason: "curve follows the CPU"}
+	if d.Store != nil {
+		// The page shows the quiet window like the real controller reports it.
+		if q := d.Store.Get().Quiet; q.Active(time.Now()) {
+			c := q.Pct
+			st.Quiet, st.QuietPct = true, &c
+			if t > c {
+				t, a = c, c
+			}
+		}
+	}
+	return st
 }
 
 var demoIdent sync.Map // bay LED to the moment its identify blink ends

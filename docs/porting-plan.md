@@ -25,7 +25,7 @@ Verglichen mit dem Unraid-Plugin (Seitenleiste „Cockpit, Lüfter, LEDs, System
 | Bereich | Stand | Was in Proxmox fehlt | Original |
 |---|---|---|---|
 | Gehäuse und Modelle | ✓ | Zeichnungen und Beispieldaten aller Modelle da; Schreibzugriff (Lüfter, LEDs) nur für den DXP2800 freigegeben | `web/models`, `internal/nasctl/models.go` |
-| Lüfter | ◐ | Kurven je Lüfterkopf und je Eingang, Eingangsquellen (CPU, Platten, Chip), Zeitplan, Ruhezeiten, Hysterese und Glättung, Profile (Export, Import), Probe-Assistent für unbekannte Verdrahtung, weitere Modelle und Chips (EC des DXP4800 GT, iDX6011 Pro) | `internal/fan` |
+| Lüfter | ◐ | Kurven je Lüfterkopf und je Eingang, Eingangsquellen (CPU, Platten, Chip), Anlaufimpuls und Mindestdrehzahl je Lüfter, Profile (Export, Import); Totband und Ruhezeit sind da, siehe [controller.md](controller.md), Probe-Assistent für unbekannte Verdrahtung, weitere Modelle und Chips (EC des DXP4800 GT, iDX6011 Pro) | `internal/fan` |
 | Sicherheit | ◐ | NVMe-Versatz, Hysterese; zwei Notfall-Grenzen gibt es | `internal/fan` |
 | Watchdog | ○ | Füttern des Hardware-Watchdogs, Karte „Watchdog“; sicherheitsrelevant, wenn das BIOS ihn scharf stellt | `internal/fan/*watchdog*` |
 | LEDs | ◐ | Helligkeit je LED, Effekte Regenbogen und Temperatur samt Geschwindigkeit und Richtung, Netzwerk-LED nach Verkehr, Test-Knopf, weitere Controller (CS201x des DXP2800 GT, DXP480T Plus) | `internal/led` |

@@ -294,3 +294,11 @@ func TestQuietEndsWithTheControl(t *testing.T) {
 		t.Errorf("handed back: %+v", c.Status())
 	}
 }
+
+func TestStatusNamesHeader(t *testing.T) {
+	h, _ := sensors.HeaderByNumber(3)
+	c := New(nil, h, 25, "", nil, nil)
+	if got := c.Status().Header; got != 3 {
+		t.Fatalf("the status names the header it drives: %d", got)
+	}
+}

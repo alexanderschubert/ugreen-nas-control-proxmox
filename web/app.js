@@ -113,11 +113,11 @@ function buildViews() {
     `<section class="unc-view" data-view="sensors">
        <div class="sn-top" id="sn-top"></div>
        <article class="unc-card">${U.cardHead('Prozessor und Mainboard', { ico: 'chip' })}<div class="sn-list sn-two" id="sn-cpu"></div></article>
+       <article class="unc-card">${U.cardHead('Lüfter', { ico: 'fan' })}<div class="sn-list sn-two" id="sn-fans"></div><p class="unc-note" id="mon-note"></p></article>
        <article class="unc-card" id="sn-nvme-card">${U.cardHead('NVMe-SSDs', { ico: 'm2' })}<div class="sn-list" id="sn-nvme"></div></article>
        <article class="unc-card">${U.cardHead('Laufwerke', { ico: 'drives' })}<div class="sn-list sn-two" id="sn-disks"></div><p class="unc-note" id="sn-disk-note"></p></article>
        <article class="unc-card">${U.cardHead('Netzwerk', { ico: 'net' })}<div class="sn-list" id="sn-net"></div></article>
        <article class="unc-card">${U.cardHead('Arbeitsspeicher', { ico: 'ram' })}<div class="sn-list sn-two" id="sn-ram"></div><p class="unc-note">Die Speichermodule haben keinen Temperatursensor, es gibt also nichts zu lesen.</p></article>
-       <article class="unc-card">${U.cardHead('Lüfterchip IT8613E', { ico: 'fan' })}<div class="unc-table-wrap"><table class="unc-table" id="t-mon"><thead><tr><th>Anschluss</th><th>U/min</th><th>Leistung</th><th>Modus</th><th>Hinweis</th></tr></thead><tbody></tbody></table></div><p class="unc-muted" id="mon-note"></p><div id="t-temps"></div></article>
      </section>`,
     `<section class="unc-view" data-view="fans">
        <article class="unc-card" id="fan-main">
@@ -352,7 +352,7 @@ function paintLedsOn(hero, looks) {
 
 function fanTiles(s) {
   const mon = s.monitor && s.monitor.fans ? s.monitor.fans.filter((f) => f.confirmed && (f.rpm > 0 || f.header === 3)) : [];
-  const tiles = mon.length ? mon.map((f) => ({ id: 'h' + f.header, name: 'Gehäuselüfter ' + f.header, rpm: f.rpm, pct: f.duty_pct, auto: f.auto }))
+  const tiles = mon.length ? mon.map((f) => ({ id: 'h' + f.header, name: fanName(f.header), rpm: f.rpm, pct: f.duty_pct, auto: f.auto }))
     : (s.fans || []).map((f) => ({ id: f.name, name: f.name, rpm: f.rpm, pct: f.pwm == null ? null : Math.round(f.pwm * 100 / 255), auto: null }));
   return tiles.length ? tiles.map((f) => `<div class="unc-fantile ${f.rpm > 0 ? '' : 'stopped'}">${U.fanIcon({ id: f.id, rpm: f.rpm }, U.icon('fan'))}
       <div class="unc-fantile-text"><strong>${esc(f.name)}</strong><span>${f.auto === true ? 'Automatik des Chips' : f.auto === false ? 'vom Dienst gesetzt' : ''}</span></div>
@@ -436,6 +436,9 @@ function driveCard(b) {
     <div class="d-temp">${U.meter(!b.standby && b.temp != null ? Math.min(100, b.temp) : 0)}${t}</div></div>`;
 }
 
+const FAN_NAMES = { 2: 'CPU-Lüfter', 3: 'Gehäuselüfter 1', 4: 'Gehäuselüfter 2' };
+const fanName = (h) => FAN_NAMES[h] || 'Lüfter ' + h;
+
 const TEMP_AT = { cpu: [70, 85], disk: [45, 55], nvme: [60, 75], other: [60, 80] };
 const tempB = (t, kind) => (t == null ? '<b class="unc-t na">–</b>' : `<b class="unc-t ${t >= TEMP_AT[kind][1] ? 'hot' : t >= TEMP_AT[kind][0] ? 'warm' : 'ok'}">${tDeg(t)}</b>`);
 const snRow = (ico, name, sub, right) => `<div class="sn-row"><span class="sn-ico">${ico}</span><div class="sn-name"><strong>${name}</strong><small class="unc-muted">${sub}</small></div><div class="sn-val">${right}</div></div>`;
@@ -447,9 +450,14 @@ function updateSensors(s) {
   $('sn-top').innerHTML = chip(U.icon('fan'), 'Lüfterchip', !!(mon && mon.base), mon && mon.base ? 'ITE IT8613E' : '–', mon && mon.base ? 'Basisadresse ' + esc(mon.base) : esc((mon && mon.error) || 'Der Dienst läuft ohne -monitor'))
     + chip(U.icon('bulb'), 'LED-Controller', !!led.chip_id, led.chip_id ? 'I²C-Controller' : '–', led.chip_id ? `Kennung ${esc(led.chip_id)} · Adresse ${esc(led.addr)}${led.bus ? ' · ' + esc(led.bus) : ''}` : 'nicht gelesen')
     + `<div class="sn-chip"><span class="sn-ico lg">${U.icon('board')}</span><div><small class="unc-muted">Modell</small><strong>${esc(s.model || 'unbekannt')}</strong><small class="unc-muted">${esc([inf.bios && 'BIOS ' + inf.bios, inf.bios_date].filter(Boolean).join(' · '))}</small><small class="unc-muted">${esc([shortCpu(hw.cpu), hw.threads && hw.threads + ' Threads'].filter(Boolean).join(' · '))}</small></div></div>`;
-  $('sn-cpu').innerHTML = snRow(U.icon('chip'), 'CPU', esc(hw.cpu_chip || 'coretemp'), tempB(s.cpu_c, 'cpu'))
+  const lim = (s.config && s.config.limits) || {};
+  const pills = (s.control && s.control.active ? U.pill({ tone: 'plain', ico: 'fan', text: 'steuert Lüfter' }) : '') + (lim.cpu ? `<span class="unc-pill">Grenze ${tDeg(lim.cpu)}</span>` : '');
+  const chipTemps = ((mon && mon.temps) || []).map((t, i) => (t == null ? '' : snRow(U.icon('fan'), `Fühler ${i + 1} des Lüfter-Chips`, 'ITE IT8613E', tempB(t, 'other')))).join('');
+  $('sn-cpu').innerHTML = snRow(U.icon('chip'), 'CPU', esc(hw.cpu_chip || 'coretemp'), `<span class="sn-pills">${pills}</span>` + tempB(s.cpu_c, 'cpu'))
+    + (hw.core_c != null ? snRow(U.icon('gauge'), 'Kerne (heißester)', esc(hw.cpu_chip || 'coretemp'), tempB(hw.core_c, 'cpu')) : '')
     + (hw.gpu_c != null ? snRow(U.icon('pcie'), 'Grafik (iGPU)', esc(hw.gpu_chip || ''), tempB(hw.gpu_c, 'cpu')) : '')
-    + (hw.board_c != null ? snRow(U.icon('board'), 'Mainboard', 'acpitz', tempB(hw.board_c, 'other')) : '');
+    + (hw.board_c != null ? snRow(U.icon('board'), 'ACPI-Zone', `acpitz: Fester BIOS-Wert (etwa ${tDeg(hw.board_c)}), keine Messung. Nicht für die Lüfter genutzt.`, `<b class="unc-t na">${tDeg(hw.board_c)}</b>`) : '')
+    + chipTemps;
   const nv = hw.nvme || [];
   $('sn-nvme-card').hidden = !nv.length;
   $('sn-nvme').innerHTML = nv.map((n) => snRow(U.icon('m2'), (n.slot || 'm2').toUpperCase().replace('M2-', 'M.2-'), esc(n.model || n.id),
@@ -464,7 +472,11 @@ function updateSensors(s) {
   $('sn-ram').innerHTML = mods.map((m, i) => snRow(U.icon('ram'), 'RAM-Slot ' + (i + 1), m.size_mb ? esc([m.manufacturer, m.part_number].filter(Boolean).join(' · ')) : 'leer',
     m.size_mb ? `<strong>${ramText(m.size_mb)} ${esc(m.type || '')}</strong><span class="sn-read"><small>Takt</small><b class="unc-t">${m.configured_mt || m.speed_mt || '–'} MT/s</b></span>` : '')).join('') || '<p class="unc-empty">Die Speichermodule sind nicht lesbar.</p>';
   const m = s.monitor;
-  $('t-mon').tBodies[0].innerHTML = m && m.fans ? m.fans.map((f) => `<tr><td>${f.header}</td><td>${f.rpm || '–'}</td><td>${f.duty_pct == null ? '–' : f.duty_pct + ' %'}</td><td>${f.auto == null ? '–' : f.auto ? 'automatisch' : 'manuell'}</td><td>${f.note ? 'kein PWM-Ausgang bekannt' : f.confirmed ? (f.rpm ? 'Lüfter dreht' : 'kein Lüfter erkannt') : 'im Unraid-Plugin noch unbestätigt'}</td></tr>`).join('') : '';
+  const shown = ((m && m.fans) || []).filter((f) => f.confirmed && !f.note && (f.rpm > 0 || (s.control && s.control.active && s.control.header === f.header)));
+  $('sn-fans').innerHTML = shown.map((f) => {
+    const who = f.auto === false ? (s.control && s.control.active && s.control.header === f.header ? 'Dienst' : 'Manuell') : 'BIOS';
+    return snRow(U.icon('fan'), fanName(f.header), `IT8613 · fan${f.header}`, `<span class="sn-pills">${U.pill({ tone: who === 'Dienst' ? 'ok' : 'plain', text: who })}</span><span class="sn-read"><b class="unc-t">${f.rpm} U/min</b></span><span class="sn-read"><small>Leistung</small><b class="unc-t">${f.duty_pct == null ? '–' : f.duty_pct + ' %'}</b></span>`);
+  }).join('') || '<p class="unc-empty">Kein Lüfter erkannt.</p>';
   $('mon-note').textContent = m ? (m.error || '') : 'Der Lüfterchip wird nur gelesen, wenn der Dienst mit -monitor läuft.';
   renderWatchdog(s.watchdog);
   renderPowerOn(s.power_on);
@@ -472,8 +484,6 @@ function updateSensors(s) {
   renderExclude(s.disks || []);
   renderNvme(s.disks || [], (s.hardware && s.hardware.nvme) || []);
   renderPanel(s.panel);
-  const temps = (m && m.temps) || [];
-  $('t-temps').innerHTML = temps.length ? '<h3>Chip-Eingänge</h3>' + temps.map((t, i) => `<div class="kv"><span>Eingang ${i + 1}</span><b>${t == null ? '–' : tDeg(t)}</b></div>`).join('') : '';
 }
 
 const WDT_TEXT = {

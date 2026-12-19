@@ -51,7 +51,8 @@ type Settings struct {
 // Status is what the page shows.
 type Status struct {
 	Enabled    bool   `json:"enabled"`
-	Active     bool   `json:"active"` // the header is held in manual mode by this program
+	Active     bool   `json:"active"`           // the header is held in manual mode by this program
+	Header     int    `json:"header,omitempty"` // the fan header this controller drives
 	TargetPct  *int   `json:"target_pct,omitempty"`
 	AppliedPct *int   `json:"applied_pct,omitempty"`
 	Reason     string `json:"reason,omitempty"`
@@ -88,7 +89,9 @@ func New(chip regstate.Regs, h sensors.Header, floor int, statePath string, in I
 	if logf == nil {
 		logf = func(string, ...any) {}
 	}
-	return &Controller{chip: chip, h: h, floor: floor, statePath: statePath, in: in, logf: logf, now: time.Now, current: -1, held: -1}
+	c := &Controller{chip: chip, h: h, floor: floor, statePath: statePath, in: in, logf: logf, now: time.Now, current: -1, held: -1}
+	c.st.Header = h.N
+	return c
 }
 
 // Status is a copy of the last tick's result.

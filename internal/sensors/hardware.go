@@ -162,6 +162,8 @@ type Hardware struct {
 	BoardC  *float64 `json:"board_c,omitempty"`
 	GPUC    *float64 `json:"gpu_c,omitempty"`
 	GPUChip string   `json:"gpu_chip,omitempty"`
+	// CoreC is the hottest single core, where the CPU chip labels its cores (coretemp).
+	CoreC *float64 `json:"core_c,omitempty"`
 }
 
 // BuildHardware puts the pieces together. order maps SATA disks to bay numbers, the ATA port numbers (ATABays); bays is the number of
@@ -215,6 +217,7 @@ func (r Reader) Platform() string {
 // FillTemps adds the sensor temperatures for the Sensors page: the chips of the CPU, board and graphics, and the readings of the SSDs.
 func (r Reader) FillTemps(h *Hardware) {
 	h.CPUChip, h.BoardC, h.GPUC, h.GPUChip = r.boardTemps()
+	h.CoreC = r.coreMax()
 	nv := r.nvmeReadings()
 	for i := range h.NVMe {
 		ctrl := h.NVMe[i].ID

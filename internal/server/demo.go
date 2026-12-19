@@ -104,7 +104,7 @@ func (d Demo) Panel() *panel.Buttons {
 
 func (d Demo) Control() *control.Status {
 	t, a := 34, 34
-	st := &control.Status{Enabled: true, Active: true, TargetPct: &t, AppliedPct: &a, Reason: "curve follows the CPU"}
+	st := &control.Status{Enabled: true, Active: true, Header: 3, TargetPct: &t, AppliedPct: &a, Reason: "curve follows the CPU"}
 	if d.Store != nil {
 		// The page shows the quiet window like the real controller reports it.
 		if q := d.Store.Get().Quiet; q.Active(time.Now()) {
@@ -243,6 +243,7 @@ func (d Demo) Hardware() *sensors.Hardware {
 	t := func(v float64) *float64 { return &v }
 	hw := m.Hardware
 	hw.CPU, hw.CPUChip, hw.BoardC, hw.GPUC, hw.GPUChip = m.CPU, "coretemp", t(29), t(51), "i915"
+	hw.CoreC = t(50)
 	// A model without bays (the DXP480T Plus) has empty lists, not null: the page reads their length.
 	hw.Bays = append([]sensors.Bay{}, m.Hardware.Bays...)
 	for i := range hw.Bays {

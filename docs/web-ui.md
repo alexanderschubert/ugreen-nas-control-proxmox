@@ -8,7 +8,7 @@ Light and dark follow the system and change with it; the button at the bottom of
 |---|---|
 | Übersicht | the case with live LED colours, cooling, temperatures, network |
 | Gehäuse | drives, rear and inside drawings |
-| Sensoren | disks, the IT8613E monitor, temperatures |
+| Sensoren | processor and board temperatures (CPU with its limit, hottest core, iGPU, ACPI zone, the chip inputs), the fans, SSDs, disks, network, memory; only what is found is listed |
 | Lüfter | the controller switch, mode tiles, curve, limits |
 | LEDs | the LED switch, status or manual mode, colours and effects, night mode |
 | Über | what the service detected |

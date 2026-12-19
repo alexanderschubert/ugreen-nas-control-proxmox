@@ -111,6 +111,24 @@ func (r Reader) boardTemps() (cpuChip string, board, gpu *float64, gpuChip strin
 	return
 }
 
+// coreMax is the hottest of the readings labelled "Core N" of the CPU chip; nil when the chip has no such labels.
+func (r Reader) coreMax() *float64 {
+	dirs, _ := filepath.Glob(filepath.Join(r.Sys, "class/hwmon/hwmon*"))
+	for _, d := range dirs {
+		switch read(filepath.Join(d, "name")) {
+		case "coretemp", "k10temp", "zenpower":
+			var cores []TempReading
+			for _, rd := range readings(d) {
+				if strings.HasPrefix(rd.Label, "Core ") {
+					cores = append(cores, rd)
+				}
+			}
+			return maxOf(cores)
+		}
+	}
+	return nil
+}
+
 // CPUInfo is the model name and the number of threads from /proc/cpuinfo.
 func (r Reader) CPUInfo() (name string, threads int) {
 	b, err := os.ReadFile(filepath.Join(r.Proc, "cpuinfo"))

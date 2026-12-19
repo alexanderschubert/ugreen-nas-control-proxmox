@@ -9,7 +9,7 @@ const VIEWS = [
   ['Cockpit', [['overview', 'Übersicht', 'home', 'Gehäuse, Kühlung und Temperaturen auf einen Blick.'], ['case', 'Gehäuse', 'box', 'Die Laufwerke im Einzelnen, die Rückseite und der Innenraum.'], ['sensors', 'Sensoren', 'thermo', 'Temperaturen, Platten und der Lüfterchip.']]],
   ['Lüfter', [['fans', 'Lüfter', 'curve', 'Modus und Kurve. Gespeichert wird mit „Speichern“ unten.'], ['history', 'Verlauf', 'activity', 'Was der Lüfter getan hat und welche Temperatur ihn gesteuert hat.'], ['safety', 'Sicherheit', 'shield', 'Grenzen, die immer vor den Kurven gelten (nicht im BIOS-Modus).']]],
   ['LEDs', [['leds', 'LED-Übersicht', 'bulb', 'Farben, Effekte und Laufwerksstatus der Front-LEDs.'], ['drives', 'Laufwerksstatus', 'drives', 'Welche Platte in welchem Schacht steckt und was die LED dazu zeigt.'], ['ledsys', 'Benachrichtigungen & Herunterfahren', 'bell', 'Das Signal der Power-LED beim Herunterfahren und Neustart.'], ['night', 'Nachtmodus', 'clock', 'Die LEDs zu festen Zeiten dimmen oder ausschalten.']]],
-  ['System', [['settings', 'Einstellungen', 'gear', 'Lüftersteuerung, Meldungen an Proxmox, Farbschema und Temperatureinheit.'], ['feedback', 'Feedback', 'chat', 'Sag, was auf deinem Gerät funktioniert, und schick die Daten in wenigen Klicks.'], ['about', 'Über', 'info', 'Was der Dienst erkannt hat.']]],
+  ['System', [['panel', 'Frontblende', 'panel', 'Die Tasten an der Front des Geräts.'], ['settings', 'Einstellungen', 'gear', 'Lüftersteuerung, Meldungen an Proxmox, Farbschema und Temperatureinheit.'], ['feedback', 'Feedback', 'chat', 'Sag, was auf deinem Gerät funktioniert, und schick die Daten in wenigen Klicks.'], ['about', 'Über', 'info', 'Was der Dienst erkannt hat.']]],
 ];
 const MODES = [['bios', 'BIOS', 'bios', 'Feste Werte, keine Regelung'], ['quiet', 'Leise', 'leaf', 'Zurückhaltend, ab 20 %'], ['standard', 'Standard', 'gauge', 'Ausgewogen, ab 25 %'],
   ['performance', 'Leistung', 'flame', 'Kühler, lauter, ab 35 %'], ['full', 'Volle Drehzahl', 'max', 'Immer 100 %'], ['custom', 'Eigene Kurve', 'pen', 'Deine eigenen Kurven']];
@@ -23,10 +23,9 @@ const SPEED_SHOWN = { DXP2800: [1000, 2500] };
 const LED_DEFAULT = { power: '#ffffff', netdev: '#2f7fd1', disk1: '#2e9d4f', disk2: '#2e9d4f' };
 // Models whose rear and inside drawings are known.
 const PLATFORMS = { pbs: ['PBS', 'Proxmox Backup Server', 'PBS'], pve: ['PVE', 'Proxmox Virtual Environment', 'PVE'], proxmox: ['Proxmox', 'Proxmox VE und Backup Server', 'PX'] };
-const DRAWINGS = { DXP2800: { rear: (hw) => U.rear2800Html(hw, 'LAN 2.5G'), inside: (hw) => U.inside2800gtHtml(hw) } };
 
 let status = null, cfg = null, view = 'overview';
-const dirty = { fan: false, led: false, notify: false };
+const dirty = { fan: false, led: false, notify: false, mqtt: false };
 const built = {};
 
 const shortCpu = (n) => String(n || '').replace(/\((R|TM)\)/gi, '').replace(/\bCPU\b/g, '').replace(/@\s*[\d.]+\s*GHz/i, '').replace(/\s+/g, ' ').trim();
@@ -64,6 +63,7 @@ async function setFavicon(tag) {
 function buildNav() {
   $('nav').innerHTML = VIEWS.map(([group, items]) => `<div class="unc-nav-group">${group}</div>` +
     items.map(([id, title, i]) => `<button type="button" data-nav="${id}">${ico(i)}<span>${title}</span></button>`).join('')).join('');
+  $('nav').querySelector('[data-nav="panel"]').hidden = true; // shown once the model has button registers
   $('nav').onclick = (e) => { const b = e.target.closest('[data-nav]'); if (b) show(b.dataset.nav); };
 }
 
@@ -103,6 +103,7 @@ function buildViews() {
        <article class="unc-card unc-ov-cpu">${U.cardHead('Prozessor und Speicher', { ico: 'chip' })}<div id="cpuinfo" class="unc-ov-lines"></div><button type="button" class="led-link ov-more" data-nav-go="case">Innenraum</button></article>
        <article class="unc-card unc-ov-compute">${U.cardHead('Temperaturen', { ico: 'thermo' })}<div id="compute"></div></article>
        <article class="unc-card unc-ov-net">${U.cardHead('Netzwerk', { ico: 'net' })}<div id="netinfo"></div><button type="button" class="led-link ov-more" data-nav-go="case">Rückseite</button></article>
+              <article class="unc-card unc-ov-wd" id="c-wdt" hidden>${U.cardHead('Watchdog', { ico: 'shield' })}<div id="t-wdt"></div><p class="unc-muted" id="wdt-note"></p></article>
      </div></section>`,
     `<section class="unc-view" data-view="case">
        ${card('Laufwerke', 'drives', '<div id="drives"></div>', U.btn({ label: 'Schacht-LEDs und Identifizieren', ico: 'drives', small: true, attrs: 'data-nav-go="drives"' }))}
@@ -112,11 +113,11 @@ function buildViews() {
     `<section class="unc-view" data-view="sensors">
        <div class="sn-top" id="sn-top"></div>
        <article class="unc-card">${U.cardHead('Prozessor und Mainboard', { ico: 'chip' })}<div class="sn-list sn-two" id="sn-cpu"></div></article>
+       <article class="unc-card">${U.cardHead('Lüfter', { ico: 'fan' })}<div class="sn-list sn-two" id="sn-fans"></div><p class="unc-note" id="mon-note"></p></article>
        <article class="unc-card" id="sn-nvme-card">${U.cardHead('NVMe-SSDs', { ico: 'm2' })}<div class="sn-list" id="sn-nvme"></div></article>
        <article class="unc-card">${U.cardHead('Laufwerke', { ico: 'drives' })}<div class="sn-list sn-two" id="sn-disks"></div><p class="unc-note" id="sn-disk-note"></p></article>
        <article class="unc-card">${U.cardHead('Netzwerk', { ico: 'net' })}<div class="sn-list" id="sn-net"></div></article>
        <article class="unc-card">${U.cardHead('Arbeitsspeicher', { ico: 'ram' })}<div class="sn-list sn-two" id="sn-ram"></div><p class="unc-note">Die Speichermodule haben keinen Temperatursensor, es gibt also nichts zu lesen.</p></article>
-       <article class="unc-card">${U.cardHead('Lüfterchip IT8613E', { ico: 'fan' })}<div class="unc-table-wrap"><table class="unc-table" id="t-mon"><thead><tr><th>Anschluss</th><th>U/min</th><th>Leistung</th><th>Modus</th><th>Hinweis</th></tr></thead><tbody></tbody></table></div><p class="unc-muted" id="mon-note"></p><div id="t-temps"></div></article>
      </section>`,
     `<section class="unc-view" data-view="fans">
        <article class="unc-card" id="fan-main">
@@ -131,6 +132,22 @@ function buildViews() {
          <div class="fan-all"><strong>Niedrigste Drehzahl</strong>
            <div class="ctl-row">${range('minpct', 0, 50, 20, '%')}</div>
            <p class="unc-muted">Kein Lüfter läuft langsamer als dies, auch wenn eine Kurve weniger sagt. Auf dem DXP2800 gilt zusätzlich die Untergrenze des Dienstes von 25 %.</p></div>
+         <h3>Glättung</h3>
+         <div class="fan-all"><strong>Totband</strong>
+           <div class="ctl-row">${range('deadband', 0, 10, 0, '%')}</div>
+           <p class="unc-muted">Der Lüfter folgt der Kurve erst, wenn sich ihr Wert um mindestens so viele Prozent ändert. Das beruhigt ihn, wenn die Temperatur um einen Wert schwankt. 0 ist aus. Volle Drehzahl hält das Totband nie zurück.</p></div>
+         <h3>Ruhezeit</h3>
+         ${U.switchRow({ id: 'q-on', title: 'Ruhezeit: höchstens diese Drehzahl', hint: '', hintId: 'q-state' })}
+         <div class="fan-all" id="q-box">
+           <div class="unc-form"><label for="q-from">Beginn</label><input id="q-from" type="time"><label for="q-to">Ende</label><input id="q-to" type="time"></div>
+           <div class="q-days" id="q-days" role="group" aria-label="Wochentage, an denen die Ruhezeit beginnt">${['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'].map((d, i) => `<button type="button" class="q-day" data-qday="${i}" aria-pressed="true">${d}</button>`).join('')}</div>
+           <strong>Höchste Drehzahl in der Ruhezeit</strong>
+           <div class="ctl-row">${range('qpct', 20, 90, 40, '%')}</div>
+           <p class="unc-muted">Gilt zu den Zeiten von Beginn bis Ende, auch über Mitternacht (die Ruhezeit gehört dem Tag, an dem sie beginnt). Der Lüfter läuft nie langsamer als die Untergrenze oder die niedrigste Drehzahl oben. <b>Die Notfall-Grenzen bleiben:</b> Erreicht die CPU oder eine Platte ihre Grenze, läuft der Lüfter voll.</p></div>
+         <h3>Profil</h3>
+         <p class="unc-muted">Speichert die Lüftereinstellungen (Modus, Kurve, niedrigste Drehzahl, Notfall-Grenzen, Totband, Ruhezeit) in einer Datei, zum Aufbewahren, für ein anderes NAS oder zum Teilen. Beim Import siehst du zuerst, was sich ändert; nichts wird gespeichert, bevor du bestätigst, und die Lüftersteuerung schaltet ein Profil nie ein.</p>
+         <div class="ctl-row">${U.btn({ label: 'Einstellungen exportieren', ico: 'download', attrs: 'id="prof-export"' })}${U.btn({ label: 'Profil importieren …', attrs: 'id="prof-import"' })}<input type="file" id="prof-file" accept=".json,application/json" hidden><span id="prof-msg" role="status"></span></div>
+         <div id="prof-preview" hidden></div>
          <p><button type="button" class="led-link" data-nav-go="safety">Notfall-Grenzen: Seite Sicherheit</button></p></article>
      </section>`,
     `<section class="unc-view" data-view="history">
@@ -144,8 +161,16 @@ function buildViews() {
          <div class="safe-row"><span class="safe-ico">${ico('chip')}</span><div class="safe-info"><strong>CPU</strong><small class="unc-muted" id="safe-cpu-now"></small><span id="safe-cpu-bar"></span></div>${range('limcpu', 70, 100, 90, '°C')}</div>
          <div class="safe-row"><span class="safe-ico">${ico('drives')}</span><div class="safe-info"><strong>Festplatten</strong><small class="unc-muted" id="safe-disk-now"></small><span id="safe-disk-bar"></span></div>${range('limdisk', 40, 65, 55, '°C')}</div>
          <p class="unc-note">Eine CPU-Temperatur, die nicht gelesen werden kann, setzt ebenfalls alle Lüfter auf 100 %.</p></article>
+       <article class="unc-card">${U.cardHead('NVMe-Abzug', { ico: 'm2' })}
+         <p class="unc-muted">NVMe-Laufwerke laufen wärmer als Festplatten, darum zählen sie um diesen Betrag kühler.</p>
+         <div class="nv-row"><div class="nv-calc" id="nv-calc"></div>${range('nvoff', 0, 30, 15, '°C')}</div></article>
+       <article class="unc-card">${U.cardHead('Laufwerke ausschließen', { ico: 'drives' })}
+         <p class="unc-muted">Angehakte Laufwerke zählen weder für die Gehäuselüfter noch für die Notfall-Grenzen, zum Beispiel eine externe SSD, die von sich aus warm läuft. Ihre Temperatur wird weiter angezeigt.</p>
+         <div class="excl-grid" id="excl-list"></div></article>
        <article class="unc-card">${U.cardHead('Lüfter steht', { ico: 'alert' })}
-         <p class="unc-muted">Meldet der Lüfter, dem der Dienst eine Drehzahl vorgibt, 0 U/min, gibt der Dienst den Lüfterkopf an die Automatik des Chips zurück und zeigt die Warnung in der Lüftersteuerung.</p></article>
+         <p class="unc-muted">Meldet der Lüfter, dem der Dienst eine Drehzahl vorgibt, 0 U/min, gibt der Dienst den Lüfterkopf an die Automatik des Chips zurück und zeigt die Warnung in der Lüftersteuerung.</p>
+         ${U.switchRow({ id: 'st-notify', title: 'Proxmox-Benachrichtigung senden', hint: 'Ein angesteuerter Lüfter meldet 16 Sekunden lang 0 U/min. Höchstens eine Meldung alle 10 Minuten.', hintId: 'st-notify-hint' })}
+         <p class="unc-note" id="st-notify-msg"></p></article>
      </section>`,
     `<section class="unc-view" data-view="leds">
        <article class="unc-card">${U.cardHead('Front-LEDs', { ico: 'bulb' })}
@@ -166,6 +191,11 @@ function buildViews() {
            <p class="unc-muted led-small">Die Helligkeit gilt für alle LEDs.</p>
            <h3 id="fx-sys-title"></h3>
            <div class="unc-effects" id="fx-sys"></div></article>
+         <article class="unc-card"><h2>Zustände von Proxmox</h2>
+           <p class="unc-muted">Im Statusmodus zeigen die LEDs mehr als die Temperatur. Jeder Zustand lässt sich einzeln abschalten.</p>
+           ${U.switchRow({ id: 'st-zfs', title: 'ZFS: Scrub, Resilver und ausgefallene Platten', hint: 'Türkis atmend: der Pool prüft die Daten (Scrub). Orange atmend: ein Resilver läuft. Rot blinkend: die Platte ist in ihrem Pool ausgefallen, nicht erreichbar oder abgeschaltet.' })}
+           ${U.switchRow({ id: 'st-smart', title: 'SMART: kranke Platten', hint: 'Rot blinkend: die Platte meldet einen Fehler. Gelb atmend: neu zugewiesene, ausstehende oder nicht korrigierbare Sektoren (bei NVMe Medienfehler).' })}
+           ${U.switchRow({ id: 'st-jobs', title: 'Aufträge: Backup, Sync, Prüfung, Bereinigung', hint: 'Die Power-LED atmet, solange einer läuft, und blinkt rot, wenn der letzte Lauf eines Auftrags fehlgeschlagen ist (bis zu zwei Tage oder bis ein Lauf gelingt). Auf dem Backup Server zählen Backup, Sync, Prüfung, Bereinigung und Garbage Collection, auf VE das Backup (vzdump).' })}</article>
          <article class="unc-card"><h2>Laufwerks-LEDs</h2>
            <p class="unc-note" id="led-drive-note"></p>
            <div id="led-drives"></div>
@@ -186,7 +216,7 @@ function buildViews() {
        <article class="unc-card">${U.cardHead('Statusanzeige', { ico: 'bulb' })}
          <p class="unc-muted">Im Statusmodus zeigt die LED eines Schachts:</p>
          <div class="legend" id="bay-legend"></div>
-         <p class="unc-muted">Warnschwellen: gelb ab ${tDeg(45)}, rot ab der Platten-Grenze (<span id="bay-limit">55</span>, unter Lüfter einstellbar). Optionen wie SMART-Warnungen oder Blinken bei Plattenaktivität gibt es noch nicht.</p></article>
+         <p class="unc-muted">Warnschwellen: gelb ab ${tDeg(45)}, rot ab der Platten-Grenze (<span id="bay-limit">55</span>, unter Lüfter einstellbar). Ein Blinken bei Plattenaktivität gibt es noch nicht. Die einzelnen Zustände lassen sich auf der LED-Übersicht abschalten.</p></article>
      </section>`,
     `<section class="unc-view" data-view="ledsys">
          <article class="unc-card">${U.cardHead('Herunterfahren und Neustart', { ico: 'power' })}
@@ -196,7 +226,7 @@ function buildViews() {
            <div class="led-row"><span class="led-name">Darstellung</span><select id="sd-effect" aria-label="Darstellung des Signals"><option value="blink">Blinken</option><option value="breath">Atmen</option></select></div>
            <div class="ctl-row">${U.btn({ label: 'Testen (6 Sekunden)', ico: 'bulb', attrs: 'id="sd-test"' })}${U.btn({ label: 'Speichern', ico: 'check', tone: 'primary', attrs: 'id="save-sd"' })}<span id="msg-sd" role="status"></span></div></article>
        <article class="unc-card">${U.cardHead('Benachrichtigungen', { ico: 'bell' })}
-         <p class="unc-muted">Die Power-LED soll bei offenen Meldungen von Proxmox blinken. Das gibt es noch nicht.</p></article>
+         <p class="unc-muted">Die Power-LED zeigt schon laufende und fehlgeschlagene Aufträge (Zustände von Proxmox auf der LED-Übersicht). Ein Blinken bei offenen Meldungen von Proxmox gibt es noch nicht.</p></article>
      </section>`,
     `<section class="unc-view" data-view="night">
        <article class="unc-card">${U.cardHead('Nachtmodus', { ico: 'clock' })}
@@ -210,17 +240,36 @@ function buildViews() {
          </div>
          <div class="ctl-row">${U.btn({ label: 'Speichern', ico: 'check', tone: 'primary', attrs: 'id="save-night"' })}<span id="msg-night" role="status"></span></div></article>
      </section>`,
+    `<section class="unc-view" data-view="panel">
+              <article class="unc-card" id="c-pnl">${U.cardHead('Frontblende', { ico: 'power' })}<div id="t-pnl"></div><p class="unc-muted" id="pnl-note"></p></article>
+     </section>`,
     `<section class="unc-view" data-view="settings">
        <article class="unc-card">${U.cardHead('Lüftersteuerung', { ico: 'fan' })}
          ${U.switchRow({ id: 'ctl-on', title: 'Lüftersteuerung dieses Dienstes einschalten', hint: '', hintId: 'ctl-state' })}
          <p class="unc-note">Ausschalten, wenn ein anderes Programm die Lüfter steuert. Dann fasst dieser Dienst den Lüfter-Chip nicht an, und die Lüfter bekommen die Automatik des Chips zurück. Die Kurve stellst du unter Lüfter ein.</p>
          <p class="unc-note" id="ctl-na" hidden>Für dieses Gerät gibt es keine Lüftersteuerung. Sie setzt eine bestätigte Verdrahtung voraus.</p></article>
+              <article class="unc-card" id="c-pwr" hidden>${U.cardHead('Einschalten nach Stromausfall', { ico: 'power' })}<div id="t-pwr"></div><div class="unc-form" id="pwr-set" hidden><label for="pwr-sel">Beim Start des Dienstes setzen</label><select id="pwr-sel"><option value="">nicht ändern</option><option value="on">einschalten</option><option value="off">ausgeschaltet bleiben</option><option value="last">Zustand vor dem Ausfall</option></select>${U.btn({ label: 'Übernehmen', ico: 'check', small: true, attrs: 'id="pwr-apply"' })}</div><p class="unc-muted" id="pwr-msg"></p><p class="unc-muted" id="pwr-note"></p></article>
        <article class="unc-card">${U.cardHead('Meldungen an Proxmox', { ico: 'bell' })}
          <p class="unc-muted">Der Dienst kann Proxmox etwas melden, zum Beispiel wenn ein Lüfter steht. Er schickt dazu eine Mail an root; Proxmox macht daraus eine Benachrichtigung vom Typ <b>system-mail</b> und leitet sie über deine Matcher und Ziele weiter (Mail, Gotify, Webhook). Der Betreff beginnt mit „UGREEN NAS Control:“, daran kannst du einen Matcher festmachen.</p>
          ${U.switchRow({ id: 'nt-on', title: 'Meldungen an Proxmox senden', hint: 'Setzt voraus, dass Proxmox Mails und Benachrichtigungen verschicken kann (Postfix mit Relay oder ein Ziel unter Benachrichtigungen).' })}
          ${U.switchRow({ id: 'nt-stall', title: 'Wenn ein Lüfter steht', hint: 'Ein angesteuerter Lüfter meldet 0 U/min. Höchstens eine Meldung alle 10 Minuten.' })}
          ${U.switchRow({ id: 'nt-emg', title: 'Wenn eine Notfall-Grenze erreicht ist', hint: 'Die Lüfter laufen mit voller Drehzahl, weil die CPU oder eine Platte die Grenze erreicht hat oder die CPU-Temperatur nicht lesbar ist.' })}
          <div class="ctl-row">${U.btn({ label: 'Testnachricht senden', ico: 'bell', attrs: 'id="nt-test"' })}${U.btn({ label: 'Speichern', ico: 'check', tone: 'primary', attrs: 'id="nt-save"' })}<span id="msg-nt" role="status"></span></div></article>
+       <article class="unc-card">${U.cardHead('MQTT', { ico: 'bell' })}
+         <p class="unc-muted">Schickt den Zustand des NAS an einen MQTT-Broker, zum Beispiel für Home Assistant oder eine Anzeige. Der Dienst liest nur: Er schreibt nichts an die Hardware und nimmt keine Befehle an. Der Broker bekommt Modell, Temperaturen, Lüfter, Schächte (mit SMART und ZFS), SSDs, Netzwerk, Aufträge und Warnungen unter <code>ugreen-nas/&lt;Name&gt;/state</code>, alle paar Sekunden, und unter <code>availability</code> ob der Dienst läuft.</p>
+         ${U.switchRow({ id: 'mq-on', title: 'Zustand an einen MQTT-Broker senden', hint: '' })}
+         <div class="unc-form" id="mq-form">
+           <label for="mq-host">Broker</label><input id="mq-host" type="text" autocomplete="off" placeholder="mqtt.lan oder 192.168.1.10" maxlength="253">
+           <label for="mq-port">Port</label><input id="mq-port" type="number" min="1" max="65535">
+           <label for="mq-user">Benutzer</label><input id="mq-user" type="text" autocomplete="off" maxlength="255">
+           <label for="mq-pass">Passwort</label><input id="mq-pass" type="password" autocomplete="new-password" maxlength="255">
+           <label for="mq-name">Name in den Themen</label><input id="mq-name" type="text" autocomplete="off" maxlength="40" placeholder="Rechnername">
+           <label for="mq-int">Abstand (Sekunden)</label><input id="mq-int" type="number" min="2" max="60">
+         </div>
+         ${U.switchRow({ id: 'mq-tls', title: 'Verschlüsselt verbinden (TLS)', hint: 'Prüft das Zertifikat des Brokers und seinen Namen gegen die CA-Zertifikate dieses Rechners. Ein selbst signiertes Zertifikat wird abgelehnt.' })}
+         <p class="unc-note" id="mq-pass-note" hidden>Ein Passwort ist gespeichert. Das Feld leer lassen, um es zu behalten; das Passwort wird nie wieder angezeigt und liegt in der Datei <code>/etc/ugreen-nas-control/config.json</code>.</p>
+         <p class="unc-note" id="mq-state" role="status"></p>
+         <div class="ctl-row">${U.btn({ label: 'Verbindung testen', ico: 'check', attrs: 'id="mq-test"' })}${U.btn({ label: 'Speichern', ico: 'check', tone: 'primary', attrs: 'id="mq-save"' })}<span id="msg-mq" role="status"></span></div></article>
        <article class="unc-card">${U.cardHead('Oberfläche', { ico: 'gear' })}
          <div class="unc-form">
            <label for="set-theme">Farbschema</label>
@@ -303,7 +352,7 @@ function paintLedsOn(hero, looks) {
 
 function fanTiles(s) {
   const mon = s.monitor && s.monitor.fans ? s.monitor.fans.filter((f) => f.confirmed && (f.rpm > 0 || f.header === 3)) : [];
-  const tiles = mon.length ? mon.map((f) => ({ id: 'h' + f.header, name: 'Gehäuselüfter ' + f.header, rpm: f.rpm, pct: f.duty_pct, auto: f.auto }))
+  const tiles = mon.length ? mon.map((f) => ({ id: 'h' + f.header, name: fanName(f.header), rpm: f.rpm, pct: f.duty_pct, auto: f.auto }))
     : (s.fans || []).map((f) => ({ id: f.name, name: f.name, rpm: f.rpm, pct: f.pwm == null ? null : Math.round(f.pwm * 100 / 255), auto: null }));
   return tiles.length ? tiles.map((f) => `<div class="unc-fantile ${f.rpm > 0 ? '' : 'stopped'}">${U.fanIcon({ id: f.id, rpm: f.rpm }, U.icon('fan'))}
       <div class="unc-fantile-text"><strong>${esc(f.name)}</strong><span>${f.auto === true ? 'Automatik des Chips' : f.auto === false ? 'vom Dienst gesetzt' : ''}</span></div>
@@ -314,10 +363,11 @@ function fanTiles(s) {
 function updateOverview(s) {
   const hw = s.hardware;
   const key = JSON.stringify(hw);
-  if (hw && hw.bays.length && built.hero !== key) {
+  const front = window.UncExtra.front(hw);
+  if (front && built.hero !== key) {
     built.hero = key;
-    $('hero').innerHTML = U.frontHtml(hw);
-  } else if (!hw || !hw.bays.length) {
+    $('hero').innerHTML = front;
+  } else if (!front) {
     $('hero').innerHTML = '<p class="unc-empty">Für dieses Gerät gibt es keine Gehäuseansicht.</p>';
     built.hero = '';
   }
@@ -365,13 +415,16 @@ function updateCase(s) {
   const key = JSON.stringify(hw);
   if (built.case === key) return;
   built.case = key;
-  const draw = hw && DRAWINGS[hw.model];
   const bays = (hw && hw.bays) || [];
   $('drives').innerHTML = bays.length ? `<div class="unc-dcards">${bays.map((b) => b.present ? driveCard(b) : `<div class="unc-dcard empty"><div class="d-top"><b class="d-bay">${String(b.bay).padStart(2, '0')}</b>${U.pill({ text: 'leer' })}</div></div>`).join('')}</div>`
     : '<p class="unc-empty">Keine Laufwerke an SATA-Anschlüssen erkannt.</p>';
-  $('rear').innerHTML = draw ? draw.rear(hw) : '<p class="unc-empty">Für dieses Gerät gibt es keine Rückseitenansicht.</p>';
-  $('inside').innerHTML = draw ? draw.inside(hw) : '<p class="unc-empty">Für dieses Gerät gibt es keine Innenansicht.</p>';
-  $('insidenote').textContent = draw ? 'Die Wartungsklappe an der Unterseite. Die Nummerierung von RAM und M.2 ist angenommen; bei einer anderen Belegung bitte ein Issue öffnen.' : '';
+  // The drawings are the plugin's, one set per model. Its fallback is the DXP6800 drawing, so that family is listed by name and any other model it does not know gets none.
+  const known = hw && hw.bays && (/^DXP6800/.test(hw.model || '') || U.CASE_MODELS.some(([re]) => re.test(hw.model || '')));
+  const inside = known ? U.insideInfo(hw) : null;
+  $('rear').innerHTML = known ? U.rearHtml(hw) : '<p class="unc-empty">Für dieses Gerät gibt es keine Rückseitenansicht.</p>';
+  $('inside').innerHTML = !known ? '<p class="unc-empty">Für dieses Gerät gibt es keine Innenansicht.</p>' : inside ? inside.html : '<p class="unc-empty">Dieses Modell hat keinen Innenraum zum Öffnen.</p>';
+  $('inside').classList.toggle('board-svg', Boolean(inside && inside.board));
+  $('insidenote').textContent = inside && inside.hint ? U.t(inside.hint) : '';
 }
 
 function driveCard(b) {
@@ -382,6 +435,9 @@ function driveCard(b) {
     <div class="d-info"><strong title="${esc(b.model)}">${esc(b.model || '–')}</strong><span>${esc([size, b.hdd ? 'HDD' : 'SSD'].filter(Boolean).join(' · '))}</span><small class="unc-muted unc-id">${esc(b.device)}</small></div></div>
     <div class="d-temp">${U.meter(!b.standby && b.temp != null ? Math.min(100, b.temp) : 0)}${t}</div></div>`;
 }
+
+const FAN_NAMES = { 2: 'CPU-Lüfter', 3: 'Gehäuselüfter 1', 4: 'Gehäuselüfter 2' };
+const fanName = (h) => FAN_NAMES[h] || 'Lüfter ' + h;
 
 const TEMP_AT = { cpu: [70, 85], disk: [45, 55], nvme: [60, 75], other: [60, 80] };
 const tempB = (t, kind) => (t == null ? '<b class="unc-t na">–</b>' : `<b class="unc-t ${t >= TEMP_AT[kind][1] ? 'hot' : t >= TEMP_AT[kind][0] ? 'warm' : 'ok'}">${tDeg(t)}</b>`);
@@ -394,9 +450,14 @@ function updateSensors(s) {
   $('sn-top').innerHTML = chip(U.icon('fan'), 'Lüfterchip', !!(mon && mon.base), mon && mon.base ? 'ITE IT8613E' : '–', mon && mon.base ? 'Basisadresse ' + esc(mon.base) : esc((mon && mon.error) || 'Der Dienst läuft ohne -monitor'))
     + chip(U.icon('bulb'), 'LED-Controller', !!led.chip_id, led.chip_id ? 'I²C-Controller' : '–', led.chip_id ? `Kennung ${esc(led.chip_id)} · Adresse ${esc(led.addr)}${led.bus ? ' · ' + esc(led.bus) : ''}` : 'nicht gelesen')
     + `<div class="sn-chip"><span class="sn-ico lg">${U.icon('board')}</span><div><small class="unc-muted">Modell</small><strong>${esc(s.model || 'unbekannt')}</strong><small class="unc-muted">${esc([inf.bios && 'BIOS ' + inf.bios, inf.bios_date].filter(Boolean).join(' · '))}</small><small class="unc-muted">${esc([shortCpu(hw.cpu), hw.threads && hw.threads + ' Threads'].filter(Boolean).join(' · '))}</small></div></div>`;
-  $('sn-cpu').innerHTML = snRow(U.icon('chip'), 'CPU', esc(hw.cpu_chip || 'coretemp'), tempB(s.cpu_c, 'cpu'))
+  const lim = (s.config && s.config.limits) || {};
+  const pills = (s.control && s.control.active ? U.pill({ tone: 'plain', ico: 'fan', text: 'steuert Lüfter' }) : '') + (lim.cpu ? `<span class="unc-pill">Grenze ${tDeg(lim.cpu)}</span>` : '');
+  const chipTemps = ((mon && mon.temps) || []).map((t, i) => (t == null ? '' : snRow(U.icon('fan'), `Fühler ${i + 1} des Lüfter-Chips`, 'ITE IT8613E', tempB(t, 'other')))).join('');
+  $('sn-cpu').innerHTML = snRow(U.icon('chip'), 'CPU', esc(hw.cpu_chip || 'coretemp'), `<span class="sn-pills">${pills}</span>` + tempB(s.cpu_c, 'cpu'))
+    + (hw.core_c != null ? snRow(U.icon('gauge'), 'Kerne (heißester)', esc(hw.cpu_chip || 'coretemp'), tempB(hw.core_c, 'cpu')) : '')
     + (hw.gpu_c != null ? snRow(U.icon('pcie'), 'Grafik (iGPU)', esc(hw.gpu_chip || ''), tempB(hw.gpu_c, 'cpu')) : '')
-    + (hw.board_c != null ? snRow(U.icon('board'), 'Mainboard', 'acpitz', tempB(hw.board_c, 'other')) : '');
+    + (hw.board_c != null ? snRow(U.icon('board'), 'ACPI-Zone', `acpitz: Fester BIOS-Wert (etwa ${tDeg(hw.board_c)}), keine Messung. Nicht für die Lüfter genutzt.`, `<b class="unc-t na">${tDeg(hw.board_c)}</b>`) : '')
+    + chipTemps;
   const nv = hw.nvme || [];
   $('sn-nvme-card').hidden = !nv.length;
   $('sn-nvme').innerHTML = nv.map((n) => snRow(U.icon('m2'), (n.slot || 'm2').toUpperCase().replace('M2-', 'M.2-'), esc(n.model || n.id),
@@ -411,10 +472,94 @@ function updateSensors(s) {
   $('sn-ram').innerHTML = mods.map((m, i) => snRow(U.icon('ram'), 'RAM-Slot ' + (i + 1), m.size_mb ? esc([m.manufacturer, m.part_number].filter(Boolean).join(' · ')) : 'leer',
     m.size_mb ? `<strong>${ramText(m.size_mb)} ${esc(m.type || '')}</strong><span class="sn-read"><small>Takt</small><b class="unc-t">${m.configured_mt || m.speed_mt || '–'} MT/s</b></span>` : '')).join('') || '<p class="unc-empty">Die Speichermodule sind nicht lesbar.</p>';
   const m = s.monitor;
-  $('t-mon').tBodies[0].innerHTML = m && m.fans ? m.fans.map((f) => `<tr><td>${f.header}</td><td>${f.rpm || '–'}</td><td>${f.duty_pct == null ? '–' : f.duty_pct + ' %'}</td><td>${f.auto == null ? '–' : f.auto ? 'automatisch' : 'manuell'}</td><td>${f.note ? 'kein PWM-Ausgang bekannt' : f.confirmed ? (f.rpm ? 'Lüfter dreht' : 'kein Lüfter erkannt') : 'im Unraid-Plugin noch unbestätigt'}</td></tr>`).join('') : '';
+  const shown = ((m && m.fans) || []).filter((f) => f.confirmed && !f.note && (f.rpm > 0 || (s.control && s.control.active && s.control.header === f.header)));
+  $('sn-fans').innerHTML = shown.map((f) => {
+    const who = f.auto === false ? (s.control && s.control.active && s.control.header === f.header ? 'Dienst' : 'Manuell') : 'BIOS';
+    return snRow(U.icon('fan'), fanName(f.header), `IT8613 · fan${f.header}`, `<span class="sn-pills">${U.pill({ tone: who === 'Dienst' ? 'ok' : 'plain', text: who })}</span><span class="sn-read"><b class="unc-t">${f.rpm} U/min</b></span><span class="sn-read"><small>Leistung</small><b class="unc-t">${f.duty_pct == null ? '–' : f.duty_pct + ' %'}</b></span>`);
+  }).join('') || '<p class="unc-empty">Kein Lüfter erkannt.</p>';
   $('mon-note').textContent = m ? (m.error || '') : 'Der Lüfterchip wird nur gelesen, wenn der Dienst mit -monitor läuft.';
-  const temps = (m && m.temps) || [];
-  $('t-temps').innerHTML = temps.length ? '<h3>Chip-Eingänge</h3>' + temps.map((t, i) => `<div class="kv"><span>Eingang ${i + 1}</span><b>${t == null ? '–' : tDeg(t)}</b></div>`).join('') : '';
+  renderWatchdog(s.watchdog);
+  renderPowerOn(s.power_on);
+  syncStallNotify();
+  renderExclude(s.disks || []);
+  renderNvme(s.disks || [], (s.hardware && s.hardware.nvme) || []);
+  renderPanel(s.panel);
+}
+
+const WDT_TEXT = {
+  armed: 'Der Zeitgeber des BIOS läuft. Setzt ihn niemand zurück, startet das Gerät nach Ablauf neu. Dieser Dienst füttert ihn noch nicht: schalte ihn im BIOS aus, wenn das Gerät unerwartet neu startet.',
+  off: 'Der Zeitgeber ist aus. Es passiert nichts.',
+  not_counting: 'Der Wert ist ein Rest eines vom BIOS abgeschalteten Zeitgebers. Das Gerät wird davon nicht neu gestartet.',
+  yielded: 'Das Kernelmodul it87_wdt ist geladen und besitzt den Chip. Der Dienst liest nichts.',
+  unavailable: 'Der Chip ließ sich nicht lesen.',
+};
+const WDT_NAME = { armed: 'scharf', off: 'aus', not_counting: 'zählt nicht', yielded: 'Kernel', unavailable: 'nicht lesbar' };
+
+function renderWatchdog(w) {
+  $('c-wdt').hidden = !w;
+  if (!w) return;
+  const row = (k, v) => `<div class="kv"><span>${k}</span><b>${v}</b></div>`;
+  let h = row('Zustand', esc(WDT_NAME[w.state] || w.state));
+  if (w.value) h += row('Zeit', esc(w.value + (w.unit === 'minutes' ? ' min' : ' s')) + (w.unit === 'minutes' ? ' (' + w.seconds + ' s)' : ''));
+  if (w.raw) h += row('Register', `<code>${esc(w.raw)}</code>`);
+  $('t-wdt').innerHTML = h;
+  $('wdt-note').textContent = w.error || WDT_TEXT[w.state] || '';
+}
+
+function renderPanel(p) {
+  const nb = document.querySelector('.unc-nav [data-nav="panel"]');
+  if (nb) nb.hidden = !p;
+  if (!p) { $('t-pnl').innerHTML = ''; $('pnl-note').textContent = 'Für dieses Modell sind keine Tastenregister bekannt.'; return; }
+  const st = (v) => (v == null ? 'nicht lesbar' : v ? 'gedrückt' : 'losgelassen');
+  let h = `<div class="kv"><span>Power-Taste</span><b>${p.power_acpi ? 'ACPI-Taste, nicht über die Register lesbar' : st(p.power)}</b></div>`;
+  h += p.no_reset ? '<div class="kv"><span>Reset-Taste</span><b>keine</b></div>' : `<div class="kv"><span>Reset-Taste</span><b>${st(p.reset)}</b></div>`;
+  if (p.raw) h += `<div class="kv"><span>Register</span><b><code>${esc(p.raw)}</code></b></div>`;
+  $('t-pnl').innerHTML = h;
+  $('pnl-note').textContent = p.error ? p.error + ' (Der Kernel kann den Zugriff auf /dev/mem sperren.)' : 'Der Dienst liest die Tasten nur und reagiert nicht auf sie.';
+}
+
+// The switch on the Safety page is the same setting as the events on the Settings page: it is on when the messages are
+// on and "a fan stands still" is one of them. It saves at once.
+function syncStallNotify() {
+  const n = status.config.notify || {}, sw = $('st-notify');
+  if (document.activeElement !== sw) sw.checked = !!n.enabled && n.stall !== false;
+  $('st-notify-hint').textContent = n.enabled && n.stall !== false ? 'Ein angesteuerter Lüfter meldet 16 Sekunden lang 0 U/min. Höchstens eine Meldung alle 10 Minuten.' : 'Aus. Die Meldungen an Proxmox sind unter Einstellungen einzurichten und zu testen.';
+}
+
+// nvme 45 °C − offset 15 °C = 30 °C for the case curve: the hottest counted NVMe and what it contributes next to the hottest hard disk.
+function renderNvme(disks, hwNvme) {
+  const off = cfg.nvme_offset == null ? 15 : cfg.nvme_offset, ex = exclList();
+  const hot = (list) => list.filter((d) => d.temp_c != null && !ex.includes(diskKey(d))).reduce((m, d) => Math.max(m, d.temp_c), -Infinity);
+  const fromDisks = disks.filter((d) => /^nvme/.test(d.dev)).map((d) => ({ ...d, dev: d.dev }));
+  const nv = hot(fromDisks.length ? fromDisks : hwNvme.map((n) => ({ dev: n.id, temp_c: n.temp }))), hd = hot(disks.filter((d) => !/^nvme/.test(d.dev)));
+  const box = $('nv-calc');
+  if (!isFinite(nv)) { box.innerHTML = '<span class="unc-muted">Keine NVMe-SSD mit Temperatur.</span>'; return; }
+  const eff = nv - off, drives = eff > hd;
+  box.innerHTML = `<span><small>nvme</small><b>${tDeg(nv)}</b></span><i>−</i><span><small>NVMe-Abzug</small><b>${tDeg(off)}</b></span><i>=</i><span><small>Gehäusekurve</small><b class="unc-t-hot">${tDeg(eff)}</b></span>${drives ? '<em>steuert Gehäuselüfter</em>' : ''}`;
+}
+
+const exclList = () => { cfg.exclude_disks = cfg.exclude_disks || []; return cfg.exclude_disks; };
+const diskKey = (d) => d.serial || d.dev;
+function renderExclude(disks) {
+  const box = $('excl-list'), ex = exclList();
+  const html = disks.map((d) => `<button type="button" class="excl-item${ex.includes(diskKey(d)) ? ' on' : ''}" data-key="${esc(diskKey(d))}" aria-pressed="${ex.includes(diskKey(d))}">${ico('drives')}<span><b>${esc(d.dev)}</b><small>${esc([d.model, d.size].filter(Boolean).join(' · '))}</small></span><em>${d.standby ? 'Standby' : d.temp_c == null ? '–' : tDeg(d.temp_c)}</em></button>`).join('') || '<p class="unc-empty">Keine Laufwerke erkannt.</p>';
+  if (box.dataset.html !== html) { box.dataset.html = html; box.innerHTML = html; }
+}
+
+const PWR_NAME = { on: 'einschalten', off: 'ausgeschaltet bleiben', last: 'Zustand vor dem Ausfall', unknown: 'unbekannt' };
+
+function renderPowerOn(p) {
+  $('c-pwr').hidden = !p;
+  if (!p) return;
+  let h = `<div class="kv"><span>Nach Stromausfall</span><b>${esc(PWR_NAME[p.mode] || p.mode)}</b></div>`;
+  if (p.raw) h += `<div class="kv"><span>Register</span><b><code>${esc(p.raw)}</code></b></div>`;
+  $('t-pwr').innerHTML = h;
+  $('pwr-set').hidden = !p.settable;
+  const sel = $('pwr-sel');
+  if (document.activeElement !== sel && sel.dataset.shown !== String(p.settable) + (status.config.power_on || '')) { sel.value = status.config.power_on || ''; sel.dataset.shown = String(p.settable) + (status.config.power_on || ''); }
+  $('pwr-note').textContent = p.error || (p.mode === 'unknown'
+    ? 'Dieses BIOS kodiert die Einstellung anders; der Dienst ändert nichts.'
+    : 'Die BIOS-Option „Power Loss“ hat Vorrang: steht sie auf „Power On“, startet das Gerät in jedem Fall. Das BIOS stellt die Einstellung bei jedem Start zurück; der Dienst schreibt sie dann neu.');
 }
 
 const CH = { x0: 56, x1: 586, y0: 14, y1: 226, t0: 20, t1: 100 };
@@ -481,6 +626,19 @@ function buildFanForm() {
   for (const [id, set, val] of [['minpct', (v) => { cfg.min_pct = v; renderChart(status); }, cfg.min_pct], ['limcpu', (v) => { cfg.limits.cpu = v; renderChart(status); }, cfg.limits.cpu], ['limdisk', (v) => { cfg.limits.disk = v; }, cfg.limits.disk]]) {
     const r = $(id); r.value = val; bindRange(r, 'fan', set);
   }
+  // cfg is replaced by the poll while nothing is edited, so the handlers look it up again each time.
+  const qc = () => (cfg.quiet = cfg.quiet || { enabled: false, from: '23:00', to: '07:00', days: [], pct: 40 });
+  const q = qc();
+  cfg.deadband = cfg.deadband || 0;
+  const days = () => (q.days && q.days.length === 7 ? q.days : [true, true, true, true, true, true, true]);
+  $('q-on').checked = !!q.enabled; $('q-from').value = q.from || '23:00'; $('q-to').value = q.to || '07:00';
+  document.querySelectorAll('[data-qday]').forEach((b) => b.setAttribute('aria-pressed', String(days()[+b.dataset.qday])));
+  $('q-box').style.opacity = q.enabled ? '' : '.55';
+  for (const [id, set, val] of [['deadband', (v) => { cfg.deadband = v; }, cfg.deadband], ['nvoff', (v) => { cfg.nvme_offset = v; renderNvme(status.disks || [], (status.hardware && status.hardware.nvme) || []); }, cfg.nvme_offset == null ? 15 : cfg.nvme_offset], ['qpct', (v) => { qc().pct = v; }, q.pct || 40]]) { const r = $(id); r.value = val; bindRange(r, 'fan', set); }
+  $('q-on').onchange = (e) => { qc().enabled = e.target.checked; $('q-box').style.opacity = e.target.checked ? '' : '.55'; setDirty(); };
+  $('q-from').onchange = (e) => { qc().from = e.target.value; setDirty(); };
+  $('q-to').onchange = (e) => { qc().to = e.target.value; setDirty(); };
+  document.querySelectorAll('[data-qday]').forEach((b) => { b.onclick = () => { b.setAttribute('aria-pressed', String(b.getAttribute('aria-pressed') !== 'true')); qc().days = [...document.querySelectorAll('[data-qday]')].map((x) => x.getAttribute('aria-pressed') === 'true'); setDirty(); }; });
   renderChart(status);
   renderPoints(true);
   updateSaveBar();
@@ -500,6 +658,7 @@ function updateFans(s) {
     $('ctl-on').checked = !!s.config.control;
     $('ctl-state').textContent = c.error ? 'Fehler: ' + c.error : c.stalled ? 'Lüfter steht: der Chip regelt wieder selbst' : c.active ? `Regelt: Ziel ${c.target_pct} %, eingestellt ${c.applied_pct} %` : c.enabled ? 'An, wartet (Modus BIOS gibt den Lüfter an den Chip zurück)' : 'Aus: die Automatik des Chips regelt';
   }
+  $('q-state').textContent = c && c.quiet ? `Ruhezeit läuft: höchstens ${c.quiet_pct} %.` : (s.config.quiet && s.config.quiet.enabled ? `Von ${s.config.quiet.from} bis ${s.config.quiet.to}, höchstens ${s.config.quiet.pct} %.` : 'Aus.');
   $('fan-tiles').innerHTML = fanTiles(s);
   const hot = (s.disks || []).reduce((m, d) => (d.temp_c != null && (m == null || d.temp_c > m) ? d.temp_c : m), null);
   const safe = (id, now, limit) => {
@@ -525,6 +684,7 @@ function colorRow(label, keys, icon) {
 
 // the signal of the power LED at shutdown: switched off, orange and blinking until the page is told otherwise
 const shutdownCfg = () => { const l = cfg.led; l.shutdown = l.shutdown || {}; const sd = l.shutdown; sd.enabled = !!sd.enabled; sd.effect = sd.effect === 'breath' ? 'breath' : 'blink'; sd.color = hexOk(sd.color || '') ? sd.color.toLowerCase() : '#ff8c00'; return sd; };
+const statesCfg = () => { const l = cfg.led; l.states = l.states || { zfs: true, smart: true, jobs: true }; return l.states; };
 const speedCfg = () => { const l = cfg.led; l.speed = l.speed || { enabled: false, colors: {} }; l.speed.colors = l.speed.colors || {}; return l.speed; };
 const speedColor = (step) => { const c = speedCfg().colors[step]; return hexOk(c || '') ? c.toLowerCase() : SPEED_DEFAULT[step]; };
 const linkSpeed = () => ((status && status.hardware && status.hardware.net) || []).reduce((m, n) => (n.link && n.speed_mbit > m ? n.speed_mbit : m), 0);
@@ -550,6 +710,42 @@ function buildNotifyForm() {
   for (const id of ['nt-stall', 'nt-emg']) $(id).closest('.unc-switch-row').style.opacity = n.enabled ? '' : '.55';
 }
 
+// MQTT: the broker settings, saved with their own button; the password is never sent back by the service
+const mqttCfg = () => { const m = cfg.mqtt = cfg.mqtt || {}; m.port = m.port || 1883; m.interval = m.interval || 5; return m; };
+function buildMqttForm() {
+  const m = mqttCfg();
+  $('mq-on').checked = !!m.enabled; $('mq-tls').checked = !!m.tls;
+  $('mq-host').value = m.host || ''; $('mq-port').value = m.port; $('mq-user').value = m.user || ''; $('mq-name').value = m.name || ''; $('mq-int').value = m.interval;
+  $('mq-pass').value = '';
+  $('mq-pass').placeholder = m.pass_set ? 'unverändert' : '';
+  $('mq-pass-note').hidden = !m.pass_set;
+}
+const MQTT_STATE = { off: 'Aus', connecting: 'Verbindet …', connected: 'Verbunden', failed: 'Nicht verbunden' };
+function updateMqttState(s) {
+  const el = $('mq-state');
+  if (!s.mqtt) { el.textContent = s.demo ? 'In der Demo läuft kein Veröffentlicher.' : ''; return; }
+  el.textContent = 'Stand: ' + (MQTT_STATE[s.mqtt.state] || s.mqtt.state) + (s.mqtt.reason ? ': ' + s.mqtt.reason : '');
+}
+function readMqttForm() {
+  const m = mqttCfg();
+  m.enabled = $('mq-on').checked; m.tls = $('mq-tls').checked; m.host = $('mq-host').value.trim(); m.port = Number($('mq-port').value) || 0;
+  m.user = $('mq-user').value; m.name = $('mq-name').value.trim(); m.interval = Number($('mq-int').value) || 0;
+  return m;
+}
+
+// Fan profile: export of the fan settings as a file, import with a preview first
+const PROFILE_KIND = 'ugreen-nas-control-proxmox-fan-profile';
+const profileOf = () => ({ schema: 1, kind: PROFILE_KIND, mode: cfg.mode, min_pct: cfg.min_pct, points: cfg.points, limits: cfg.limits, deadband: cfg.deadband || 0, quiet: { ...(cfg.quiet || { enabled: false, from: '23:00', to: '07:00', pct: 40 }), days: (cfg.quiet && cfg.quiet.days) || [] } });
+function profileDiff(p) {
+  const q = cfg.quiet || {}, out = [], row = (name, a, b) => { if (JSON.stringify(a) !== JSON.stringify(b)) out.push([name, a, b]); };
+  row('Modus', cfg.mode, p.mode); row('Niedrigste Drehzahl (%)', cfg.min_pct, p.min_pct); row('CPU-Grenze', cfg.limits.cpu, p.limits.cpu); row('Platten-Grenze', cfg.limits.disk, p.limits.disk);
+  row('Totband (%)', cfg.deadband || 0, p.deadband); row('Ruhezeit an', !!q.enabled, !!p.quiet.enabled); row('Ruhezeit von', q.from, p.quiet.from); row('Ruhezeit bis', q.to, p.quiet.to);
+  row('Ruhezeit höchste Drehzahl (%)', q.pct, p.quiet.pct); row('Ruhezeit Tage', (q.days || []).length ? q.days : 'alle', (p.quiet.days || []).length ? p.quiet.days : 'alle');
+  row('Kurve', cfg.points.map((x) => x.temp + ':' + x.pct).join(' '), p.points.map((x) => x.temp + ':' + x.pct).join(' '));
+  return out;
+}
+const shown = (v) => (typeof v === 'boolean' ? (v ? 'ja' : 'nein') : Array.isArray(v) ? v.map((d) => (d ? '✓' : '–')).join('') : String(v == null ? '–' : v));
+
 function buildLedForm() {
   const l = cfg.led, manual = l.mode === 'manual';
   $('led-mode').value = l.mode;
@@ -557,6 +753,8 @@ function buildLedForm() {
   $('led-sys').innerHTML = colorRow('Power-LED', ['power']) + colorRow('Netzwerk-LED', ['netdev']);
   const lb = $('led-bright'); lb.value = l.brightness; bindRange(lb, 'led', (v) => { l.brightness = v; paintPreview(); });
   const sp = speedCfg();
+  const st = statesCfg();
+  $('st-zfs').checked = st.zfs; $('st-smart').checked = st.smart; $('st-jobs').checked = st.jobs;
   $('speed-on').checked = sp.enabled;
   $('led-speeds').hidden = $('led-speed-rest').hidden = !sp.enabled;
   $('led-speeds').innerHTML = speedFields();
@@ -608,9 +806,9 @@ function paintPreview() {
   if (!status || !cfg) return;
   const hw = status.hardware;
   const el = $('led-hero');
-  if (hw && hw.bays.length) {
+  if (window.UncExtra.front(hw)) {
     const key = JSON.stringify(hw);
-    if (built.ledhero !== key) { built.ledhero = key; el.innerHTML = U.frontHtml(hw); }
+    if (built.ledhero !== key) { built.ledhero = key; el.innerHTML = window.UncExtra.front(hw); }
     paintLedsOn(el, previewLooks());
   } else { el.innerHTML = '<p class="unc-empty">Für dieses Gerät gibt es keine Gehäuseansicht.</p>'; built.ledhero = ''; }
   const note = $('led-night-note'), n = cfg.led.night;
@@ -630,6 +828,7 @@ function updateLeds(s) {
   const now = $('led-speed-now'), mbit = linkSpeed();
   now.hidden = !speedCfg().enabled;
   now.textContent = mbit ? `Aktuelle Verbindung: ${speedName(mbit)}.` : 'Die Verbindungsgeschwindigkeit ist gerade nicht lesbar.';
+  if (!dirty.mqtt && built.mqtt !== JSON.stringify(cfg.mqtt)) { built.mqtt = JSON.stringify(cfg.mqtt); buildMqttForm(); }
   if (!dirty.notify && built.notify !== JSON.stringify(cfg.notify)) { built.notify = JSON.stringify(cfg.notify); buildNotifyForm(); }
   if (!dirty.led && built.led !== JSON.stringify(cfg.led)) { built.led = JSON.stringify(cfg.led); buildLedForm(); }
   else paintPreview();
@@ -639,6 +838,8 @@ function updateLeds(s) {
 const BAYS_CONFIRMED = ['DXP2800'];
 const BAY_HINT = 'Schacht n ist der SATA-Anschluss ataN (die erste Zeile unter dem Schacht zeigt den Anschluss). Für dieses Modell ist das noch nicht mit „Identifizieren“ bestätigt. Kontrolliere sie mit „Identifizieren“: Blinkt der richtige Schacht?';
 const LEGEND = [['#2e9d4f', 'Grün', 'Platte läuft, Temperatur in Ordnung (die Farbe stellst du unter LED-Übersicht ein)'], ['#e0a000', 'Gelb', 'Platte ab ' + tDeg(45)], ['#d9352b', 'Rot', 'Platte an oder über der Platten-Grenze'],
+  ['#d9352b', 'Rot blinkend', 'SMART meldet einen Fehler, oder die Platte ist in ihrem ZFS-Pool ausgefallen'], ['#e0a000', 'Gelb atmend', 'SMART-Warnung: neu zugewiesene oder ausstehende Sektoren'],
+  ['#ff8c00', 'Orange atmend', 'ZFS: ein Resilver läuft'], ['#00c8c8', 'Türkis atmend', 'ZFS: der Pool prüft die Daten (Scrub)'],
   ['#2e9d4f66', 'Gedimmt', 'Platte im Standby'], ['#3d444c', 'Aus', 'kein Laufwerk im Schacht']];
 
 function updateDrives(s) {
@@ -1036,6 +1237,26 @@ function bindEvents() {
   });
   document.addEventListener('click', (e) => { const g = e.target.closest('[data-nav-go]'); if (g) show(g.dataset.navGo); });
   $('discard-fan').onclick = () => { cfg = JSON.parse(JSON.stringify(status.config)); dirty.fan = false; built.fan = ''; $('save-msg').textContent = 'Ungespeicherte Änderungen'; buildFanForm(); };
+  $('excl-list').onclick = (e) => {
+    const b = e.target.closest('[data-key]'); if (!b) return;
+    const ex = exclList(), k = b.dataset.key, i = ex.indexOf(k);
+    if (i < 0) ex.push(k); else ex.splice(i, 1);
+    dirty.fan = true; updateSaveBar(); renderExclude(status.disks || []);
+  };
+  $('st-notify').onchange = async (e) => {
+    const on = e.target.checked, n = { ...(status.config.notify || {}) };
+    if (on) { n.enabled = true; n.stall = true; } else n.stall = false;
+    const r = await post({ ...status.config, notify: n });
+    $('st-notify-msg').textContent = r.ok ? (on ? 'Gespeichert. Die Meldung geht an root, siehe Einstellungen „Meldungen an Proxmox“.' : 'Gespeichert. „Lüfter steht“ wird nicht mehr gemeldet.') : r.body.error;
+    if (r.ok) { status.config.notify = r.body.notify; if (!dirty.notify) cfg.notify = r.body.notify; built.notify = ''; } else e.target.checked = !on;
+  };
+  $('pwr-apply').onclick = async () => {
+    const v = $('pwr-sel').value;
+    if (v && !confirm('Der Dienst schreibt die Einstellung „' + $('pwr-sel').selectedOptions[0].textContent + '“ in den Chip des Mainboards. Das BIOS stellt sie bei jedem Start zurück, der Dienst schreibt sie dann neu. Weiter?')) return;
+    const r = await post({ ...status.config, power_on: v });
+    $('pwr-msg').textContent = r.ok ? (v ? 'Gespeichert. Der Dienst setzt es innerhalb von 10 Sekunden.' : 'Gespeichert. Der Dienst ändert die Einstellung nicht mehr.') : r.body.error;
+    if (r.ok) status.config.power_on = v;
+  };
   $('save-fan').onclick = async () => {
     const r = await post(cfg);
     if (r.ok) { cfg = r.body; dirty.fan = false; dirty.led = false; built.fan = ''; built.led = ''; $('save-msg').textContent = 'Ungespeicherte Änderungen'; updateSaveBar(); }
@@ -1094,6 +1315,7 @@ function bindEvents() {
     if (f) { for (const k of f.dataset.keys.split(',')) ledOf(k).effect = f.dataset.fx; dirty.led = true; built.led = ''; buildLedForm(); }
     if (g) { cfg.led.mode = g.dataset.modeGo; dirty.led = true; built.led = ''; buildLedForm(); }
   });
+  for (const [id, key] of [['st-zfs', 'zfs'], ['st-smart', 'smart'], ['st-jobs', 'jobs']]) $(id).onchange = (e) => { statesCfg()[key] = e.target.checked; dirty.led = true; };
   $('speed-on').onchange = (e) => { speedCfg().enabled = e.target.checked; dirty.led = true; built.led = ''; buildLedForm(); };
   $('reset-led').onclick = () => {
     if (!confirm('Alle LEDs auf die Standardfarben, 80 % Helligkeit und „Statisch“ zurücksetzen?')) return;
@@ -1137,9 +1359,80 @@ function bindEvents() {
     msg.textContent = r.ok ? 'Die Mail an root wurde an Postfix übergeben. Ob sie ankommt, siehst du bei deinem Ziel unter Benachrichtigungen in Proxmox.' : (await r.json()).error || 'Fehler';
   };
   $('save-sd').onclick = saveLed('msg-sd');
+  $('prof-export').onclick = () => {
+    const url = URL.createObjectURL(new Blob([JSON.stringify(profileOf(), null, 2) + '\n'], { type: 'application/json' }));
+    const a = document.createElement('a'); a.href = url; a.download = 'ugreen-nas-fan-profil.json'; a.click(); URL.revokeObjectURL(url);
+    $('prof-msg').textContent = 'Exportiert: ' + (dirty.fan ? 'mit den ungespeicherten Änderungen dieser Seite.' : 'der gespeicherte Stand.');
+  };
+  $('prof-import').onclick = () => $('prof-file').click();
+  $('prof-file').onchange = async (e) => {
+    const f = e.target.files[0], box = $('prof-preview'), msg = $('prof-msg');
+    e.target.value = ''; box.hidden = true;
+    if (!f) return;
+    const text = await f.text();
+    const r = await fetch('api/fan-profile/check', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: text });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) { msg.textContent = 'Nicht übernommen: ' + (j.error || 'Fehler'); return; }
+    const p = JSON.parse(text), d = profileDiff(p);
+    msg.textContent = '';
+    box.hidden = false;
+    box.innerHTML = d.length ? `<p><b>Das ändert sich:</b></p><table class="prof-diff"><tbody>${d.map(([n, a, b]) => `<tr><td>${esc(n)}</td><td>${esc(shown(a))}</td><td>→</td><td><b>${esc(shown(b))}</b></td></tr>`).join('')}</tbody></table>
+      <div class="ctl-row">${U.btn({ label: 'Übernehmen', ico: 'check', tone: 'primary', attrs: 'id="prof-apply"' })}${U.btn({ label: 'Verwerfen', attrs: 'id="prof-cancel"' })}</div><p class="unc-note">Übernehmen trägt die Werte in die Seite ein. Gespeichert wird erst mit „Speichern“ unten.</p>`
+      : '<p>Das Profil stimmt mit den Einstellungen überein.</p>';
+    if (d.length) {
+      $('prof-cancel').onclick = () => { box.hidden = true; };
+      $('prof-apply').onclick = () => {
+        Object.assign(cfg, { mode: p.mode, min_pct: p.min_pct, points: p.points, limits: p.limits, deadband: p.deadband, quiet: p.quiet });
+        built.fan = ''; buildFanForm(); setDirty(); box.hidden = true; msg.textContent = 'In die Seite eingetragen. Mit „Speichern“ wird es gültig.';
+      };
+    }
+  };
+  for (const id of ['mq-on', 'mq-tls', 'mq-host', 'mq-port', 'mq-user', 'mq-pass', 'mq-name', 'mq-int']) $(id).addEventListener('input', () => { dirty.mqtt = true; });
+  $('mq-save').onclick = async () => {
+    const m = readMqttForm(); m.pass = $('mq-pass').value; // empty: the service keeps the stored one
+    const r = await post(cfg);
+    if (r.ok) { cfg = r.body; dirty.mqtt = false; built.mqtt = ''; $('msg-mq').textContent = 'Gespeichert'; } else { m.pass = ''; $('msg-mq').textContent = r.body.error; }
+  };
+  $('mq-test').onclick = async () => {
+    const m = readMqttForm(), msg = $('msg-mq');
+    msg.textContent = 'Verbindet …';
+    const r = await fetch('api/mqtt/test', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...m, pass: $('mq-pass').value, enabled: true, pass_set: undefined }) });
+    const j = await r.json().catch(() => ({}));
+    msg.textContent = r.ok ? 'Der Broker hat die Verbindung angenommen.' : j.error || 'Fehler';
+  };
 }
 
 // ---------- poll ----------
+// Demo only: choose the model and the Proxmox product the page pretends to run on.
+let demoPicker = false;
+async function buildDemoPicker() {
+  if (demoPicker) return;
+  demoPicker = true;
+  let c;
+  try { c = await (await fetch('api/demo/models')).json(); } catch (e) { demoPicker = false; return; }
+  if (!c || !c.models) { return; }
+  const series = [...new Set(c.models.map((m) => m.series))];
+  const box = document.createElement('div');
+  box.className = 'demo-pick';
+  box.innerHTML = `<label>Modell<select id="demo-model">${series.map((g) => `<optgroup label="${esc(g)}">${c.models.filter((m) => m.series === g).map((m) => `<option value="${esc(m.id)}">${esc(m.name)}</option>`).join('')}</optgroup>`).join('')}</select></label>
+    <label>Produkt<select id="demo-platform"><option value="pbs">Proxmox Backup Server</option><option value="pve">Proxmox VE</option></select></label>
+    <label>Zustand<select id="demo-scenario">${(c.scenarios || []).map((x) => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('')}</select></label>
+    <small>Beispieldaten aus dem Unraid-Plugin: so sähe die Seite auf diesem Modell aus. "Zustand" zeigt, was die LEDs bei ZFS, SMART und Aufträgen tun.</small>`;
+  document.querySelector('.side-foot').prepend(box);
+  $('demo-model').value = c.model;
+  $('demo-platform').value = c.platform;
+  $('demo-scenario').value = c.scenario || '';
+  const apply = async () => {
+    const r = await fetch('api/demo/model', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model: $('demo-model').value, platform: $('demo-platform').value, scenario: $('demo-scenario').value }) });
+    if (!r.ok) return;
+    for (const k of Object.keys(built)) built[k] = '';
+    poll();
+  };
+  $('demo-model').onchange = apply;
+  $('demo-platform').onchange = apply;
+  $('demo-scenario').onchange = apply;
+}
+
 async function poll() {
   try {
     const s = await (await fetch('api/status')).json();
@@ -1154,9 +1447,11 @@ async function poll() {
     setFavicon(tag && tag[2]);
     $('online').textContent = 'Online'; $('online').className = 'unc-pill is-lg is-ok';
     $('demo').hidden = !s.demo;
+    if (s.demo) buildDemoPicker();
     if (!cfg) cfg = s.config;
-    if (!dirty.fan && !dirty.led && !dirty.notify) cfg = s.config;
+    if (!dirty.fan && !dirty.led && !dirty.notify && !dirty.mqtt) cfg = s.config;
     if (view === 'history' && Date.now() - histAt > 30000) loadHistory();
+    updateMqttState(s);
     updateOverview(s); updateCase(s); updateSensors(s); updateFans(s); updateLeds(s); updateDrives(s); updateAbout(s);
   } catch (e) { $('online').textContent = 'Offline'; $('online').className = 'unc-pill is-lg is-bad'; }
 }

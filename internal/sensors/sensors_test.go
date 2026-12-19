@@ -72,3 +72,37 @@ func TestI2CBuiltIn(t *testing.T) {
 		t.Error("i2c-dev built into the kernel must count as available")
 	}
 }
+
+func TestHottestDiskSkipsExcluded(t *testing.T) {
+	f := func(v float64) *float64 { return &v }
+	disks := []Disk{{Dev: "sda", Serial: "A1", TempC: f(40)}, {Dev: "sdb", Serial: "B2", TempC: f(61)}, {Dev: "sdc", TempC: f(50)}, {Dev: "sdd"}}
+	if h := HottestDisk(disks, nil, 0); h == nil || *h != 61 {
+		t.Fatalf("all drives count: %v", h)
+	}
+	if h := HottestDisk(disks, []string{"B2"}, 0); h == nil || *h != 50 {
+		t.Fatalf("a serial leaves the drive out: %v", h)
+	}
+	if h := HottestDisk(disks, []string{"sdc"}, 0); h == nil || *h != 61 {
+		t.Fatalf("the device name is the key of a drive without serial: %v", h)
+	}
+	if h := HottestDisk(disks, []string{"A1", "B2", "sdc"}, 0); h != nil {
+		t.Fatalf("nothing left counts: %v", h)
+	}
+}
+
+func TestHottestDiskNVMeOffset(t *testing.T) {
+	f := func(v float64) *float64 { return &v }
+	disks := []Disk{{Dev: "sda", TempC: f(40)}, {Dev: "nvme0n1", TempC: f(55)}}
+	if h := HottestDisk(disks, nil, 0); *h != 55 {
+		t.Fatalf("no offset: %v", *h)
+	}
+	if h := HottestDisk(disks, nil, 15); *h != 40 {
+		t.Fatalf("the NVMe counts 15 cooler, the hard disk wins: %v", *h)
+	}
+	if h := HottestDisk(disks[1:], nil, 15); *h != 40 {
+		t.Fatalf("the NVMe alone is 55-15: %v", *h)
+	}
+	if h := HottestDisk(disks[:1], nil, 15); *h != 40 {
+		t.Fatalf("a hard disk is never reduced: %v", *h)
+	}
+}

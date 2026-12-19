@@ -18,6 +18,14 @@ a.unc-hero, a.unc-hero *, a.unc-pill, a.unc-pill * { text-decoration: none !impo
   .unc.unc-dash { grid-template-columns: minmax(240px, 300px) minmax(0, 1fr); column-gap: 22px; align-items: center; }
 }
 .unc.unc-dash > [data-front] { max-width: 300px; width: 100%; justify-self: center; }
+/* Four bays or more would be squeezed into 300 px: the case stands on its own row, wider with six or more, and the values go under it in two columns. */
+@media (min-width: 640px) {
+  .unc.unc-dash[data-many] { grid-template-columns: minmax(0, 1fr); row-gap: 16px; align-items: start; }
+  .unc.unc-dash[data-many] > [data-front] { max-width: 520px; }
+  .unc.unc-dash[data-many="wide"] > [data-front] { max-width: 680px; } /* widget.js sets the width that gives every case of six bays or more the same height */
+  .unc.unc-dash[data-many] .side { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 22px; align-items: center; }
+  .unc.unc-dash[data-many] .side > [data-alert], .unc.unc-dash[data-many] .side > [data-nvme], .unc.unc-dash[data-many] .side > [data-links] { grid-column: 1 / -1; }
+}
 </style>
 <script src="vendor/plugin-ui.js"></script>
 </head>
@@ -32,6 +40,7 @@ a.unc-hero, a.unc-hero *, a.unc-pill, a.unc-pill * { text-decoration: none !impo
     <nav class="unc-dash-links" data-links></nav>
   </div>
 </div>
+<script src="case-extra.js"></script>
 <script src="widget.js"></script>
 </body>
 </html>

@@ -27,12 +27,29 @@ function paintLeds(status) {
   root.querySelectorAll('.unc-nbay .bar').forEach((bar, i) => apply(bar, looks['disk' + (i + 1)]));
 }
 
+// Six bays or more: every case is drawn as high as the DXP6800 Pro (312 px), so the eight-bay cases are wider, not flatter.
+const FRONT_HEIGHT = 312;
+function fitFront(front, bays) {
+  front.style.maxWidth = '';
+  if (bays < 6) return;
+  // Parts of the drawing do not scale with its width, so a few steps get close.
+  for (let i = 0; i < 4; i++) {
+    const r = front.getBoundingClientRect();
+    if (!r.width || !r.height || Math.abs(r.height - FRONT_HEIGHT) <= 1) return;
+    front.style.maxWidth = Math.round(r.width * FRONT_HEIGHT / r.height) + 'px';
+  }
+}
+
 function paint(s) {
   const front = $('[data-front]');
   const hw = s.hardware;
   const key = JSON.stringify(hw);
-  front.hidden = !hw || !hw.bays.length;
-  if (!front.hidden && front.dataset.h !== key) { front.dataset.h = key; front.innerHTML = U.frontHtml(hw); }
+  const drawing = window.UncExtra.front(hw);
+  front.hidden = !drawing;
+  // Four bays or more (or a flat box without bays): the case gets a row of its own (wider with six or more), see widget.html.
+  const n = hw ? hw.bays.length : 0;
+  if (n >= 4 || (drawing && !n)) $('#w').dataset.many = n >= 6 ? 'wide' : 'mid'; else delete $('#w').dataset.many;
+  if (!front.hidden && front.dataset.h !== key) { front.dataset.h = key; front.innerHTML = drawing; fitFront(front, n); }
   paintLeds(s);
 
   const mon = s.monitor && s.monitor.fans ? s.monitor.fans.filter((f) => f.confirmed && (f.rpm > 0 || f.header === 3)) : [];
@@ -59,7 +76,7 @@ function paint(s) {
 
   const link = (nav, ico, text, sub) => `<a class="unc-pill" href="#" data-nav="${nav}"><span class="unc-ico">${U.icon(ico)}</span><span>${text}</span>${sub ? `<small>${sub}</small>` : ''}</a>`;
   $('[data-links]').innerHTML = [link('overview', 'home', 'Übersicht'), s.control ? link('fans', 'curve', 'Lüfter', s.control.active ? 'Dienst regelt' : 'Chip-Automatik') : '',
-    hw && hw.bays.length ? link('case', 'box', 'Gehäuse') : '', s.led ? link('leds', 'bulb', 'LEDs', s.led.enabled ? 'Dienst steuert' : 'aus') : '', nightUntil(s) ? link('night', 'clock', 'Nachtmodus', 'bis ' + nightUntil(s)) : ''].join('');
+    hw && (hw.bays.length || drawing) ? link('case', 'box', 'Gehäuse') : '', s.led ? link('leds', 'bulb', 'LEDs', s.led.enabled ? 'Dienst steuert' : 'aus') : '', nightUntil(s) ? link('night', 'clock', 'Nachtmodus', 'bis ' + nightUntil(s)) : ''].join('');
   const alert = $('[data-alert]');
   alert.hidden = !(s.control && s.control.error);
   alert.textContent = s.control && s.control.error ? 'Lüftersteuerung: ' + s.control.error : '';

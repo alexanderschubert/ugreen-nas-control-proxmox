@@ -15,6 +15,8 @@ import (
 	"github.com/ugreen-nas-control/ugreen-nas-control-proxmox/internal/curve"
 	"github.com/ugreen-nas-control/ugreen-nas-control-proxmox/internal/history"
 	"github.com/ugreen-nas-control/ugreen-nas-control-proxmox/internal/led"
+	"github.com/ugreen-nas-control/ugreen-nas-control-proxmox/internal/mqtt"
+	"github.com/ugreen-nas-control/ugreen-nas-control-proxmox/internal/panel"
 	"github.com/ugreen-nas-control/ugreen-nas-control-proxmox/internal/sensors"
 )
 
@@ -56,6 +58,9 @@ type Status struct {
 	LEDs     sensors.LEDs      `json:"leds"`
 	Probe    sensors.Probe     `json:"probe"`
 	Monitor  *sensors.Monitor  `json:"monitor,omitempty"`
+	Watchdog *sensors.Watchdog `json:"watchdog,omitempty"`
+	PowerOn  *sensors.PowerOn  `json:"power_on,omitempty"`
+	Panel    *panel.Buttons    `json:"panel,omitempty"`
 	Control  *control.Status   `json:"control,omitempty"`
 	LEDState *led.Status       `json:"led,omitempty"`
 	Hardware *sensors.Hardware `json:"hardware,omitempty"`
@@ -63,6 +68,7 @@ type Status struct {
 	Fan      FanDecision       `json:"fan"`
 	Info     sensors.SysInfo   `json:"info"`
 	Version  string            `json:"version,omitempty"`
+	MQTT     *mqtt.Status      `json:"mqtt,omitempty"` // what the publisher does, where there is one
 }
 
 // FanDecision is what the controller would set. Applied stays false: the prototype writes no fan chip.
@@ -77,6 +83,8 @@ type FanDecision struct {
 // Options of the handler beyond the source and the settings.
 type Options struct {
 	Demo         bool
+	DemoState    *DemoState      // with Demo: the model and product the page can choose
+	MQTT         *mqtt.Publisher // nil: no publisher in this run (the demo)
 	AllowedHosts []string
 	Version      string // of this service, for the About page
 	Auth         *Auth  // nil: no login, for loopback use
@@ -93,10 +101,14 @@ func Handler(src Source, store *config.Store, static fs.FS, o Options) http.Hand
 	mux.HandleFunc("GET /api/status", func(w http.ResponseWriter, r *http.Request) {
 		st := snapshot(src, store.Get(), demo)
 		st.Version = o.Version
+		if o.MQTT != nil {
+			ms := o.MQTT.Status()
+			st.MQTT = &ms
+		}
 		write(w, http.StatusOK, st)
 	})
 	mux.HandleFunc("GET /api/config", func(w http.ResponseWriter, r *http.Request) {
-		write(w, http.StatusOK, store.Get())
+		write(w, http.StatusOK, store.Get().Public())
 	})
 	mux.HandleFunc("POST /api/config", func(w http.ResponseWriter, r *http.Request) {
 		r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
@@ -115,12 +127,53 @@ func Handler(src Source, store *config.Store, static fs.FS, o Options) http.Hand
 			write(w, http.StatusBadRequest, map[string]string{"error": "LED control is not available on this device"})
 			return
 		}
-		if err := store.Set(c); err != nil {
+		if err := store.Set(c.KeepSecrets(store.Get())); err != nil {
 			write(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 			return
 		}
-		write(w, http.StatusOK, store.Get())
+		write(w, http.StatusOK, store.Get().Public())
 	})
+	mux.HandleFunc("POST /api/fan-profile/check", func(w http.ResponseWriter, r *http.Request) {
+		r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
+		p, err := config.ParseProfile(r.Body)
+		if err == nil {
+			_, err = p.Apply(store.Get()) // the same checks as a save; nothing is stored
+		}
+		if err != nil {
+			write(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+		write(w, http.StatusOK, map[string]bool{"ok": true})
+	})
+	mux.HandleFunc("POST /api/mqtt/test", func(w http.ResponseWriter, r *http.Request) {
+		if o.Demo {
+			write(w, http.StatusBadRequest, map[string]string{"error": "In der Demo gibt es keinen Broker zum Testen."})
+			return
+		}
+		r.Body = http.MaxBytesReader(w, r.Body, 8<<10)
+		var m config.MQTT
+		dec := json.NewDecoder(r.Body)
+		dec.DisallowUnknownFields()
+		if err := dec.Decode(&m); err != nil {
+			write(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+		if m.Pass == "" {
+			m.Pass = store.Get().MQTT.Pass // a test with the form, the stored password where none was typed
+		}
+		if err := m.Settings().Check(); err != nil {
+			write(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+		if err := mqtt.Test(m.Settings()); err != nil {
+			write(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
+			return
+		}
+		write(w, http.StatusOK, map[string]bool{"ok": true})
+	})
+	if o.Demo && o.DemoState != nil {
+		o.DemoState.routes(mux)
+	}
 	mux.HandleFunc("GET /api/history", o.historyHandler())
 	o.updateHandlers(mux)
 	mux.HandleFunc("POST /api/led/identify", func(w http.ResponseWriter, r *http.Request) {
@@ -170,13 +223,7 @@ func Handler(src Source, store *config.Store, static fs.FS, o Options) http.Hand
 func snapshot(src Source, c config.Config, demo bool) Status {
 	cpu := src.CPUTemp()
 	disks := src.Disks()
-	var hot *float64
-	for _, d := range disks {
-		if d.TempC != nil && (hot == nil || *d.TempC > *hot) {
-			t := *d.TempC
-			hot = &t
-		}
-	}
+	hot := sensors.HottestDisk(disks, c.ExcludeDisks, c.NVMeOffset)
 	fd := FanDecision{Mode: c.Mode}
 	if pts := c.Curve(); pts != nil {
 		d := curve.Target(pts, curve.Input{CPU: cpu, DiskMax: hot}, c.Limits, c.MinPct)
@@ -185,7 +232,7 @@ func snapshot(src Source, c config.Config, demo bool) Status {
 		fd.Reason = "BIOS mode: the plugin does not regulate"
 	}
 	return Status{Time: time.Now().Format(time.RFC3339), Demo: demo, Model: src.Model(), Platform: src.Platform(), CPUC: cpu, Disks: disks,
-		Fans: src.Fans(), LEDs: src.LEDs(), Probe: src.Probe(), Monitor: src.Monitor(), Control: src.Control(), LEDState: src.LED(), Hardware: src.Hardware(), Config: c, Fan: fd, Info: src.Info()}
+		Fans: src.Fans(), LEDs: src.LEDs(), Probe: src.Probe(), Monitor: src.Monitor(), Watchdog: watchdogOf(src), PowerOn: powerOnOf(src), Panel: panelOf(src), Control: src.Control(), LEDState: src.LED(), Hardware: src.Hardware(), Config: c.Public(), Fan: fd, Info: src.Info()}
 }
 
 func write(w http.ResponseWriter, code int, v any) {
@@ -232,4 +279,28 @@ func guard(h http.Handler, extra []string, behindProxmox bool) http.Handler {
 		}
 		h.ServeHTTP(w, r)
 	})
+}
+
+// watchdogOf asks the source for the watchdog state, where it can read one (the real machine with -monitor, the demo).
+func watchdogOf(src Source) *sensors.Watchdog {
+	if w, ok := src.(interface{ Watchdog() *sensors.Watchdog }); ok {
+		return w.Watchdog()
+	}
+	return nil
+}
+
+// powerOnOf is the same for the power-on setting.
+func powerOnOf(src Source) *sensors.PowerOn {
+	if w, ok := src.(interface{ PowerOn() *sensors.PowerOn }); ok {
+		return w.PowerOn()
+	}
+	return nil
+}
+
+// panelOf is the same for the front-panel buttons.
+func panelOf(src Source) *panel.Buttons {
+	if w, ok := src.(interface{ Panel() *panel.Buttons }); ok {
+		return w.Panel()
+	}
+	return nil
 }

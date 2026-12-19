@@ -24,10 +24,23 @@ docs/                     these documents
 | Command | What it does |
 |---|---|
 | `make test` | gofmt check, `go vet`, all tests |
-| `make demo` | the page with made-up numbers on `127.0.0.1:8444`, no hardware, no root |
+| `make demo` | the page with made-up numbers on `127.0.0.1:8444`, no hardware, no root; the sidebar chooses the model and the product, see [Preview a model](#preview-a-model) |
 | `make build` | static binary in `build/` |
 | `make deb` | `.deb` in `build/` |
 | `scripts/vendor-plugin-ui.sh <checkout>` | refreshes `web/vendor` from the Unraid plugin (needs bun), see [web-ui.md](web-ui.md) |
+| `scripts/vendor-models.sh <checkout>` | refreshes `internal/server/demomodels.json`, the models of the demo, from the Unraid plugin (needs bun) |
+
+## Preview a model
+
+The demo mode knows every model of the Unraid plugin (`internal/server/demomodels.json`): its name, its sample hardware and what the plugin has confirmed.
+The sidebar of the demo has a list for the model and one for the product (Proxmox Backup Server or Proxmox VE); the case page then draws the front, the rear and the inside of that model, as the page would on that device.
+
+```bash
+ugreen-nas-proxmox -demo -demo-model dxp6800-pro -demo-platform pve -listen 127.0.0.1:8445 -config /tmp/demo.json
+```
+
+`-demo-model` takes an id of the catalogue (the list answers `GET /api/demo/models`), `-demo-platform` is `pbs` or `pve`; both only set the start, the page can change them. The demo reads no hardware and writes nothing but its own file under `-config`, so it can run on a NAS next to the real service; use another port and open it through `ssh -L 8445:127.0.0.1:8445 root@<nas>`.
+The same catalogue drives the demo on the site ([site.md](site.md)).
 
 ## Testing on a real NAS
 

@@ -22,7 +22,9 @@ import (
 	"github.com/ugreen-nas-control/ugreen-nas-control-proxmox/internal/history"
 	"github.com/ugreen-nas-control/ugreen-nas-control-proxmox/internal/hw"
 	"github.com/ugreen-nas-control/ugreen-nas-control-proxmox/internal/led"
+	"github.com/ugreen-nas-control/ugreen-nas-control-proxmox/internal/mqtt"
 	"github.com/ugreen-nas-control/ugreen-nas-control-proxmox/internal/notify"
+	"github.com/ugreen-nas-control/ugreen-nas-control-proxmox/internal/panel"
 	"github.com/ugreen-nas-control/ugreen-nas-control-proxmox/internal/regstate"
 	"github.com/ugreen-nas-control/ugreen-nas-control-proxmox/internal/sensors"
 	"github.com/ugreen-nas-control/ugreen-nas-control-proxmox/internal/server"
@@ -45,6 +47,9 @@ const updateDir = "/var/lib/ugreen-nas-control-proxmox/update"
 // version is set at build time (Makefile, -X main.version=...).
 var version = "dev"
 
+// powerOnModels are the models for which the power-on setting may be written. The same models as the fan control.
+var powerOnModels = map[string]bool{"DXP2800": true}
+
 var controlHeaders = map[string]int{"DXP2800": 3}
 
 // ledModels are the models whose LED controller was read on hardware with this program (chip identity 0xc5b2 at 0x3a on the SMBus
@@ -57,9 +62,13 @@ type real struct {
 	probe sensors.Probe
 	chip  *sensors.Chip
 	disks *diskCache
+	extra *poolJobCache // ZFS pools and Proxmox tasks, for the LEDs and MQTT
 	ctrl  *control.Controller
 	leds  *led.Manager
 	mem   []sensors.Dimm
+
+	powerErr *powerErrors
+	panel    *panelCache
 }
 
 // bayCounts are the bays of the models the case drawings know; other machines show as many bays as SATA disks.
@@ -116,6 +125,28 @@ func (r real) Monitor() *sensors.Monitor {
 	return &m
 }
 
+func (r real) Watchdog() *sensors.Watchdog {
+	if r.chip == nil {
+		return nil
+	}
+	w := r.chip.Watchdog()
+	return &w
+}
+
+func (r real) PowerOn() *sensors.PowerOn {
+	if r.chip == nil {
+		return nil
+	}
+	p := r.chip.PowerOn()
+	_, p.Settable = powerOnModels[r.Model()]
+	if e := r.powerErr.Get(); e != "" {
+		p.Error = e
+	}
+	return &p
+}
+
+func (r real) Panel() *panel.Buttons { return r.panel.Get() }
+
 func fileLock() (func(), error) { return hw.Lock(lockPath) }
 
 func probe(r sensors.Reader, superio bool) sensors.Probe {
@@ -156,7 +187,10 @@ func main() {
 	listen := flag.String("listen", "127.0.0.1:8444", "address to listen on; the page has no login, keep it on localhost or behind a proxy")
 	cfgPath := flag.String("config", "/etc/ugreen-nas-control/config.json", "settings file")
 	demo := flag.Bool("demo", false, "serve made-up numbers instead of reading the machine")
+	demoModel := flag.String("demo-model", server.DefaultDemoModel, "with -demo: the model to show first (id of the catalogue, the page can switch)")
+	demoPlatform := flag.String("demo-platform", "pbs", "with -demo: the Proxmox product to show first, pbs or pve (the page can switch)")
 	superio := flag.Bool("probe-superio", false, "also read the Super-I/O chip ID and the fan monitor once through /dev/port")
+	diag := flag.Bool("diag", false, "print one anonymised, read-only block for a bug report and exit")
 	once := flag.Bool("probe-once", false, "print the hardware probe as JSON and exit")
 	monitor := flag.Bool("monitor", false, "read the IT8613E fan monitor live (read only) and show it on the page")
 	allow := flag.String("allow-host", "", "comma separated extra Host names the page may be reached by")
@@ -182,6 +216,8 @@ func main() {
 	*repoFlag = update.CanonicalRepo(*repoFlag)
 
 	switch {
+	case *diag:
+		os.Exit(runDiag())
 	case *guiInst:
 		os.Exit(guiInstall())
 	case *guiRem:
@@ -220,10 +256,16 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP)
 	defer stop()
 	var src server.Source
+	var extra *poolJobCache // nil in the demo
 	var ctrlDone chan struct{}
 	var ledShutdown func() // signals a shutdown on the power LED, when the LED control is there
+	var demoState *server.DemoState
 	if *demo {
-		src = server.Demo{Start: time.Now()}
+		var err error
+		if demoState, err = server.NewDemoState(*demoModel, *demoPlatform); err != nil {
+			log.Fatal(err)
+		}
+		src = server.Demo{Start: time.Now(), State: demoState, Store: store}
 	} else {
 		r := sensors.System()
 		pr := probe(r, *superio)
@@ -231,13 +273,21 @@ func main() {
 			pr.LED = sensors.RetryLED(pr.LED, r.ProbeLED, time.Sleep, 2*time.Second, 8, log.Printf)
 		}
 		rl := real{Reader: r, probe: pr, disks: &diskCache{r: r}, mem: r.Memory()}
+		rl.panel = &panelCache{spec: panel.ButtonsFor(r.Model())}
 		rl.disks.Start(ctx, 15*time.Second)
+		rl.extra = &poolJobCache{platform: r.Platform(), run: runTool}
+		rl.extra.Start(ctx, 30*time.Second)
+		extra = rl.extra
 		if *monitor && !*once { // a probe run never takes the fan over
 			chip, _, err := openChip()
 			if err != nil {
 				log.Printf("fan monitor not available: %v", err)
 			} else {
 				rl.chip = chip
+				rl.powerErr = &powerErrors{}
+				if powerOnModels[rl.Model()] {
+					go keepPowerOn(ctx, chip, store, rl.powerErr)
+				}
 				if n, ok := controlHeaders[rl.Model()]; ok {
 					h, _ := sensors.HeaderByNumber(n)
 					if err := regstate.Restore(chip, controlPath); err == nil {
@@ -245,13 +295,13 @@ func main() {
 					} else if err != regstate.ErrNothing {
 						log.Printf("could not restore the earlier fan state: %v", err)
 					}
-					rl.ctrl = control.New(chip, h, 25, controlPath, liveInputs{r: r, disks: rl.disks}, log.Printf)
+					rl.ctrl = control.New(chip, h, 25, controlPath, liveInputs{r: r, disks: rl.disks, skip: func() ([]string, int) { c := store.Get(); return c.ExcludeDisks, c.NVMeOffset }}, log.Printf)
 					ctrlDone = make(chan struct{})
 					go func() {
 						defer close(ctrlDone)
 						rl.ctrl.Run(ctx, func() control.Settings {
 							c := store.Get()
-							return control.Settings{Enabled: c.Control, Mode: c.Mode, MinPct: c.MinPct, Curve: c.Curve(), Limits: c.Limits}
+							return control.Settings{Enabled: c.Control, Mode: c.Mode, MinPct: c.MinPct, Curve: c.Curve(), Limits: c.Limits, Deadband: c.Deadband, Quiet: c.Quiet}
 						}, 2*time.Second)
 					}()
 					log.Printf("fan control available for %s (header %d); it is %s", rl.Model(), n, map[bool]string{true: "ON", false: "off"}[store.Get().Control])
@@ -292,7 +342,7 @@ func main() {
 	rec.Add(server.Sample(src, store.Get(), time.Now()))
 	var upd server.Updater
 	if *demo {
-		upd = server.NewDemoUpdater()
+		upd = server.NewDemoUpdaterFor(demoState)
 	} else if fl := src.Platform(); fl == "pbs" || fl == "pve" {
 		// Installing a package is for logged-in administrators only: without -auth the page can show the state but not switch.
 		upd = &update.Manager{Current: version, Enabled: *updateFlag == "on" && authCfg != nil, TTL: 30 * time.Minute, Client: update.Client{
@@ -325,7 +375,15 @@ func main() {
 			}
 		}()
 	}
-	srv := &http.Server{Addr: *listen, Handler: server.Handler(src, store, web.Files, server.Options{Demo: *demo, AllowedHosts: hosts, Auth: authCfg, History: rec, Version: version, Updater: upd, Notify: notifyFn})}
+	var pub *mqtt.Publisher
+	if !*demo && !*once {
+		pub = &mqtt.Publisher{
+			Get:   func() (bool, mqtt.Settings) { m := store.Get().MQTT; return m.Enabled, m.Settings() },
+			State: func() any { return buildMQTTState(src, store.Get(), version, extra, time.Now()) },
+		}
+		go pub.Run(ctx)
+	}
+	srv := &http.Server{Addr: *listen, Handler: server.Handler(src, store, web.Files, server.Options{Demo: *demo, DemoState: demoState, MQTT: pub, AllowedHosts: hosts, Auth: authCfg, History: rec, Version: version, Updater: upd, Notify: notifyFn})}
 	go func() {
 		<-ctx.Done()
 		sh, cancel := context.WithTimeout(context.Background(), 3*time.Second)
@@ -402,7 +460,14 @@ func runFanTool(test, yes bool, header, pct, secs int, cpuLimit float64) int {
 type ledInputs struct {
 	r     sensors.Reader
 	disks *diskCache
+	extra *poolJobCache // ZFS and the Proxmox tasks; nil: none
 	n     int
+}
+
+// Jobs is the state of the backup, sync and similar tasks, for the power LED.
+func (l ledInputs) Jobs() led.Jobs {
+	st := l.extra.Jobs()
+	return led.Jobs{Running: st.Running, Failed: st.Failed}
 }
 
 func (l ledInputs) NetLink() *bool { return l.r.NetLink() }
@@ -424,17 +489,14 @@ func (l ledInputs) Bays() []led.Bay {
 	order := l.r.ATABays()
 	for _, d := range l.disks.Get() {
 		if n := order[d.Dev]; n >= 1 && n <= l.n {
-			bays[n-1] = led.Bay{Present: true, TempC: d.TempC, Standby: d.Standby}
+			bays[n-1] = led.Bay{Present: true, TempC: d.TempC, Standby: d.Standby, Smart: d.Smart, Zfs: l.extra.Pool(d.Dev)}
 		}
 	}
 	return bays
 }
 
 // ledSettings is what the LED manager gets from the config.
-func ledSettings(c config.Config) led.Settings {
-	return led.Settings{Enabled: c.LED.Enabled, Mode: c.LED.Mode, Brightness: c.LED.Brightness, Manual: c.LED.Manual,
-		Night: c.LED.Night, Speed: c.LED.Speed, Shutdown: c.LED.Shutdown, WarmC: 45, HotC: c.Limits.Disk}
-}
+func ledSettings(c config.Config) led.Settings { return c.LEDSettings() }
 
 // systemGoingDown says whether the system shuts down or reboots, not just this service stopping (an update restarts it).
 func systemGoingDown() bool {
@@ -463,7 +525,7 @@ func startLEDs(ctx context.Context, r sensors.Reader, rl real, names []string, s
 	}
 	idxFirst := led.IdxFirstFor(r.Model(), r.SystemVersion())
 	mgr := led.NewManager(led.NewController(bus, idxFirst), names, func() (func(), error) { return hw.Lock(ledLockPath) })
-	in := ledInputs{r: r, disks: rl.disks, n: 2}
+	in := ledInputs{r: r, disks: rl.disks, extra: rl.extra, n: 2}
 	go func() {
 		// the bus stays open until the process ends: the shutdown signal is written after this loop
 		t := time.NewTicker(3 * time.Second)
@@ -479,6 +541,9 @@ func startLEDs(ctx context.Context, r sensors.Reader, rl real, names []string, s
 	}()
 	signal := func() {
 		if !systemGoingDown() {
+			if c := store.Get().LED; c.Enabled && c.Shutdown.Enabled {
+				log.Printf("stopping: the system is not shutting down (no systemctl job for shutdown or reboot), so the power LED gets no signal")
+			}
 			return
 		}
 		if err := mgr.SignalShutdown(ledSettings(store.Get()), in); err != nil {

@@ -14,6 +14,8 @@ type NetPort struct {
 	Name      string `json:"name"`
 	Link      bool   `json:"link"`
 	SpeedMbit int    `json:"speed_mbit"`
+	// MaxMbit is what the port can do (the case drawing labels the ports by it); 0 where it is not known.
+	MaxMbit int `json:"max_mbit,omitempty"`
 	// TempC is the highest temperature of the network card's chip, Temps all of them (PHY, MAC); nil where the driver has no sensor.
 	TempC *float64      `json:"temp_c,omitempty"`
 	Temps []TempReading `json:"temps,omitempty"`
@@ -140,6 +142,8 @@ type NVMe struct {
 	Temp      *float64 `json:"temp"`
 	Boot      bool     `json:"boot"`
 	Role      string   `json:"role,omitempty"`
+	// PCI is the PCIe address, which orders the SSDs of a box that has no fixed slots; empty where it is not known.
+	PCI string `json:"pci,omitempty"`
 	// Readings are the temperatures of the SSD's sensor chip (Composite, Sensor 1, ...).
 	Readings []TempReading `json:"readings,omitempty"`
 }
@@ -158,6 +162,8 @@ type Hardware struct {
 	BoardC  *float64 `json:"board_c,omitempty"`
 	GPUC    *float64 `json:"gpu_c,omitempty"`
 	GPUChip string   `json:"gpu_chip,omitempty"`
+	// CoreC is the hottest single core, where the CPU chip labels its cores (coretemp).
+	CoreC *float64 `json:"core_c,omitempty"`
 }
 
 // BuildHardware puts the pieces together. order maps SATA disks to bay numbers, the ATA port numbers (ATABays); bays is the number of
@@ -211,6 +217,7 @@ func (r Reader) Platform() string {
 // FillTemps adds the sensor temperatures for the Sensors page: the chips of the CPU, board and graphics, and the readings of the SSDs.
 func (r Reader) FillTemps(h *Hardware) {
 	h.CPUChip, h.BoardC, h.GPUC, h.GPUChip = r.boardTemps()
+	h.CoreC = r.coreMax()
 	nv := r.nvmeReadings()
 	for i := range h.NVMe {
 		ctrl := h.NVMe[i].ID

@@ -83,6 +83,44 @@
         document.body.appendChild(b);
     }
 
+    // A tile on the summary of the data centre (pveDcSummary, a column layout whose parts are 0.5 wide): a frame on the small page of the
+    // service (widget.html). The page asks for its height and for a link to be opened. The summary is built again whenever it is opened.
+    function addWidget() {
+        var sum = Ext.ComponentQuery.query('pveDcSummary')[0];
+        if (!sum || sum.down('#ugreenNasWidget')) { return; }
+        sum.add({
+            xtype: 'panel',
+            itemId: 'ugreenNasWidget',
+            title: TITLE,
+            iconCls: 'ugreen-nas-icon',
+            columnWidth: 0.5,
+            height: 360,
+            bodyPadding: 0,
+            layout: 'fit',
+            tools: [{ type: 'gear', tooltip: TITLE, handler: function () { openWindow(); } }],
+            items: [{ xtype: 'component', autoEl: { tag: 'iframe', scrolling: 'no', src: src() + 'widget.html', style: 'border:0;width:100%;height:100%;overflow:hidden' } }],
+        });
+    }
+
+    window.addEventListener('message', function (e) {
+        if (e.origin !== 'https://' + window.location.hostname + ':' + PORT || !e.data) { return; }
+        if (e.data.type === 'ugreen-nas-open') { openWindow(String(e.data.view || '')); }
+        var w = Ext.ComponentQuery.query('#ugreenNasWidget')[0];
+        if (!w) { return; }
+        if (e.data.type === 'ugreen-nas-height' && e.data.height > 0) {
+            // the frame is as high as its content: the panel is that plus its header
+            var head = w.getHeader && w.getHeader();
+            w.setHeight(Math.min(700, Math.round(e.data.height) + (head ? head.getHeight() : 28) + 2));
+        }
+        if (e.data.type === 'ugreen-nas-state') {
+            w.setTitle(TITLE + (e.data.text ? ' <span style="opacity:.7;font-weight:normal">' + Ext.String.htmlEncode(String(e.data.text)) + '</span>' : ''));
+        }
+    });
+
+    setInterval(function () {
+        try { if (typeof Ext !== 'undefined' && Ext.ComponentQuery) { addWidget(); } } catch (e) { if (window.console) { console.info('ugreen-nas-control-proxmox: tile failed', e); } }
+    }, 1500);
+
     // The header exists once the login is done. The header button counts only once it is drawn; one that is not drawn is taken out again.
     // If there is no drawn header button within 20 seconds, the small button at the bottom left is the way in, whatever went wrong before.
     var tries = 0;

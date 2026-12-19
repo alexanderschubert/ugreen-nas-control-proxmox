@@ -31,6 +31,9 @@ func TestBothBlocksAreMarked(t *testing.T) {
 	if i := strings.Index(PVEJS(), "addCornerButton();\n            log("); i < 0 {
 		t.Error("the corner button must be added outside the try of the header button, so that a failure there cannot hide it")
 	}
+	if !strings.Contains(PVEJS(), "pveDcSummary") || !strings.Contains(PVEJS(), "widget.html") {
+		t.Error("the VE block puts the tile on the summary of the data centre")
+	}
 	if strings.Contains(PVEJS(), "pbsDashboard") || strings.Contains(PVEJS(), "navigationtree") {
 		t.Error("the PVE block must not rely on the Backup Server's components")
 	}

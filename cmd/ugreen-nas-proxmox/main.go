@@ -190,6 +190,7 @@ func main() {
 	demoModel := flag.String("demo-model", server.DefaultDemoModel, "with -demo: the model to show first (id of the catalogue, the page can switch)")
 	demoPlatform := flag.String("demo-platform", "pbs", "with -demo: the Proxmox product to show first, pbs or pve (the page can switch)")
 	superio := flag.Bool("probe-superio", false, "also read the Super-I/O chip ID and the fan monitor once through /dev/port")
+	diag := flag.Bool("diag", false, "print one anonymised, read-only block for a bug report and exit")
 	once := flag.Bool("probe-once", false, "print the hardware probe as JSON and exit")
 	monitor := flag.Bool("monitor", false, "read the IT8613E fan monitor live (read only) and show it on the page")
 	allow := flag.String("allow-host", "", "comma separated extra Host names the page may be reached by")
@@ -215,6 +216,8 @@ func main() {
 	*repoFlag = update.CanonicalRepo(*repoFlag)
 
 	switch {
+	case *diag:
+		os.Exit(runDiag())
 	case *guiInst:
 		os.Exit(guiInstall())
 	case *guiRem:

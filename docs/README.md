@@ -16,6 +16,7 @@ One line per file.
 | [watchdog.md](watchdog.md) | the IT8613E hardware watchdog: what the page shows, states, what is not done |
 | [power-on.md](power-on.md) | power on after AC loss: what the page shows, registers, what is not done |
 | [panel.md](panel.md) | the front-panel buttons: what the page shows, registers, what is not done |
+| [diagnostics.md](diagnostics.md) | `-diag`: the block to paste into a bug report, what it reads |
 | [notifications.md](notifications.md) | messages to Proxmox as a mail to root: events, requirements, what is not confirmed |
 | [gui.md](gui.md) | the page inside the Backup Server web interface: entry, login, removal |
 | [architecture.md](architecture.md) | how the parts talk, decisions |

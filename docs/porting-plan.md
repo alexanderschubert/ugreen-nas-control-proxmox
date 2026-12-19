@@ -34,7 +34,7 @@ Verglichen mit dem Unraid-Plugin (Seitenleiste „Cockpit, Lüfter, LEDs, System
 | Einschalten nach Stromausfall | ◐ | Anzeige und Setzen (mit Neuschreiben nach dem BIOS-Reset, nur DXP2800) sind da, siehe [power-on.md](power-on.md); es fehlen die Freigabe weiterer Modelle und die Chips außer dem IT8613E | `internal/fan/acloss*.go` |
 | Frontpanel | ◐ | Tasten lesen ist da, siehe [panel.md](panel.md); es fehlen die Power-Taste, die herunterfährt, und der Signalton | `internal/panel` |
 | Sprachen | ○ | sieben Sprachen; die Oberfläche ist nur deutsch | `web/src/features/nas/i18n` |
-| Befehlszeile | ○ | `ugreen-nas-ctl` und die Diagnose (`diag`) | `internal/nasctl` |
+| Befehlszeile | ◐ | Die Diagnose ist da (`-diag`, siehe [diagnostics.md](diagnostics.md)); es fehlen `ugreen-nas-ctl` mit seinen Unterbefehlen und die Tiefen-Suche (`--full-scan`) | `internal/nasctl` |
 | Meldungen | ◐ | Mail an root bei Lüfterstillstand und Notfall; Power-LED bei offenen Meldungen fehlt | eigene Quelle |
 
 Die Teile im Original, die an Unraid hängen (Array, Parity, Docker, Plugin-Updates, `.plg`), entfallen.

@@ -36,6 +36,19 @@ func TestBothBlocksAreMarked(t *testing.T) {
 	}
 }
 
+func TestPVELogoIsInlined(t *testing.T) {
+	js := PVEJS()
+	if strings.Contains(js, logoMark) || !strings.Contains(js, "data:image/svg+xml;base64,") {
+		t.Error("the logo must be part of the VE block as a data URL, VE does not load images from port 8444")
+	}
+	if strings.Contains(js, "'logo.svg'") || strings.Contains(js, "src() + 'logo.svg'") {
+		t.Error("the VE block must not load the logo from the service")
+	}
+	if tg, _ := TargetFor("pve"); tg.JS != js {
+		t.Error("the target carries the same block")
+	}
+}
+
 func TestApplyRemoveRoundTrip(t *testing.T) {
 	orig := "Ext.define('A', {});\nExt.onReady(function(){});\n"
 	p := file(t, orig)

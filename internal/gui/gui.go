@@ -5,11 +5,14 @@ package gui
 
 import (
 	_ "embed"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/ugreen-nas-control/ugreen-nas-control-proxmox/web"
 )
 
 // Markers around the block that is added.
@@ -33,8 +36,17 @@ const (
 // JS is the block for the Backup Server interface.
 func JS() string { return pbsJS }
 
-// PVEJS is the block for the Proxmox VE interface: a button in the header (or at the bottom left), no tree entry or dashboard tile.
-func PVEJS() string { return pveJS }
+// PVEJS is the block for the Proxmox VE interface: a button in the header (or at the bottom left) and a tile on the summary of the data
+// centre. The logo is put in as a data: URL, because VE does not let the page load an image from another port.
+func PVEJS() string {
+	logo, err := web.Files.ReadFile("logo.svg")
+	if err != nil {
+		return strings.Replace(pveJS, logoMark, "", 1)
+	}
+	return strings.Replace(pveJS, logoMark, "data:image/svg+xml;base64,"+base64.StdEncoding.EncodeToString(logo), 1)
+}
+
+const logoMark = "__UGREEN_LOGO_DATA_URL__"
 
 // Target is one web interface that can carry the block.
 type Target struct {
@@ -49,7 +61,7 @@ func TargetFor(product string) (Target, bool) {
 	case "pbs":
 		return Target{"pbs", PBS, pbsJS}, true
 	case "pve":
-		return Target{"pve", PVE, pveJS}, true
+		return Target{"pve", PVE, PVEJS()}, true
 	}
 	return Target{}, false
 }

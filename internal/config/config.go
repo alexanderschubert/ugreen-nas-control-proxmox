@@ -32,7 +32,10 @@ type Config struct {
 	Deadband int `json:"deadband"`
 	// Quiet caps the speed in a window of the day.
 	Quiet curve.Quiet `json:"quiet"`
-	LED   LED         `json:"led"`
+	// PowerOn is what the box does after a power loss: "" leaves the board alone, otherwise on, off or last. The BIOS
+	// resets the board at every start, so the service writes it again when it differs.
+	PowerOn string `json:"power_on"`
+	LED     LED    `json:"led"`
 	// Notify sends messages to Proxmox (a mail to root, which its notification system picks up).
 	Notify notify.Settings `json:"notify"`
 	// MQTT publishes the state to a broker, for displays and Home Assistant.
@@ -215,6 +218,11 @@ func (c Config) Validate() error {
 	}
 	if err := c.Quiet.Validate(); err != nil {
 		return err
+	}
+	switch c.PowerOn {
+	case "", "on", "off", "last":
+	default:
+		return errors.New("power_on must be empty, on, off or last")
 	}
 	return curve.Validate(c.Points)
 }

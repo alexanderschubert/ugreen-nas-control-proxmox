@@ -46,6 +46,9 @@ const updateDir = "/var/lib/ugreen-nas-control-proxmox/update"
 // version is set at build time (Makefile, -X main.version=...).
 var version = "dev"
 
+// powerOnModels are the models for which the power-on setting may be written. The same models as the fan control.
+var powerOnModels = map[string]bool{"DXP2800": true}
+
 var controlHeaders = map[string]int{"DXP2800": 3}
 
 // ledModels are the models whose LED controller was read on hardware with this program (chip identity 0xc5b2 at 0x3a on the SMBus
@@ -62,6 +65,8 @@ type real struct {
 	ctrl  *control.Controller
 	leds  *led.Manager
 	mem   []sensors.Dimm
+
+	powerErr *powerErrors
 }
 
 // bayCounts are the bays of the models the case drawings know; other machines show as many bays as SATA disks.
@@ -131,6 +136,10 @@ func (r real) PowerOn() *sensors.PowerOn {
 		return nil
 	}
 	p := r.chip.PowerOn()
+	_, p.Settable = powerOnModels[r.Model()]
+	if e := r.powerErr.Get(); e != "" {
+		p.Error = e
+	}
 	return &p
 }
 
@@ -267,6 +276,10 @@ func main() {
 				log.Printf("fan monitor not available: %v", err)
 			} else {
 				rl.chip = chip
+				rl.powerErr = &powerErrors{}
+				if powerOnModels[rl.Model()] {
+					go keepPowerOn(ctx, chip, store, rl.powerErr)
+				}
 				if n, ok := controlHeaders[rl.Model()]; ok {
 					h, _ := sensors.HeaderByNumber(n)
 					if err := regstate.Restore(chip, controlPath); err == nil {

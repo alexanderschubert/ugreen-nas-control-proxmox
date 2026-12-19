@@ -2,7 +2,7 @@
 
 ## What the service does
 
-It reads the power and reset button, nothing else. The Sensors page (card "Frontpanel") and `/api/status` (`panel`) show for each button held, released or unreadable, and the pad words as read (`raw`). The service does not react to a press (no shutdown) and does not drive the beeper.
+It reads the power and reset button, nothing else. The page "Frontblende" (System, only for a model with button registers) and `/api/status` (`panel`) show for each button held, released or unreadable, and the pad words as read (`raw`). The service does not react to a press (no shutdown) and does not drive the beeper.
 
 The read maps one page of `/dev/mem` read only per pad register, at most every 2 seconds, and unmaps it again. A button is bit 1 of a 32-bit pad register (bit 16 on the GT models). Power is active high and reset active low, except on the DXP2800 GT, where power is active low and there is no reset button.
 

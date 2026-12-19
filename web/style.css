@@ -75,7 +75,7 @@ svg.curve { width: 100%; height: auto; max-height: 300px; }
 .unc-ov-lines p { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
 .unc-ov-lines .unc-ico { width: 18px; height: 18px; color: var(--unc-muted); display: inline-flex; flex: none; }
 .unc-ov-lines .unc-ico svg { width: 18px; height: 18px; }
-.unc-ov > .unc-ov-net { grid-column: 1 / -1; }
+.unc-ov > .unc-ov-net, .unc-ov > .unc-ov-wd { grid-column: 1 / -1; }
 .unc-ov-net .unc-t { margin-left: 8px; }
 
 .led-speeds { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px 18px; margin: 10px 0 14px; }

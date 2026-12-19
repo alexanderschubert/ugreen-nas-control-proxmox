@@ -82,6 +82,12 @@ func (d Demo) Watchdog() *sensors.Watchdog {
 	return &w
 }
 
+// PowerOn is a DXP6800 Pro after the BIOS reset it to stay off.
+func (d Demo) PowerOn() *sensors.PowerOn {
+	p := sensors.DecodePowerOn(0x00, 0x60)
+	return &p
+}
+
 func (d Demo) Control() *control.Status {
 	t, a := 34, 34
 	st := &control.Status{Enabled: true, Active: true, TargetPct: &t, AppliedPct: &a, Reason: "curve follows the CPU"}

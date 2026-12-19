@@ -31,7 +31,7 @@ Verglichen mit dem Unraid-Plugin (Seitenleiste „Cockpit, Lüfter, LEDs, System
 | LEDs | ◐ | Helligkeit je LED, Effekte Regenbogen und Temperatur samt Geschwindigkeit und Richtung, Netzwerk-LED nach Verkehr, Test-Knopf, weitere Controller (CS201x des DXP2800 GT, DXP480T Plus) | `internal/led` |
 | LED-Zustände für Proxmox | ◐ | ZFS (Scrub, Resilver, Ausfall), SMART und Aufgaben (Power-LED) sind da, siehe [leds.md](leds.md); es fehlen Aktivität je Schacht und ein Zustand für Pools mit Fehlerzählern | eigene Quelle statt `disks.ini` |
 | MQTT | ◐ | Zustand an einen Broker ist da, siehe [mqtt.md](mqtt.md); es fehlen die Befehle über `cmd` (Neustart, Herunterfahren), Netzwerkraten, Speicherplatz der Pools | `internal/mqtt` |
-| Einschalten nach Stromausfall | ○ | Einstellung und Schreiben des Registers | `internal/fan/acloss*.go` |
+| Einschalten nach Stromausfall | ◐ | Anzeige ist da; es fehlen das Setzen (mit Wiederherstellung nach dem BIOS-Reset) und die Chips außer dem IT8613E | `internal/fan/acloss*.go` |
 | Frontpanel | ○ | Tasten lesen, Power-Taste fährt herunter, Signalton | `internal/panel` |
 | Sprachen | ○ | sieben Sprachen; die Oberfläche ist nur deutsch | `web/src/features/nas/i18n` |
 | Befehlszeile | ○ | `ugreen-nas-ctl` und die Diagnose (`diag`) | `internal/nasctl` |
@@ -47,7 +47,7 @@ Jeder Punkt ein PR (oder mehrere), nach den Regeln des Repos: Schreibzugriff sta
 2. **MQTT**: der Zustand geht an den Broker (nur lesend); die Befehle über `cmd` folgen später und bleiben standardmäßig aus.
 3. **Lüfter**: Feinheiten ohne Hardware (Zeitplan, Profile, Hysterese), dann Eingangsquellen und Köpfe, dann Probe-Assistent und weitere Modelle.
 4. **Watchdog**: erst den Zustand anzeigen (da), dann füttern.
-5. **Einschalten nach Stromausfall** und **Frontpanel**.
+5. **Einschalten nach Stromausfall** (Anzeige da, siehe [power-on.md](power-on.md); Setzen folgt) und **Frontpanel**.
 6. **Sprachen** und **Befehlszeile**.
 
 Für die Übernahme gilt weiter: Der Code des Originals (MIT) kommt mit Herkunft in der Commit-Nachricht; der verifizierte Pfad des DXP2800 darf dabei nicht brechen, jeder Schritt läuft mit den Tests des Originals.

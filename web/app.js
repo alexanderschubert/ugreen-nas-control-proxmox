@@ -117,6 +117,7 @@ function buildViews() {
        <article class="unc-card">${U.cardHead('Arbeitsspeicher', { ico: 'ram' })}<div class="sn-list sn-two" id="sn-ram"></div><p class="unc-note">Die Speichermodule haben keinen Temperatursensor, es gibt also nichts zu lesen.</p></article>
        <article class="unc-card">${U.cardHead('Lüfterchip IT8613E', { ico: 'fan' })}<div class="unc-table-wrap"><table class="unc-table" id="t-mon"><thead><tr><th>Anschluss</th><th>U/min</th><th>Leistung</th><th>Modus</th><th>Hinweis</th></tr></thead><tbody></tbody></table></div><p class="unc-muted" id="mon-note"></p><div id="t-temps"></div></article>
        <article class="unc-card" id="c-wdt" hidden>${U.cardHead('Watchdog', { ico: 'shield' })}<div id="t-wdt"></div><p class="unc-muted" id="wdt-note"></p></article>
+       <article class="unc-card" id="c-pwr" hidden>${U.cardHead('Einschalten nach Stromausfall', { ico: 'power' })}<div id="t-pwr"></div><p class="unc-muted" id="pwr-note"></p></article>
      </section>`,
     `<section class="unc-view" data-view="fans">
        <article class="unc-card" id="fan-main">
@@ -454,6 +455,7 @@ function updateSensors(s) {
   $('t-mon').tBodies[0].innerHTML = m && m.fans ? m.fans.map((f) => `<tr><td>${f.header}</td><td>${f.rpm || '–'}</td><td>${f.duty_pct == null ? '–' : f.duty_pct + ' %'}</td><td>${f.auto == null ? '–' : f.auto ? 'automatisch' : 'manuell'}</td><td>${f.note ? 'kein PWM-Ausgang bekannt' : f.confirmed ? (f.rpm ? 'Lüfter dreht' : 'kein Lüfter erkannt') : 'im Unraid-Plugin noch unbestätigt'}</td></tr>`).join('') : '';
   $('mon-note').textContent = m ? (m.error || '') : 'Der Lüfterchip wird nur gelesen, wenn der Dienst mit -monitor läuft.';
   renderWatchdog(s.watchdog);
+  renderPowerOn(s.power_on);
   const temps = (m && m.temps) || [];
   $('t-temps').innerHTML = temps.length ? '<h3>Chip-Eingänge</h3>' + temps.map((t, i) => `<div class="kv"><span>Eingang ${i + 1}</span><b>${t == null ? '–' : tDeg(t)}</b></div>`).join('') : '';
 }
@@ -476,6 +478,19 @@ function renderWatchdog(w) {
   if (w.raw) h += row('Register', `<code>${esc(w.raw)}</code>`);
   $('t-wdt').innerHTML = h;
   $('wdt-note').textContent = w.error || WDT_TEXT[w.state] || '';
+}
+
+const PWR_NAME = { on: 'einschalten', off: 'ausgeschaltet bleiben', last: 'Zustand vor dem Ausfall', unknown: 'unbekannt' };
+
+function renderPowerOn(p) {
+  $('c-pwr').hidden = !p;
+  if (!p) return;
+  let h = `<div class="kv"><span>Nach Stromausfall</span><b>${esc(PWR_NAME[p.mode] || p.mode)}</b></div>`;
+  if (p.raw) h += `<div class="kv"><span>Register</span><b><code>${esc(p.raw)}</code></b></div>`;
+  $('t-pwr').innerHTML = h;
+  $('pwr-note').textContent = p.error || (p.mode === 'unknown'
+    ? 'Dieses BIOS kodiert die Einstellung anders; der Dienst ändert nichts.'
+    : 'Der Dienst liest nur. Die BIOS-Option „Power Loss“ hat Vorrang: steht sie auf „Power On“, startet das Gerät in jedem Fall.');
 }
 
 const CH = { x0: 56, x1: 586, y0: 14, y1: 226, t0: 20, t1: 100 };

@@ -1,7 +1,6 @@
 package sensors
 
 import (
-	"errors"
 	"fmt"
 	"os"
 )
@@ -74,22 +73,9 @@ func (c *Chip) Watchdog() Watchdog {
 }
 
 func readWatchdog(io PortIO) (Watchdog, error) {
-	const sio = 0x2e
-	for _, v := range []byte{0x87, 0x01, 0x55, 0x55} {
-		if err := io.Out(sio, v); err != nil {
-			return Watchdog{}, err
-		}
+	r, err := readSIO(io, ldnWatchdog, wdtCtrlReg, wdtCfgReg, wdtLoReg, wdtHiReg)
+	if err != nil {
+		return Watchdog{}, err
 	}
-	defer func() { io.Out(sio, 0x02); io.Out(sio+1, 0x02) }()
-	rd := func(reg byte) byte {
-		io.Out(sio, reg)
-		b, _ := io.In(sio + 1)
-		return b
-	}
-	if id := uint16(rd(0x20))<<8 | uint16(rd(0x21)); id != 0x8613 {
-		return Watchdog{}, errors.New("Super-I/O chip is not an IT8613E")
-	}
-	io.Out(sio, sioIndexReg)
-	io.Out(sio+1, ldnWatchdog)
-	return DecodeWatchdog(rd(wdtCtrlReg), rd(wdtCfgReg), rd(wdtLoReg), rd(wdtHiReg)), nil
+	return DecodeWatchdog(r[0], r[1], r[2], r[3]), nil
 }

@@ -126,6 +126,14 @@ func (r real) Watchdog() *sensors.Watchdog {
 	return &w
 }
 
+func (r real) PowerOn() *sensors.PowerOn {
+	if r.chip == nil {
+		return nil
+	}
+	p := r.chip.PowerOn()
+	return &p
+}
+
 func fileLock() (func(), error) { return hw.Lock(lockPath) }
 
 func probe(r sensors.Reader, superio bool) sensors.Probe {

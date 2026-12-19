@@ -162,7 +162,9 @@ function buildViews() {
          <div class="safe-row"><span class="safe-ico">${ico('drives')}</span><div class="safe-info"><strong>Festplatten</strong><small class="unc-muted" id="safe-disk-now"></small><span id="safe-disk-bar"></span></div>${range('limdisk', 40, 65, 55, '°C')}</div>
          <p class="unc-note">Eine CPU-Temperatur, die nicht gelesen werden kann, setzt ebenfalls alle Lüfter auf 100 %.</p></article>
        <article class="unc-card">${U.cardHead('Lüfter steht', { ico: 'alert' })}
-         <p class="unc-muted">Meldet der Lüfter, dem der Dienst eine Drehzahl vorgibt, 0 U/min, gibt der Dienst den Lüfterkopf an die Automatik des Chips zurück und zeigt die Warnung in der Lüftersteuerung.</p></article>
+         <p class="unc-muted">Meldet der Lüfter, dem der Dienst eine Drehzahl vorgibt, 0 U/min, gibt der Dienst den Lüfterkopf an die Automatik des Chips zurück und zeigt die Warnung in der Lüftersteuerung.</p>
+         ${U.switchRow({ id: 'st-notify', title: 'Proxmox-Benachrichtigung senden', hint: 'Ein angesteuerter Lüfter meldet 16 Sekunden lang 0 U/min. Höchstens eine Meldung alle 10 Minuten.', hintId: 'st-notify-hint' })}
+         <p class="unc-note" id="st-notify-msg"></p></article>
      </section>`,
     `<section class="unc-view" data-view="leds">
        <article class="unc-card">${U.cardHead('Front-LEDs', { ico: 'bulb' })}
@@ -460,6 +462,7 @@ function updateSensors(s) {
   $('mon-note').textContent = m ? (m.error || '') : 'Der Lüfterchip wird nur gelesen, wenn der Dienst mit -monitor läuft.';
   renderWatchdog(s.watchdog);
   renderPowerOn(s.power_on);
+  syncStallNotify();
   renderPanel(s.panel);
   const temps = (m && m.temps) || [];
   $('t-temps').innerHTML = temps.length ? '<h3>Chip-Eingänge</h3>' + temps.map((t, i) => `<div class="kv"><span>Eingang ${i + 1}</span><b>${t == null ? '–' : tDeg(t)}</b></div>`).join('') : '';
@@ -495,6 +498,14 @@ function renderPanel(p) {
   if (p.raw) h += `<div class="kv"><span>Register</span><b><code>${esc(p.raw)}</code></b></div>`;
   $('t-pnl').innerHTML = h;
   $('pnl-note').textContent = p.error ? p.error + ' (Der Kernel kann den Zugriff auf /dev/mem sperren.)' : 'Der Dienst liest die Tasten nur und reagiert nicht auf sie.';
+}
+
+// The switch on the Safety page is the same setting as the events on the Settings page: it is on when the messages are
+// on and "a fan stands still" is one of them. It saves at once.
+function syncStallNotify() {
+  const n = status.config.notify || {}, sw = $('st-notify');
+  if (document.activeElement !== sw) sw.checked = !!n.enabled && n.stall !== false;
+  $('st-notify-hint').textContent = n.enabled && n.stall !== false ? 'Ein angesteuerter Lüfter meldet 16 Sekunden lang 0 U/min. Höchstens eine Meldung alle 10 Minuten.' : 'Aus. Die Meldungen an Proxmox sind unter Einstellungen einzurichten und zu testen.';
 }
 
 const PWR_NAME = { on: 'einschalten', off: 'ausgeschaltet bleiben', last: 'Zustand vor dem Ausfall', unknown: 'unbekannt' };
@@ -1188,6 +1199,13 @@ function bindEvents() {
   });
   document.addEventListener('click', (e) => { const g = e.target.closest('[data-nav-go]'); if (g) show(g.dataset.navGo); });
   $('discard-fan').onclick = () => { cfg = JSON.parse(JSON.stringify(status.config)); dirty.fan = false; built.fan = ''; $('save-msg').textContent = 'Ungespeicherte Änderungen'; buildFanForm(); };
+  $('st-notify').onchange = async (e) => {
+    const on = e.target.checked, n = { ...(status.config.notify || {}) };
+    if (on) { n.enabled = true; n.stall = true; } else n.stall = false;
+    const r = await post({ ...status.config, notify: n });
+    $('st-notify-msg').textContent = r.ok ? (on ? 'Gespeichert. Die Meldung geht an root, siehe Einstellungen „Meldungen an Proxmox“.' : 'Gespeichert. „Lüfter steht“ wird nicht mehr gemeldet.') : r.body.error;
+    if (r.ok) { status.config.notify = r.body.notify; if (!dirty.notify) cfg.notify = r.body.notify; built.notify = ''; } else e.target.checked = !on;
+  };
   $('pwr-apply').onclick = async () => {
     const v = $('pwr-sel').value;
     if (v && !confirm('Der Dienst schreibt die Einstellung „' + $('pwr-sel').selectedOptions[0].textContent + '“ in den Chip des Mainboards. Das BIOS stellt sie bei jedem Start zurück, der Dienst schreibt sie dann neu. Weiter?')) return;

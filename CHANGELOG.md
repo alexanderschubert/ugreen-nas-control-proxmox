@@ -14,6 +14,7 @@
 - MQTT: the service can send the state of the NAS (model, temperatures, fans, bays with SMART and ZFS, SSDs, network, jobs and alarms) to an MQTT broker for Home Assistant or a display; it is off by default, set up on the Settings page with a connection test, and only reads.
 - Power on after AC loss: the Settings page shows what the IT8613E does when mains power returns (start, stay off, last state) and, on the DXP2800, can set it. Setting is off by default, and the service writes the choice again after the BIOS reset it.
 - Safety page: the card "Lüfter steht" has a switch to be notified through Proxmox when a fan stands still (0 rpm for 16 seconds), like the Unraid plugin; it is the same setting as on the Settings page and saves at once.
+- Sensors: the page lists the processor and board temperatures (CPU with its limit, hottest core, graphics, ACPI zone, the inputs of the fan chip) and the fans (name, speed, power, who drives it) like the Unraid plugin, and shows only what is found; the fan chip table is gone.
 - Watchdog: the Overview shows whether the BIOS has armed the IT8613E watchdog, which resets the box when nothing feeds it. The service only reads it.
 
 ### Fixes

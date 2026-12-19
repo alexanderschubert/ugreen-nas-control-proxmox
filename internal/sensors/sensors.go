@@ -122,16 +122,22 @@ func (d Disk) Key() string {
 	return d.Dev
 }
 
-// HottestDisk is the highest temperature of the drives that count: a key in skip leaves a drive out. nil when no counted
-// drive reports one.
-func HottestDisk(disks []Disk, skip []string) *float64 {
+// IsNVMe reports whether the drive is an NVMe SSD, which runs warmer than a hard disk.
+func (d Disk) IsNVMe() bool { return strings.HasPrefix(d.Dev, "nvme") }
+
+// HottestDisk is the highest temperature of the drives that count: a key in skip leaves a drive out, and an NVMe SSD
+// counts nvmeOffset degrees cooler because it runs warmer than a hard disk. nil when no counted drive reports one.
+func HottestDisk(disks []Disk, skip []string, nvmeOffset int) *float64 {
 	var hot *float64
 	for _, d := range disks {
 		if d.TempC == nil || slices.Contains(skip, d.Key()) {
 			continue
 		}
-		if hot == nil || *d.TempC > *hot {
-			t := *d.TempC
+		t := *d.TempC
+		if d.IsNVMe() {
+			t -= float64(nvmeOffset)
+		}
+		if hot == nil || t > *hot {
 			hot = &t
 		}
 	}

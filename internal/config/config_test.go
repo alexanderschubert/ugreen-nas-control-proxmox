@@ -184,3 +184,23 @@ func TestExcludeDisksValidate(t *testing.T) {
 		t.Error("no drive is excluded by default")
 	}
 }
+
+func TestNVMeOffsetValidate(t *testing.T) {
+	if Default().NVMeOffset != 15 {
+		t.Error("the default offset is 15, as in the Unraid plugin")
+	}
+	for _, v := range []int{0, 15, 30} {
+		c := Default()
+		c.NVMeOffset = v
+		if err := c.Validate(); err != nil {
+			t.Errorf("%d: %v", v, err)
+		}
+	}
+	for _, v := range []int{-1, 31} {
+		c := Default()
+		c.NVMeOffset = v
+		if c.Validate() == nil {
+			t.Errorf("%d must be refused", v)
+		}
+	}
+}

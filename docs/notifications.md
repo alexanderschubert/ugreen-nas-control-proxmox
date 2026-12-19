@@ -11,6 +11,8 @@ Einstellungen, Karte „Meldungen an Proxmox“ (aus, bis du sie einschaltest):
 | Lüfter steht | ein angesteuerter Lüfter meldet 0 U/min (der Regler hat ihn an die Automatik des Chips zurückgegeben) | einmal beim Eintreten, höchstens alle 10 Minuten |
 | Notfall-Grenze erreicht | die Lüfter laufen mit voller Drehzahl, weil die CPU oder eine Platte die Grenze erreicht hat oder die CPU-Temperatur nicht lesbar ist | wie oben |
 
+Der Schalter „Proxmox-Benachrichtigung senden“ auf der Seite Sicherheit (Karte „Lüfter steht“) ist dieselbe Einstellung wie „Wenn ein Lüfter steht“: er schaltet bei Bedarf die Meldungen ein und speichert sofort. Ein Lüfter gilt als stehend nach 16 Sekunden mit 0 U/min.
+
 „Testnachricht senden“ schickt eine Mail, auch bei ausgeschalteten Ereignissen. Der Betreff beginnt immer mit `UGREEN NAS Control:`; daran kann ein Matcher in Proxmox die Meldungen herausgreifen (Feld `type` = `system-mail`, Betreff enthält den Text).
 
 ## Voraussetzungen

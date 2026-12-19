@@ -142,6 +142,10 @@ function buildViews() {
            <strong>Höchste Drehzahl in der Ruhezeit</strong>
            <div class="ctl-row">${range('qpct', 20, 90, 40, '%')}</div>
            <p class="unc-muted">Gilt zu den Zeiten von Beginn bis Ende, auch über Mitternacht (die Ruhezeit gehört dem Tag, an dem sie beginnt). Der Lüfter läuft nie langsamer als die Untergrenze oder die niedrigste Drehzahl oben. <b>Die Notfall-Grenzen bleiben:</b> Erreicht die CPU oder eine Platte ihre Grenze, läuft der Lüfter voll.</p></div>
+         <h3>Profil</h3>
+         <p class="unc-muted">Speichert die Lüftereinstellungen (Modus, Kurve, niedrigste Drehzahl, Notfall-Grenzen, Totband, Ruhezeit) in einer Datei, zum Aufbewahren, für ein anderes NAS oder zum Teilen. Beim Import siehst du zuerst, was sich ändert; nichts wird gespeichert, bevor du bestätigst, und die Lüftersteuerung schaltet ein Profil nie ein.</p>
+         <div class="ctl-row">${U.btn({ label: 'Einstellungen exportieren', ico: 'download', attrs: 'id="prof-export"' })}${U.btn({ label: 'Profil importieren …', attrs: 'id="prof-import"' })}<input type="file" id="prof-file" accept=".json,application/json" hidden><span id="prof-msg" role="status"></span></div>
+         <div id="prof-preview" hidden></div>
          <p><button type="button" class="led-link" data-nav-go="safety">Notfall-Grenzen: Seite Sicherheit</button></p></article>
      </section>`,
     `<section class="unc-view" data-view="history">
@@ -622,6 +626,19 @@ function readMqttForm() {
   m.user = $('mq-user').value; m.name = $('mq-name').value.trim(); m.interval = Number($('mq-int').value) || 0;
   return m;
 }
+
+// Fan profile: export of the fan settings as a file, import with a preview first
+const PROFILE_KIND = 'ugreen-nas-control-proxmox-fan-profile';
+const profileOf = () => ({ schema: 1, kind: PROFILE_KIND, mode: cfg.mode, min_pct: cfg.min_pct, points: cfg.points, limits: cfg.limits, deadband: cfg.deadband || 0, quiet: { ...(cfg.quiet || { enabled: false, from: '23:00', to: '07:00', pct: 40 }), days: (cfg.quiet && cfg.quiet.days) || [] } });
+function profileDiff(p) {
+  const q = cfg.quiet || {}, out = [], row = (name, a, b) => { if (JSON.stringify(a) !== JSON.stringify(b)) out.push([name, a, b]); };
+  row('Modus', cfg.mode, p.mode); row('Niedrigste Drehzahl (%)', cfg.min_pct, p.min_pct); row('CPU-Grenze', cfg.limits.cpu, p.limits.cpu); row('Platten-Grenze', cfg.limits.disk, p.limits.disk);
+  row('Totband (%)', cfg.deadband || 0, p.deadband); row('Ruhezeit an', !!q.enabled, !!p.quiet.enabled); row('Ruhezeit von', q.from, p.quiet.from); row('Ruhezeit bis', q.to, p.quiet.to);
+  row('Ruhezeit höchste Drehzahl (%)', q.pct, p.quiet.pct); row('Ruhezeit Tage', (q.days || []).length ? q.days : 'alle', (p.quiet.days || []).length ? p.quiet.days : 'alle');
+  row('Kurve', cfg.points.map((x) => x.temp + ':' + x.pct).join(' '), p.points.map((x) => x.temp + ':' + x.pct).join(' '));
+  return out;
+}
+const shown = (v) => (typeof v === 'boolean' ? (v ? 'ja' : 'nein') : Array.isArray(v) ? v.map((d) => (d ? '✓' : '–')).join('') : String(v == null ? '–' : v));
 
 function buildLedForm() {
   const l = cfg.led, manual = l.mode === 'manual';
@@ -1216,6 +1233,34 @@ function bindEvents() {
     msg.textContent = r.ok ? 'Die Mail an root wurde an Postfix übergeben. Ob sie ankommt, siehst du bei deinem Ziel unter Benachrichtigungen in Proxmox.' : (await r.json()).error || 'Fehler';
   };
   $('save-sd').onclick = saveLed('msg-sd');
+  $('prof-export').onclick = () => {
+    const url = URL.createObjectURL(new Blob([JSON.stringify(profileOf(), null, 2) + '\n'], { type: 'application/json' }));
+    const a = document.createElement('a'); a.href = url; a.download = 'ugreen-nas-fan-profil.json'; a.click(); URL.revokeObjectURL(url);
+    $('prof-msg').textContent = 'Exportiert: ' + (dirty.fan ? 'mit den ungespeicherten Änderungen dieser Seite.' : 'der gespeicherte Stand.');
+  };
+  $('prof-import').onclick = () => $('prof-file').click();
+  $('prof-file').onchange = async (e) => {
+    const f = e.target.files[0], box = $('prof-preview'), msg = $('prof-msg');
+    e.target.value = ''; box.hidden = true;
+    if (!f) return;
+    const text = await f.text();
+    const r = await fetch('api/fan-profile/check', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: text });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) { msg.textContent = 'Nicht übernommen: ' + (j.error || 'Fehler'); return; }
+    const p = JSON.parse(text), d = profileDiff(p);
+    msg.textContent = '';
+    box.hidden = false;
+    box.innerHTML = d.length ? `<p><b>Das ändert sich:</b></p><table class="prof-diff"><tbody>${d.map(([n, a, b]) => `<tr><td>${esc(n)}</td><td>${esc(shown(a))}</td><td>→</td><td><b>${esc(shown(b))}</b></td></tr>`).join('')}</tbody></table>
+      <div class="ctl-row">${U.btn({ label: 'Übernehmen', ico: 'check', tone: 'primary', attrs: 'id="prof-apply"' })}${U.btn({ label: 'Verwerfen', attrs: 'id="prof-cancel"' })}</div><p class="unc-note">Übernehmen trägt die Werte in die Seite ein. Gespeichert wird erst mit „Speichern“ unten.</p>`
+      : '<p>Das Profil stimmt mit den Einstellungen überein.</p>';
+    if (d.length) {
+      $('prof-cancel').onclick = () => { box.hidden = true; };
+      $('prof-apply').onclick = () => {
+        Object.assign(cfg, { mode: p.mode, min_pct: p.min_pct, points: p.points, limits: p.limits, deadband: p.deadband, quiet: p.quiet });
+        built.fan = ''; buildFanForm(); setDirty(); box.hidden = true; msg.textContent = 'In die Seite eingetragen. Mit „Speichern“ wird es gültig.';
+      };
+    }
+  };
   for (const id of ['mq-on', 'mq-tls', 'mq-host', 'mq-port', 'mq-user', 'mq-pass', 'mq-name', 'mq-int']) $(id).addEventListener('input', () => { dirty.mqtt = true; });
   $('mq-save').onclick = async () => {
     const m = readMqttForm(); m.pass = $('mq-pass').value; // empty: the service keeps the stored one

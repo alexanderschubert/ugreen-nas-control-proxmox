@@ -17,6 +17,12 @@ Beides ist standardmäßig aus und kommt aus dem Unraid-Plugin (MIT, `schedule.g
 - **Totband** (Seite „Lüfter“, 0 bis 10 %): Ein neuer Zielwert gilt erst, wenn er sich vom zuletzt übernommenen um mindestens so viele Prozent unterscheidet. 100 % hält das Totband nie zurück. Der Zustand beginnt neu, wenn der Dienst den Lüfter übernimmt oder zurückgibt.
 - **Ruhezeit** (derselbe Bereich): ein Zeitfenster am Tag (Beginn und Ende als `HH:MM`, über Mitternacht möglich, Wochentage wählbar), in dem der Lüfter höchstens mit einer eingestellten Drehzahl läuft (20 bis 90 %). Die Zeit ist die Ortszeit des Rechners; ein Fenster über Mitternacht gehört dem Tag, an dem es beginnt (23:00 bis 07:00 nur freitags: Samstag 03:00 ist ruhig, Freitag 03:00 nicht). Die Grenze liegt nie unter der Untergrenze des Dienstes (25 %) und nie unter „Niedrigste Drehzahl“. Das Fenster gilt auch, solange der Lüfter noch herunterläuft: erst die Grenze, dann der Ablauf von höchstens 2 % je Takt. Die Seite zeigt „Ruhezeit läuft: höchstens N %“, die Status-API `control.quiet` und `control.quiet_pct`.
 
+## Profile
+
+Seite „Lüfter“, Bereich „Profil“: „Einstellungen exportieren“ legt eine JSON-Datei an (`ugreen-nas-fan-profil.json`, mit den ungespeicherten Änderungen der Seite, wenn es welche gibt), „Profil importieren …“ liest eine ein. Der Import zeigt erst, was sich ändert (Modus, Kurve, niedrigste Drehzahl, Notfall-Grenzen, Totband, Ruhezeit); „Übernehmen“ trägt die Werte in die Seite ein, gültig werden sie erst mit „Speichern“.
+Die Datei enthält `schema` (1), `kind` (`ugreen-nas-control-proxmox-fan-profile`), `mode`, `min_pct`, `points`, `limits`, `deadband` und `quiet`. **Sie enthält nie den Schalter der Lüftersteuerung:** Ein Profil, auch ein fremdes, kann den Dienst nicht anfangen lassen, am Lüfter zu schreiben. Der Dienst prüft die Datei vor der Vorschau wie ein Speichern (`POST /api/fan-profile/check`, schreibt nichts): ein anderes `kind` oder Schema, unbekannte Schlüssel, eine Datei über 32 KiB oder Werte außerhalb des erlaubten Bereichs werden mit Grund abgelehnt.
+Die Profile anderer Lüfter-Programme von Unraid (Dynamix Auto Fan, FanCtrlPlus) liest der Dienst nicht, die gibt es unter Proxmox nicht.
+
 ## Einschalten
 
 Standardmäßig **aus**. Auf der Seite im Bereich „Lüfter“ den Haken „Lüftersteuerung dieses Dienstes einschalten“ setzen und bestätigen.

@@ -210,6 +210,9 @@
       if (name === 'demo/models') return choices().then(function (c) { return reply(c); });
     } else {
       if (name === 'config') { cfg = body; keep(); return Promise.resolve(reply(cfg)); }
+      if (name === 'fan-profile/check') {
+        return Promise.resolve(body && body.schema === 1 && body.kind === 'ugreen-nas-control-proxmox-fan-profile' ? reply({ ok: true }) : reply({ error: 'not a fan profile of this service (kind)' }, 400));
+      }
       if (name === 'mqtt/test') return Promise.resolve(reply({ error: 'In der Demo gibt es keinen Broker zum Testen.' }, 400));
       if (name === 'led/identify' || name === 'led/shutdown-test' || name === 'notify/test') return Promise.resolve(reply({ ok: true }));
       if (name === 'demo/model') {

@@ -222,3 +222,6 @@ button.night-pill { cursor: pointer; font: inherit; }
 .unc .q-days { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
 .unc .q-days .q-day { display: inline-block; min-width: 44px; padding: 7px 12px; border: 1px solid var(--unc-border); border-radius: 8px; background: var(--unc-card-2); color: inherit; font: inherit; font-size: 13px; line-height: 1.2; text-align: center; cursor: pointer; }
 .unc .q-days .q-day[aria-pressed="true"] { background: var(--unc-accent, #1f5fcc); border-color: var(--unc-accent, #1f5fcc); color: #fff; font-weight: 600; }
+.prof-diff { border-collapse: collapse; margin: 6px 0 10px; font-size: 13px; }
+.prof-diff td { padding: 3px 12px 3px 0; vertical-align: top; }
+.prof-diff td:first-child { color: var(--unc-muted); }

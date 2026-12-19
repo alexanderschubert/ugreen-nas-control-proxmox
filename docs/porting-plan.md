@@ -27,7 +27,7 @@ Verglichen mit dem Unraid-Plugin (Seitenleiste „Cockpit, Lüfter, LEDs, System
 | Gehäuse und Modelle | ✓ | Zeichnungen und Beispieldaten aller Modelle da; Schreibzugriff (Lüfter, LEDs) nur für den DXP2800 freigegeben | `web/models`, `internal/nasctl/models.go` |
 | Lüfter | ◐ | Kurven je Lüfterkopf und je Eingang, Eingangsquellen (CPU, Platten, Chip), Anlaufimpuls und Mindestdrehzahl je Lüfter; Totband, Ruhezeit und Profile (Export, Import) sind da, siehe [controller.md](controller.md), Probe-Assistent für unbekannte Verdrahtung, weitere Modelle und Chips (EC des DXP4800 GT, iDX6011 Pro) | `internal/fan` |
 | Sicherheit | ◐ | NVMe-Versatz, Hysterese; zwei Notfall-Grenzen gibt es | `internal/fan` |
-| Watchdog | ○ | Füttern des Hardware-Watchdogs, Karte „Watchdog“; sicherheitsrelevant, wenn das BIOS ihn scharf stellt | `internal/fan/*watchdog*` |
+| Watchdog | ◐ | Zustand lesen und anzeigen ist da, siehe [watchdog.md](watchdog.md); es fehlen das Füttern (sicherheitsrelevant, erst nach einem Test am Gerät) und der EC-Watchdog des DXP4800 GT und iDX6011 Pro | `internal/fan/*watchdog*` |
 | LEDs | ◐ | Helligkeit je LED, Effekte Regenbogen und Temperatur samt Geschwindigkeit und Richtung, Netzwerk-LED nach Verkehr, Test-Knopf, weitere Controller (CS201x des DXP2800 GT, DXP480T Plus) | `internal/led` |
 | LED-Zustände für Proxmox | ◐ | ZFS (Scrub, Resilver, Ausfall), SMART und Aufgaben (Power-LED) sind da, siehe [leds.md](leds.md); es fehlen Aktivität je Schacht und ein Zustand für Pools mit Fehlerzählern | eigene Quelle statt `disks.ini` |
 | MQTT | ◐ | Zustand an einen Broker ist da, siehe [mqtt.md](mqtt.md); es fehlen die Befehle über `cmd` (Neustart, Herunterfahren), Netzwerkraten, Speicherplatz der Pools | `internal/mqtt` |
@@ -46,7 +46,7 @@ Jeder Punkt ein PR (oder mehrere), nach den Regeln des Repos: Schreibzugriff sta
 1. **LED-Zustände für Proxmox** (ZFS, SMART, Aufgabenfehler): reine Software auf dem vorhandenen LED-Weg; ZFS, SMART und die Aufgaben sind da, die Aktivität je Schacht fehlt.
 2. **MQTT**: der Zustand geht an den Broker (nur lesend); die Befehle über `cmd` folgen später und bleiben standardmäßig aus.
 3. **Lüfter**: Feinheiten ohne Hardware (Zeitplan, Profile, Hysterese), dann Eingangsquellen und Köpfe, dann Probe-Assistent und weitere Modelle.
-4. **Watchdog** füttern.
+4. **Watchdog**: erst den Zustand anzeigen (da), dann füttern.
 5. **Einschalten nach Stromausfall** und **Frontpanel**.
 6. **Sprachen** und **Befehlszeile**.
 

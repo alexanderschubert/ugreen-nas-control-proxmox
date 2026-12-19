@@ -76,6 +76,12 @@ func (d Demo) Monitor() *sensors.Monitor {
 	}, Temps: []*int{pct(32), pct(16), pct(38)}}
 }
 
+// Watchdog is the BIOS timer of a DXP6800 Pro as the Unraid plugin recorded it.
+func (d Demo) Watchdog() *sensors.Watchdog {
+	w := sensors.DecodeWatchdog(0x00, 0x80, 0xb4, 0x00)
+	return &w
+}
+
 func (d Demo) Control() *control.Status {
 	t, a := 34, 34
 	st := &control.Status{Enabled: true, Active: true, TargetPct: &t, AppliedPct: &a, Reason: "curve follows the CPU"}

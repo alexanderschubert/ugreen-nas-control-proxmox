@@ -24,6 +24,7 @@ import (
 	"github.com/ugreen-nas-control/ugreen-nas-control-proxmox/internal/led"
 	"github.com/ugreen-nas-control/ugreen-nas-control-proxmox/internal/mqtt"
 	"github.com/ugreen-nas-control/ugreen-nas-control-proxmox/internal/notify"
+	"github.com/ugreen-nas-control/ugreen-nas-control-proxmox/internal/panel"
 	"github.com/ugreen-nas-control/ugreen-nas-control-proxmox/internal/regstate"
 	"github.com/ugreen-nas-control/ugreen-nas-control-proxmox/internal/sensors"
 	"github.com/ugreen-nas-control/ugreen-nas-control-proxmox/internal/server"
@@ -67,6 +68,7 @@ type real struct {
 	mem   []sensors.Dimm
 
 	powerErr *powerErrors
+	panel    *panelCache
 }
 
 // bayCounts are the bays of the models the case drawings know; other machines show as many bays as SATA disks.
@@ -142,6 +144,8 @@ func (r real) PowerOn() *sensors.PowerOn {
 	}
 	return &p
 }
+
+func (r real) Panel() *panel.Buttons { return r.panel.Get() }
 
 func fileLock() (func(), error) { return hw.Lock(lockPath) }
 
@@ -266,6 +270,7 @@ func main() {
 			pr.LED = sensors.RetryLED(pr.LED, r.ProbeLED, time.Sleep, 2*time.Second, 8, log.Printf)
 		}
 		rl := real{Reader: r, probe: pr, disks: &diskCache{r: r}, mem: r.Memory()}
+		rl.panel = &panelCache{spec: panel.ButtonsFor(r.Model())}
 		rl.disks.Start(ctx, 15*time.Second)
 		rl.extra = &poolJobCache{platform: r.Platform(), run: runTool}
 		rl.extra.Start(ctx, 30*time.Second)

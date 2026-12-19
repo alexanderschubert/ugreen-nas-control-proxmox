@@ -9,6 +9,7 @@ import (
 	"github.com/ugreen-nas-control/ugreen-nas-control-proxmox/internal/config"
 	"github.com/ugreen-nas-control/ugreen-nas-control-proxmox/internal/control"
 	"github.com/ugreen-nas-control/ugreen-nas-control-proxmox/internal/led"
+	"github.com/ugreen-nas-control/ugreen-nas-control-proxmox/internal/panel"
 	"github.com/ugreen-nas-control/ugreen-nas-control-proxmox/internal/sensors"
 )
 
@@ -93,6 +94,12 @@ func (d Demo) PowerOn() *sensors.PowerOn {
 	p := sensors.DecodePowerOn(f2, f4)
 	p.Settable = true
 	return &p
+}
+
+// Panel is a box with both buttons released.
+func (d Demo) Panel() *panel.Buttons {
+	no := false
+	return &panel.Buttons{Power: &no, Reset: &no, Raw: "power=0x00000000 reset=0x00000002"}
 }
 
 func (d Demo) Control() *control.Status {

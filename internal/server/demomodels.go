@@ -54,6 +54,13 @@ type DemoState struct {
 	mu       sync.Mutex
 	model    DemoModel
 	platform string
+	scenario string
+}
+
+// DemoScenarios are the states of the drives and the tasks the demo can show on the LEDs, by the name the page sends.
+var DemoScenarios = []struct{ ID, Name string }{
+	{"", "Alles in Ordnung"}, {"scrub", "ZFS: Scrub läuft"}, {"resilver", "ZFS: Resilver läuft"}, {"fault", "ZFS: Platte ausgefallen"},
+	{"smartwarn", "SMART: Warnung"}, {"smartfail", "SMART: Fehler"}, {"jobrun", "Backup läuft"}, {"jobfail", "Backup fehlgeschlagen"},
 }
 
 // NewDemoState starts on the given model id and product (pbs or pve); an unknown value is an error.
@@ -63,6 +70,26 @@ func NewDemoState(model, platform string) (*DemoState, error) {
 		return nil, err
 	}
 	return s, nil
+}
+
+// SetScenario picks the states shown on the LEDs ("" is none); an unknown id is an error.
+func (s *DemoState) SetScenario(id string) error {
+	for _, sc := range DemoScenarios {
+		if sc.ID == id {
+			s.mu.Lock()
+			s.scenario = id
+			s.mu.Unlock()
+			return nil
+		}
+	}
+	return fmt.Errorf("unknown scenario %q", id)
+}
+
+// Scenario returns the current scenario id.
+func (s *DemoState) Scenario() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.scenario
 }
 
 // Set changes the model (an id of the catalogue) and the product ("pbs" or "pve"); an empty value keeps the current one.
@@ -107,14 +134,24 @@ type demoChoice struct {
 }
 
 type demoChoices struct {
-	Models   []demoChoice `json:"models"`
-	Model    string       `json:"model"`
-	Platform string       `json:"platform"`
+	Models    []demoChoice `json:"models"`
+	Model     string       `json:"model"`
+	Platform  string       `json:"platform"`
+	Scenarios []demoScen   `json:"scenarios"`
+	Scenario  string       `json:"scenario"`
+}
+
+type demoScen struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
 }
 
 func (s *DemoState) choices() demoChoices {
 	m, p := s.Get()
-	c := demoChoices{Model: m.ID, Platform: p}
+	c := demoChoices{Model: m.ID, Platform: p, Scenario: s.Scenario()}
+	for _, sc := range DemoScenarios {
+		c.Scenarios = append(c.Scenarios, demoScen{ID: sc.ID, Name: sc.Name})
+	}
 	for _, x := range DemoModels {
 		c.Models = append(c.Models, demoChoice{ID: x.ID, Name: x.Name, Series: x.Series, Status: x.Status})
 	}
@@ -128,8 +165,9 @@ func (s *DemoState) routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/demo/model", func(w http.ResponseWriter, r *http.Request) {
 		r.Body = http.MaxBytesReader(w, r.Body, 4<<10)
 		var q struct {
-			Model    string `json:"model"`
-			Platform string `json:"platform"`
+			Model    string  `json:"model"`
+			Platform string  `json:"platform"`
+			Scenario *string `json:"scenario"`
 		}
 		dec := json.NewDecoder(r.Body)
 		dec.DisallowUnknownFields()
@@ -140,6 +178,12 @@ func (s *DemoState) routes(mux *http.ServeMux) {
 		if err := s.Set(q.Model, q.Platform); err != nil {
 			write(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 			return
+		}
+		if q.Scenario != nil {
+			if err := s.SetScenario(*q.Scenario); err != nil {
+				write(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+				return
+			}
 		}
 		write(w, http.StatusOK, s.choices())
 	})

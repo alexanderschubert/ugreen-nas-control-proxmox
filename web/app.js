@@ -165,6 +165,11 @@ function buildViews() {
            <p class="unc-muted led-small">Die Helligkeit gilt für alle LEDs.</p>
            <h3 id="fx-sys-title"></h3>
            <div class="unc-effects" id="fx-sys"></div></article>
+         <article class="unc-card"><h2>Zustände von Proxmox</h2>
+           <p class="unc-muted">Im Statusmodus zeigen die LEDs mehr als die Temperatur. Jeder Zustand lässt sich einzeln abschalten.</p>
+           ${U.switchRow({ id: 'st-zfs', title: 'ZFS: Scrub, Resilver und ausgefallene Platten', hint: 'Türkis atmend: der Pool prüft die Daten (Scrub). Orange atmend: ein Resilver läuft. Rot blinkend: die Platte ist in ihrem Pool ausgefallen, nicht erreichbar oder abgeschaltet.' })}
+           ${U.switchRow({ id: 'st-smart', title: 'SMART: kranke Platten', hint: 'Rot blinkend: die Platte meldet einen Fehler. Gelb atmend: neu zugewiesene, ausstehende oder nicht korrigierbare Sektoren (bei NVMe Medienfehler).' })}
+           ${U.switchRow({ id: 'st-jobs', title: 'Aufträge: Backup, Sync, Prüfung, Bereinigung', hint: 'Die Power-LED atmet, solange einer läuft, und blinkt rot, wenn der letzte Lauf eines Auftrags fehlgeschlagen ist (bis zu zwei Tage oder bis ein Lauf gelingt). Auf dem Backup Server zählen Backup, Sync, Prüfung, Bereinigung und Garbage Collection, auf VE das Backup (vzdump).' })}</article>
          <article class="unc-card"><h2>Laufwerks-LEDs</h2>
            <p class="unc-note" id="led-drive-note"></p>
            <div id="led-drives"></div>
@@ -528,6 +533,7 @@ function colorRow(label, keys, icon) {
 
 // the signal of the power LED at shutdown: switched off, orange and blinking until the page is told otherwise
 const shutdownCfg = () => { const l = cfg.led; l.shutdown = l.shutdown || {}; const sd = l.shutdown; sd.enabled = !!sd.enabled; sd.effect = sd.effect === 'breath' ? 'breath' : 'blink'; sd.color = hexOk(sd.color || '') ? sd.color.toLowerCase() : '#ff8c00'; return sd; };
+const statesCfg = () => { const l = cfg.led; l.states = l.states || { zfs: true, smart: true, jobs: true }; return l.states; };
 const speedCfg = () => { const l = cfg.led; l.speed = l.speed || { enabled: false, colors: {} }; l.speed.colors = l.speed.colors || {}; return l.speed; };
 const speedColor = (step) => { const c = speedCfg().colors[step]; return hexOk(c || '') ? c.toLowerCase() : SPEED_DEFAULT[step]; };
 const linkSpeed = () => ((status && status.hardware && status.hardware.net) || []).reduce((m, n) => (n.link && n.speed_mbit > m ? n.speed_mbit : m), 0);
@@ -560,6 +566,8 @@ function buildLedForm() {
   $('led-sys').innerHTML = colorRow('Power-LED', ['power']) + colorRow('Netzwerk-LED', ['netdev']);
   const lb = $('led-bright'); lb.value = l.brightness; bindRange(lb, 'led', (v) => { l.brightness = v; paintPreview(); });
   const sp = speedCfg();
+  const st = statesCfg();
+  $('st-zfs').checked = st.zfs; $('st-smart').checked = st.smart; $('st-jobs').checked = st.jobs;
   $('speed-on').checked = sp.enabled;
   $('led-speeds').hidden = $('led-speed-rest').hidden = !sp.enabled;
   $('led-speeds').innerHTML = speedFields();
@@ -642,6 +650,8 @@ function updateLeds(s) {
 const BAYS_CONFIRMED = ['DXP2800'];
 const BAY_HINT = 'Schacht n ist der SATA-Anschluss ataN (die erste Zeile unter dem Schacht zeigt den Anschluss). Für dieses Modell ist das noch nicht mit „Identifizieren“ bestätigt. Kontrolliere sie mit „Identifizieren“: Blinkt der richtige Schacht?';
 const LEGEND = [['#2e9d4f', 'Grün', 'Platte läuft, Temperatur in Ordnung (die Farbe stellst du unter LED-Übersicht ein)'], ['#e0a000', 'Gelb', 'Platte ab ' + tDeg(45)], ['#d9352b', 'Rot', 'Platte an oder über der Platten-Grenze'],
+  ['#d9352b', 'Rot blinkend', 'SMART meldet einen Fehler, oder die Platte ist in ihrem ZFS-Pool ausgefallen'], ['#e0a000', 'Gelb atmend', 'SMART-Warnung: neu zugewiesene oder ausstehende Sektoren'],
+  ['#ff8c00', 'Orange atmend', 'ZFS: ein Resilver läuft'], ['#00c8c8', 'Türkis atmend', 'ZFS: der Pool prüft die Daten (Scrub)'],
   ['#2e9d4f66', 'Gedimmt', 'Platte im Standby'], ['#3d444c', 'Aus', 'kein Laufwerk im Schacht']];
 
 function updateDrives(s) {
@@ -1097,6 +1107,7 @@ function bindEvents() {
     if (f) { for (const k of f.dataset.keys.split(',')) ledOf(k).effect = f.dataset.fx; dirty.led = true; built.led = ''; buildLedForm(); }
     if (g) { cfg.led.mode = g.dataset.modeGo; dirty.led = true; built.led = ''; buildLedForm(); }
   });
+  for (const [id, key] of [['st-zfs', 'zfs'], ['st-smart', 'smart'], ['st-jobs', 'jobs']]) $(id).onchange = (e) => { statesCfg()[key] = e.target.checked; dirty.led = true; };
   $('speed-on').onchange = (e) => { speedCfg().enabled = e.target.checked; dirty.led = true; built.led = ''; buildLedForm(); };
   $('reset-led').onclick = () => {
     if (!confirm('Alle LEDs auf die Standardfarben, 80 % Helligkeit und „Statisch“ zurücksetzen?')) return;
@@ -1156,18 +1167,21 @@ async function buildDemoPicker() {
   box.className = 'demo-pick';
   box.innerHTML = `<label>Modell<select id="demo-model">${series.map((g) => `<optgroup label="${esc(g)}">${c.models.filter((m) => m.series === g).map((m) => `<option value="${esc(m.id)}">${esc(m.name)}</option>`).join('')}</optgroup>`).join('')}</select></label>
     <label>Produkt<select id="demo-platform"><option value="pbs">Proxmox Backup Server</option><option value="pve">Proxmox VE</option></select></label>
-    <small>Beispieldaten aus dem Unraid-Plugin: so sähe die Seite auf diesem Modell aus.</small>`;
+    <label>Zustand<select id="demo-scenario">${(c.scenarios || []).map((x) => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('')}</select></label>
+    <small>Beispieldaten aus dem Unraid-Plugin: so sähe die Seite auf diesem Modell aus. "Zustand" zeigt, was die LEDs bei ZFS, SMART und Aufträgen tun.</small>`;
   document.querySelector('.side-foot').prepend(box);
   $('demo-model').value = c.model;
   $('demo-platform').value = c.platform;
+  $('demo-scenario').value = c.scenario || '';
   const apply = async () => {
-    const r = await fetch('api/demo/model', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model: $('demo-model').value, platform: $('demo-platform').value }) });
+    const r = await fetch('api/demo/model', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model: $('demo-model').value, platform: $('demo-platform').value, scenario: $('demo-scenario').value }) });
     if (!r.ok) return;
     for (const k of Object.keys(built)) built[k] = '';
     poll();
   };
   $('demo-model').onchange = apply;
   $('demo-platform').onchange = apply;
+  $('demo-scenario').onchange = apply;
 }
 
 async function poll() {

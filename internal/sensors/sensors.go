@@ -107,6 +107,9 @@ type Disk struct {
 	Rotary    bool     `json:"hdd"`
 	TempC     *float64 `json:"temp_c"`
 	Standby   bool     `json:"standby"`
+	// Smart is "" for a drive that is fine or was not read (asleep), "warn" for sectors that were reallocated, are pending or cannot be
+	// corrected (or an NVMe drive with media errors) and "fail" when the drive says it is failing.
+	Smart string `json:"smart,omitempty"`
 }
 
 // Disks lists physical disks with lsblk and asks smartctl for the temperature without waking a sleeping drive
@@ -136,7 +139,7 @@ func (r Reader) Disks() []Disk {
 		}
 		bytes := sizeBytes(d.Size)
 		disk := Disk{Dev: d.Name, Model: strings.TrimSpace(d.Model), Serial: strings.TrimSpace(d.Serial), Size: humanSize(bytes), SizeBytes: bytes, Rotary: d.Rota == true || d.Rota == "1" || d.Rota == float64(1)}
-		o, _ := r.Run("smartctl", "-n", "standby", "-j", "-A", "/dev/"+d.Name)
+		o, _ := r.Run("smartctl", "-n", "standby", "-j", "-H", "-A", "/dev/"+d.Name)
 		if strings.Contains(string(o), "STANDBY") {
 			disk.Standby = true
 		} else {
@@ -149,6 +152,7 @@ func (r Reader) Disks() []Disk {
 				t := s.Temperature.Current
 				disk.TempC = &t
 			}
+			disk.Smart = SmartState(o)
 		}
 		out = append(out, disk)
 	}
@@ -204,4 +208,47 @@ func humanSize(b int64) string {
 		unit = u
 	}
 	return strconv.FormatFloat(f, 'f', 1, 64) + unit
+}
+
+// SmartState reads the JSON of `smartctl -j -H -A`: "fail" when the drive's own health test failed (or an NVMe drive has a critical
+// warning), "warn" for reallocated (5), pending (197) or uncorrectable (198) sectors or NVMe media errors, "" otherwise or when the
+// output says nothing.
+func SmartState(out []byte) string {
+	var d struct {
+		Status *struct {
+			Passed bool `json:"passed"`
+		} `json:"smart_status"`
+		ATA struct {
+			Table []struct {
+				ID  int `json:"id"`
+				Raw struct {
+					Value int64 `json:"value"`
+				} `json:"raw"`
+			} `json:"table"`
+		} `json:"ata_smart_attributes"`
+		NVMe *struct {
+			CriticalWarning int   `json:"critical_warning"`
+			MediaErrors     int64 `json:"media_errors"`
+		} `json:"nvme_smart_health_information_log"`
+	}
+	if json.Unmarshal(out, &d) != nil {
+		return ""
+	}
+	if d.Status != nil && !d.Status.Passed {
+		return "fail"
+	}
+	if d.NVMe != nil {
+		switch {
+		case d.NVMe.CriticalWarning != 0:
+			return "fail"
+		case d.NVMe.MediaErrors > 0:
+			return "warn"
+		}
+	}
+	for _, a := range d.ATA.Table {
+		if (a.ID == 5 || a.ID == 197 || a.ID == 198) && a.Raw.Value > 0 {
+			return "warn"
+		}
+	}
+	return ""
 }

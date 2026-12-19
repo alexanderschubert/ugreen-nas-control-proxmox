@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/ugreen-nas-control/ugreen-nas-control-proxmox/internal/config"
+	"github.com/ugreen-nas-control/ugreen-nas-control-proxmox/internal/led"
 )
 
 func TestDemoModelsCatalogue(t *testing.T) {
@@ -107,5 +108,64 @@ func TestDemoEveryModelServes(t *testing.T) {
 		if (m.LED == "none") != (d.LED() == nil) {
 			t.Errorf("%s: LED support %q but LED() is %v", m.ID, m.LED, d.LED())
 		}
+	}
+}
+
+func TestDemoLEDsFollowTheScenarioAndTheSettings(t *testing.T) {
+	state, _ := NewDemoState("dxp4800-gt", "pbs")
+	store, _ := config.Open("")
+	d := Demo{Start: time.Now(), State: state, Store: store}
+	look := func(name string) string { return d.LED().Looks[name] }
+
+	if got := look("disk1"); got != "#2e9d4f static" {
+		t.Errorf("a healthy bay: %q", got)
+	}
+	for scenario, want := range map[string][2]string{
+		"scrub":     {"disk1", "#00c8c8 breath"},
+		"resilver":  {"disk1", "#ff8c00 breath"},
+		"fault":     {"disk2", "#d9352b blink"}, // the second drive of the pool
+		"smartwarn": {"disk1", "#e0a000 breath"},
+		"smartfail": {"disk1", "#d9352b blink"},
+		"jobrun":    {"power", "#ffffff breath"},
+		"jobfail":   {"power", "#d9352b blink"},
+	} {
+		if err := state.SetScenario(scenario); err != nil {
+			t.Fatal(err)
+		}
+		if got := look(want[0]); got != want[1] {
+			t.Errorf("%s: %s is %q, want %q", scenario, want[0], got, want[1])
+		}
+	}
+	if err := state.SetScenario("nope"); err == nil {
+		t.Error("an unknown scenario is refused")
+	}
+
+	// The colour chosen on the page shows, like on the real device.
+	state.SetScenario("")
+	c := store.Get()
+	c.LED.Manual["power"] = led.ManualLook{Color: "#ff0000", Effect: "static"}
+	if err := store.Set(c); err != nil {
+		t.Fatal(err)
+	}
+	if got := look("power"); got != "#ff0000 static" {
+		t.Errorf("the chosen power colour: %q", got)
+	}
+	// ... and a state can be switched off.
+	state.SetScenario("smartfail")
+	c.LED.States.SMART = false
+	store.Set(c)
+	if got := look("disk1"); got != "#2e9d4f static" {
+		t.Errorf("smart switched off: %q", got)
+	}
+}
+
+func TestDemoSwitchTakesAScenario(t *testing.T) {
+	ts, state := demoServer(t)
+	defer ts.Close()
+	if code, _ := post(t, ts.URL+"/api/demo/model", `{"scenario":"scrub"}`); code != 200 || state.Scenario() != "scrub" {
+		t.Errorf("answer %d, scenario %q", code, state.Scenario())
+	}
+	if code, _ := post(t, ts.URL+"/api/demo/model", `{"scenario":"nope"}`); code != http.StatusBadRequest || state.Scenario() != "scrub" {
+		t.Errorf("an unknown scenario: answer %d, scenario %q", code, state.Scenario())
 	}
 }

@@ -72,3 +72,20 @@ func TestI2CBuiltIn(t *testing.T) {
 		t.Error("i2c-dev built into the kernel must count as available")
 	}
 }
+
+func TestHottestDiskSkipsExcluded(t *testing.T) {
+	f := func(v float64) *float64 { return &v }
+	disks := []Disk{{Dev: "sda", Serial: "A1", TempC: f(40)}, {Dev: "sdb", Serial: "B2", TempC: f(61)}, {Dev: "sdc", TempC: f(50)}, {Dev: "sdd"}}
+	if h := HottestDisk(disks, nil); h == nil || *h != 61 {
+		t.Fatalf("all drives count: %v", h)
+	}
+	if h := HottestDisk(disks, []string{"B2"}); h == nil || *h != 50 {
+		t.Fatalf("a serial leaves the drive out: %v", h)
+	}
+	if h := HottestDisk(disks, []string{"sdc"}); h == nil || *h != 61 {
+		t.Fatalf("the device name is the key of a drive without serial: %v", h)
+	}
+	if h := HottestDisk(disks, []string{"A1", "B2", "sdc"}); h != nil {
+		t.Fatalf("nothing left counts: %v", h)
+	}
+}

@@ -162,3 +162,25 @@ func TestPowerOnValidate(t *testing.T) {
 		t.Error("writing the board must be off by default")
 	}
 }
+
+func TestExcludeDisksValidate(t *testing.T) {
+	c := Default()
+	c.ExcludeDisks = []string{"ZW6X9Y", "sdb"}
+	if err := c.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	c.ExcludeDisks = []string{""}
+	if c.Validate() == nil {
+		t.Error("an empty key must be refused")
+	}
+	c.ExcludeDisks = make([]string, 65)
+	for i := range c.ExcludeDisks {
+		c.ExcludeDisks[i] = "x"
+	}
+	if c.Validate() == nil {
+		t.Error("too many keys must be refused")
+	}
+	if len(Default().ExcludeDisks) != 0 {
+		t.Error("no drive is excluded by default")
+	}
+}

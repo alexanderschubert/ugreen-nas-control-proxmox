@@ -40,6 +40,8 @@ type LED struct {
 	Night      led.Night                 `json:"night"`
 	Speed      led.SpeedColors           `json:"speed"`
 	Shutdown   led.Shutdown              `json:"shutdown"`
+	// States are the colours of the status mode for ZFS, SMART and the Proxmox tasks.
+	States led.States `json:"states"`
 }
 
 var hexColor = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
@@ -84,6 +86,12 @@ func (l LED) Validate() error {
 	return nil
 }
 
+// LEDSettings is what the LED manager gets from the config.
+func (c Config) LEDSettings() led.Settings {
+	return led.Settings{Enabled: c.LED.Enabled, Mode: c.LED.Mode, Brightness: c.LED.Brightness, Manual: c.LED.Manual,
+		Night: c.LED.Night, Speed: c.LED.Speed, Shutdown: c.LED.Shutdown, States: c.LED.States, WarmC: 45, HotC: c.Limits.Disk}
+}
+
 // Default is standard mode with the safety limits of the main project's UI.
 func Default() Config {
 	return Config{
@@ -92,7 +100,7 @@ func Default() Config {
 		MinPct: 20,
 		Points: append([]curve.Point(nil), curve.Presets["standard"]...),
 		Limits: curve.Limits{CPU: 90, Disk: 55},
-		LED: LED{Mode: "status", Brightness: 80, Night: led.Night{From: 23, To: 7, Brightness: 10}, Shutdown: led.Shutdown{Color: "#ff8c00", Effect: "blink"},
+		LED: LED{Mode: "status", Brightness: 80, Night: led.Night{From: 23, To: 7, Brightness: 10}, Shutdown: led.Shutdown{Color: "#ff8c00", Effect: "blink"}, States: led.States{ZFS: true, SMART: true, Jobs: true},
 			Manual: map[string]led.ManualLook{
 				"power": {Color: "#ffffff", Effect: "static"}, "netdev": {Color: "#2f7fd1", Effect: "static"},
 				"disk1": {Color: "#2e9d4f", Effect: "static"}, "disk2": {Color: "#2e9d4f", Effect: "static"}}},

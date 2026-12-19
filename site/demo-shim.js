@@ -8,14 +8,14 @@
   var realFetch = window.fetch.bind(window);
   var files = {};
   var started = Date.now();
-  var product = 'pbs', model = 'dxp2800';
+  var product = 'pbs', model = 'dxp2800', scenario = '';
   var cfg = null, upd = null, timers = [];
   // The page reloads once after an update, and a visitor reloads the page: what was chosen and changed survives that (and only that:
   // the tab's session).
   var KEY = 'unc-demo';
   try {
     var kept = JSON.parse(sessionStorage.getItem(KEY) || '{}');
-    cfg = kept.cfg || null; upd = kept.upd || null; product = kept.product || product; model = kept.model || model;
+    cfg = kept.cfg || null; upd = kept.upd || null; product = kept.product || product; model = kept.model || model; scenario = kept.scenario || '';
   } catch (e) {}
   if (params.get('product') === 'pve' || params.get('product') === 'pbs') product = params.get('product');
   if (params.get('model')) model = params.get('model');
@@ -24,7 +24,7 @@
     params.delete('product'); params.delete('model');
     try { window.history.replaceState(null, '', location.pathname + (params.toString() ? '?' + params : '') + location.hash); } catch (e) {}
   }
-  function keep() { try { sessionStorage.setItem(KEY, JSON.stringify({ cfg: cfg, upd: upd, product: product, model: model })); } catch (e) {} }
+  function keep() { try { sessionStorage.setItem(KEY, JSON.stringify({ cfg: cfg, upd: upd, product: product, model: model, scenario: scenario })); } catch (e) {} }
   if (upd && upd.busy) { upd.busy = ''; upd.done = 0; upd.total = 0; upd.target = ''; }
 
   function load(name) {
@@ -37,6 +37,10 @@
   }
   function swap(s) { return typeof s === 'string' ? s.replace(/pbs|pve/g, product) : s; }
   function wave(base, amp, period) { return base + amp * Math.sin((Date.now() - started) / 1000 / period); }
+
+  function currentConfig() {
+    return cfg ? Promise.resolve(cfg) : load('config').then(function (c) { cfg = clone(c); return cfg; });
+  }
 
   function current() {
     return load('demo-models').then(function (all) {
@@ -62,8 +66,57 @@
     return hw;
   }
 
+  // What the scenarios put on the LEDs; the names are those of internal/server/demomodels.go.
+  var SCENARIOS = [
+    { id: '', name: 'Alles in Ordnung' }, { id: 'scrub', name: 'ZFS: Scrub läuft' }, { id: 'resilver', name: 'ZFS: Resilver läuft' },
+    { id: 'fault', name: 'ZFS: Platte ausgefallen' }, { id: 'smartwarn', name: 'SMART: Warnung' }, { id: 'smartfail', name: 'SMART: Fehler' },
+    { id: 'jobrun', name: 'Backup läuft' }, { id: 'jobfail', name: 'Backup fehlgeschlagen' }
+  ];
+  function own(manual, name, fallback) {
+    var c = manual && manual[name] && manual[name].color;
+    return /^#[0-9a-fA-F]{6}$/.test(c || '') ? c.toLowerCase() : fallback;
+  }
+  // The looks of the LEDs like internal/led (statusLook), for the settings of the page and the scenario.
+  function ledLooks(m, hw, c) {
+    var L = (c && c.led) || {}, manual = L.manual || {}, on = L.states || { zfs: true, smart: true, jobs: true };
+    var hot = ((c && c.limits) || {}).disk || 55, out = {}, n = 0; // n counts the present bays seen so far
+    var fx = function (n, color, effect) { var e = manual[n] && manual[n].effect; return color + ' ' + (effect || e || 'static'); };
+    if (L.mode === 'manual') {
+      ['power', 'netdev'].concat(hw.bays.filter(function (b) { return b.present; }).map(function (b) { return 'disk' + b.bay; })).forEach(function (n) {
+        out[n] = manual[n] ? manual[n].color + ' ' + (manual[n].effect || 'static') : '#ffffff static';
+      });
+      return out;
+    }
+    var power = own(manual, 'power', '#ffffff'), pe = manual.power && ['breath', 'blink', 'off'].indexOf(manual.power.effect) >= 0 ? manual.power.effect : 'static';
+    out.power = power + ' ' + pe;
+    if (on.jobs && scenario === 'jobrun') out.power = power + ' breath';
+    if (on.jobs && scenario === 'jobfail') out.power = '#d9352b blink';
+    out.netdev = own(manual, 'netdev', '#2f7fd1') + ' static';
+    if (m.led === 'power') return out;
+    hw.bays.forEach(function (b) {
+      if (!b.present) return;
+      var name = 'disk' + b.bay, zfs = '', smart = '';
+      if (scenario === 'scrub') zfs = 'scrub';
+      if (scenario === 'resilver' && n === 0) zfs = 'resilver';
+      if (scenario === 'fault' && n === 1) zfs = 'fault';
+      if (scenario === 'smartwarn' && n === 0) smart = 'warn';
+      if (scenario === 'smartfail' && n === 0) smart = 'fail';
+      n++;
+      var ok = own(manual, name, '#2e9d4f');
+      if ((on.smart && smart === 'fail') || (on.zfs && zfs === 'fault')) out[name] = '#d9352b blink';
+      else if (b.temp != null && b.temp >= hot) out[name] = '#d9352b static';
+      else if (on.smart && smart === 'warn') out[name] = '#e0a000 breath';
+      else if (on.zfs && zfs === 'resilver') out[name] = '#ff8c00 breath';
+      else if (on.zfs && zfs === 'scrub') out[name] = '#00c8c8 breath';
+      else if (b.standby) out[name] = ok + ' static';
+      else if (b.temp != null && b.temp >= 45) out[name] = '#e0a000 static';
+      else out[name] = ok + ' static';
+    });
+    return out;
+  }
+
   function status() {
-    return Promise.all([load('status'), state(), current()]).then(function (r) {
+    return Promise.all([load('status'), state(), current(), currentConfig()]).then(function (r) {
       var s = clone(r[0]), m = r[2];
       s.time = new Date().toISOString();
       s.platform = product;
@@ -75,10 +128,7 @@
       });
       // The LEDs of the model: one per present bay, the power LED and the network LED; none on a model without LED control.
       if (m.led === 'none') s.led = null;
-      else if (s.led) {
-        s.led.looks = { power: '#ffffff static', netdev: '#2f7fd1 static' };
-        if (m.led === 'bays') s.hardware.bays.forEach(function (b) { if (b.present) s.led.looks['disk' + b.bay] = (b.standby ? '#e0a000' : '#2e9d4f') + ' static'; });
-      }
+      else if (s.led) s.led.looks = ledLooks(m, s.hardware, r[3]);
       if (s.cpu_c != null) s.cpu_c = Math.round(wave(52, 8, 20));
       (s.fans || []).forEach(function (f) { f.rpm = Math.round(wave(1180, 80, 15)); });
       if (s.info) {
@@ -132,7 +182,7 @@
     return load('demo-models').then(function (all) {
       return {
         models: all.map(function (m) { return { id: m.id, name: m.name, series: m.series, status: m.status }; }),
-        model: model, platform: product
+        model: model, platform: product, scenarios: SCENARIOS, scenario: scenario
       };
     });
   }
@@ -141,7 +191,7 @@
     var q = path.split('?'), name = q[0].replace(/^\/?api\//, '');
     if (method === 'GET') {
       if (name === 'status') return status().then(function (s) { return reply(s); });
-      if (name === 'config') return (cfg ? Promise.resolve(cfg) : load('config').then(function (c) { cfg = clone(c); return cfg; })).then(function (c) { return reply(c); });
+      if (name === 'config') return currentConfig().then(function (c) { return reply(c); });
       if (name === 'history') return history(new URLSearchParams(q[1] || '').get('range')).then(function (h) { return reply(h); });
       if (name === 'update') return state().then(function (u) { return reply(u); });
       if (name === 'demo/models') return choices().then(function (c) { return reply(c); });
@@ -152,7 +202,9 @@
         return load('demo-models').then(function (all) {
           if (body.model && !all.some(function (m) { return m.id === body.model; })) return reply({ error: 'unknown model "' + body.model + '"' }, 400);
           if (body.platform && body.platform !== 'pbs' && body.platform !== 'pve') return reply({ error: 'product must be pbs or pve' }, 400);
+          if (body.scenario != null && !SCENARIOS.some(function (x) { return x.id === body.scenario; })) return reply({ error: 'unknown scenario "' + body.scenario + '"' }, 400);
           if (body.model) model = body.model;
+          if (body.scenario != null) scenario = body.scenario;
           if (body.platform && body.platform !== product) { product = body.platform; upd = null; }
           keep();
           return choices().then(function (c) { return reply(c); });

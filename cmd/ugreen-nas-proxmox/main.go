@@ -230,7 +230,7 @@ func main() {
 		if demoState, err = server.NewDemoState(*demoModel, *demoPlatform); err != nil {
 			log.Fatal(err)
 		}
-		src = server.Demo{Start: time.Now(), State: demoState}
+		src = server.Demo{Start: time.Now(), State: demoState, Store: store}
 	} else {
 		r := sensors.System()
 		pr := probe(r, *superio)
@@ -409,7 +409,14 @@ func runFanTool(test, yes bool, header, pct, secs int, cpuLimit float64) int {
 type ledInputs struct {
 	r     sensors.Reader
 	disks *diskCache
+	extra *poolJobCache // ZFS and the Proxmox tasks; nil: none
 	n     int
+}
+
+// Jobs is the state of the backup, sync and similar tasks, for the power LED.
+func (l ledInputs) Jobs() led.Jobs {
+	st := l.extra.Jobs()
+	return led.Jobs{Running: st.Running, Failed: st.Failed}
 }
 
 func (l ledInputs) NetLink() *bool { return l.r.NetLink() }
@@ -431,17 +438,14 @@ func (l ledInputs) Bays() []led.Bay {
 	order := l.r.ATABays()
 	for _, d := range l.disks.Get() {
 		if n := order[d.Dev]; n >= 1 && n <= l.n {
-			bays[n-1] = led.Bay{Present: true, TempC: d.TempC, Standby: d.Standby}
+			bays[n-1] = led.Bay{Present: true, TempC: d.TempC, Standby: d.Standby, Smart: d.Smart, Zfs: l.extra.Pool(d.Dev)}
 		}
 	}
 	return bays
 }
 
 // ledSettings is what the LED manager gets from the config.
-func ledSettings(c config.Config) led.Settings {
-	return led.Settings{Enabled: c.LED.Enabled, Mode: c.LED.Mode, Brightness: c.LED.Brightness, Manual: c.LED.Manual,
-		Night: c.LED.Night, Speed: c.LED.Speed, Shutdown: c.LED.Shutdown, WarmC: 45, HotC: c.Limits.Disk}
-}
+func ledSettings(c config.Config) led.Settings { return c.LEDSettings() }
 
 // systemGoingDown says whether the system shuts down or reboots, not just this service stopping (an update restarts it).
 func systemGoingDown() bool {
@@ -470,7 +474,9 @@ func startLEDs(ctx context.Context, r sensors.Reader, rl real, names []string, s
 	}
 	idxFirst := led.IdxFirstFor(r.Model(), r.SystemVersion())
 	mgr := led.NewManager(led.NewController(bus, idxFirst), names, func() (func(), error) { return hw.Lock(ledLockPath) })
-	in := ledInputs{r: r, disks: rl.disks, n: 2}
+	extra := &poolJobCache{platform: r.Platform(), run: runTool}
+	extra.Start(ctx, 30*time.Second)
+	in := ledInputs{r: r, disks: rl.disks, extra: extra, n: 2}
 	go func() {
 		// the bus stays open until the process ends: the shutdown signal is written after this loop
 		t := time.NewTicker(3 * time.Second)

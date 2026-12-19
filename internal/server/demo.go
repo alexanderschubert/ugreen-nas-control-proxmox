@@ -6,6 +6,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/ugreen-nas-control/ugreen-nas-control-proxmox/internal/config"
 	"github.com/ugreen-nas-control/ugreen-nas-control-proxmox/internal/control"
 	"github.com/ugreen-nas-control/ugreen-nas-control-proxmox/internal/led"
 	"github.com/ugreen-nas-control/ugreen-nas-control-proxmox/internal/sensors"
@@ -16,6 +17,8 @@ type Demo struct {
 	Start time.Time
 	// State is the model and product shown; nil: the DXP2800 on Proxmox Backup Server.
 	State *DemoState
+	// Store holds the settings of the page; the LEDs follow them like the real LED manager does. nil: the defaults.
+	Store *config.Store
 }
 
 func (d Demo) current() (DemoModel, string) {
@@ -91,22 +94,81 @@ func (d Demo) bayLEDs() []string {
 	return out
 }
 
+// demoInputs are the facts the LED manager follows in the demo: the bays of the model, with the states of the scenario.
+type demoInputs struct {
+	bays     []led.Bay
+	linkMbit int
+	jobs     led.Jobs
+}
+
+func (i demoInputs) Bays() []led.Bay { return i.bays }
+func (i demoInputs) NetLink() *bool  { t := i.linkMbit > 0; return &t }
+func (i demoInputs) NetSpeed() int   { return i.linkMbit }
+func (i demoInputs) Now() time.Time  { return time.Now() }
+func (i demoInputs) Jobs() led.Jobs  { return i.jobs }
+
+// inputs are the bays and the tasks of the demo with what the scenario puts on them.
+func (d Demo) inputs() demoInputs {
+	scenario := ""
+	if d.State != nil {
+		scenario = d.State.Scenario()
+	}
+	in := demoInputs{}
+	for _, p := range d.Hardware().Net {
+		if p.Link && p.SpeedMbit > in.linkMbit {
+			in.linkMbit = p.SpeedMbit
+		}
+	}
+	n := 0 // the present bays seen so far
+	for _, b := range d.Hardware().Bays {
+		lb := led.Bay{Present: b.Present, TempC: b.Temp, Standby: b.Standby}
+		if b.Present {
+			switch scenario {
+			case "scrub":
+				lb.Zfs = "scrub"
+			case "resilver":
+				if n == 0 {
+					lb.Zfs = "resilver"
+				}
+			case "fault":
+				if n == 1 {
+					lb.Zfs = "fault"
+				}
+			case "smartwarn":
+				if n == 0 {
+					lb.Smart = "warn"
+				}
+			case "smartfail":
+				if n == 0 {
+					lb.Smart = "fail"
+				}
+			}
+			n++
+		}
+		in.bays = append(in.bays, lb)
+	}
+	in.jobs = led.Jobs{Running: scenario == "jobrun", Failed: scenario == "jobfail"}
+	return in
+}
+
+// LED computes the looks from the settings of the page with the same code as the real service, so the colours that were chosen show.
 func (d Demo) LED() *led.Status {
 	m, _ := d.current()
 	if m.LED == "none" {
 		return nil
 	}
-	st := &led.Status{Enabled: true, Mode: "status", Looks: map[string]string{"power": "#ffffff static", "netdev": "#2f7fd1 static"}, Identify: map[string]int{}}
+	cfg := config.Default()
+	if d.Store != nil {
+		cfg = d.Store.Get()
+	}
+	names := []string{"power", "netdev"}
 	if m.LED == "bays" {
-		for _, b := range d.Hardware().Bays {
-			if b.Present {
-				colour := "#2e9d4f"
-				if b.Standby {
-					colour = "#e0a000"
-				}
-				st.Looks[fmt.Sprintf("disk%d", b.Bay)] = colour + " static"
-			}
-		}
+		names = append(names, d.bayLEDs()...)
+	}
+	looks, night := led.Looks(names, cfg.LEDSettings(), d.inputs())
+	st := &led.Status{Enabled: true, Mode: cfg.LED.Mode, Night: night, Looks: map[string]string{}, Identify: map[string]int{}}
+	for n, l := range looks {
+		st.Looks[n] = l.String()
 	}
 	demoIdent.Range(func(k, v any) bool {
 		if left := int((time.Until(v.(time.Time)) + time.Second - 1) / time.Second); left > 0 {

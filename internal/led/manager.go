@@ -13,6 +13,30 @@ type Bay struct {
 	Present bool
 	TempC   *float64
 	Standby bool
+	// Smart is "" for a healthy drive (or one that was not asked), "warn" for reallocated, pending or uncorrectable sectors and
+	// "fail" when the drive reports that it is failing.
+	Smart string
+	// Zfs is "" for a drive in no pool or in a healthy one, "scrub" or "resilver" while its pool does that, and "fault" for a pool
+	// member that is faulted, unavailable, offline or removed.
+	Zfs string
+}
+
+// Jobs is what the Proxmox tasks (backup, sync, verify, prune, garbage collection; vzdump on VE) are doing.
+type Jobs struct {
+	Running bool // one of them runs now
+	Failed  bool // the last run of one of them ended with an error
+}
+
+// JobInputs is what an Inputs may also give: the state of the Proxmox jobs.
+type JobInputs interface {
+	Jobs() Jobs
+}
+
+// States says which of these states the status mode shows. They are shown only while the LEDs are switched on at all.
+type States struct {
+	ZFS   bool `json:"zfs"`
+	SMART bool `json:"smart"`
+	Jobs  bool `json:"jobs"`
 }
 
 // Inputs are the facts the status mode follows.
@@ -102,6 +126,7 @@ type Settings struct {
 	Identify   []string // bays whose LED blinks white at full brightness, whatever the mode or the night mode says
 	Speed      SpeedColors
 	Shutdown   Shutdown
+	States     States
 	// ShutdownSignal shows the signal on the power LED now (the test, or the system going down); set by the manager.
 	ShutdownSignal bool
 }
@@ -268,6 +293,14 @@ func statusLook(name string, s Settings, in Inputs, bays []Bay) Look {
 		case "breath", "blink", "off":
 			full.Effect = e
 		}
+		if ji, ok := in.(JobInputs); ok && s.States.Jobs {
+			switch j := ji.Jobs(); {
+			case j.Failed:
+				return Look{R: 0xd9, G: 0x35, B: 0x2b, Brightness: 255, Effect: "blink", OnMs: 700, OffMs: 700}
+			case j.Running:
+				full.Effect, full.OnMs, full.OffMs = "breath", 1500, 1500
+			}
+		}
 		return full
 	case name == "netdev":
 		switch l := in.NetLink(); {
@@ -291,12 +324,23 @@ func statusLook(name string, s Settings, in Inputs, bays []Bay) Look {
 		}
 		b := bays[n-1]
 		ok := func() { full.R, full.G, full.B = own(s, name, 0x2e, 0x9d, 0x4f) }
+		pulse := func(r, g, bl byte, effect string, ms int) {
+			full.R, full.G, full.B, full.Effect, full.OnMs, full.OffMs = r, g, bl, effect, ms, ms
+		}
 		switch {
+		case (s.States.SMART && b.Smart == "fail") || (s.States.ZFS && b.Zfs == "fault"):
+			pulse(0xd9, 0x35, 0x2b, "blink", 600)
+		case b.TempC != nil && *b.TempC >= s.HotC:
+			full.R, full.G, full.B = 0xd9, 0x35, 0x2b
+		case s.States.SMART && b.Smart == "warn":
+			pulse(0xe0, 0xa0, 0x00, "breath", 1500)
+		case s.States.ZFS && b.Zfs == "resilver":
+			pulse(0xff, 0x8c, 0x00, "breath", 1500)
+		case s.States.ZFS && b.Zfs == "scrub":
+			pulse(0x00, 0xc8, 0xc8, "breath", 1500)
 		case b.Standby:
 			ok()
 			full.Brightness = 40
-		case b.TempC != nil && *b.TempC >= s.HotC:
-			full.R, full.G, full.B = 0xd9, 0x35, 0x2b
 		case b.TempC != nil && *b.TempC >= s.WarmC:
 			full.R, full.G, full.B = 0xe0, 0xa0, 0x00
 		default:

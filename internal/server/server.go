@@ -77,6 +77,7 @@ type FanDecision struct {
 // Options of the handler beyond the source and the settings.
 type Options struct {
 	Demo         bool
+	DemoState    *DemoState // with Demo: the model and product the page can choose
 	AllowedHosts []string
 	Version      string // of this service, for the About page
 	Auth         *Auth  // nil: no login, for loopback use
@@ -121,6 +122,9 @@ func Handler(src Source, store *config.Store, static fs.FS, o Options) http.Hand
 		}
 		write(w, http.StatusOK, store.Get())
 	})
+	if o.Demo && o.DemoState != nil {
+		o.DemoState.routes(mux)
+	}
 	mux.HandleFunc("GET /api/history", o.historyHandler())
 	o.updateHandlers(mux)
 	mux.HandleFunc("POST /api/led/identify", func(w http.ResponseWriter, r *http.Request) {

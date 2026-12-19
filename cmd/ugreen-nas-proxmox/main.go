@@ -156,6 +156,8 @@ func main() {
 	listen := flag.String("listen", "127.0.0.1:8444", "address to listen on; the page has no login, keep it on localhost or behind a proxy")
 	cfgPath := flag.String("config", "/etc/ugreen-nas-control/config.json", "settings file")
 	demo := flag.Bool("demo", false, "serve made-up numbers instead of reading the machine")
+	demoModel := flag.String("demo-model", server.DefaultDemoModel, "with -demo: the model to show first (id of the catalogue, the page can switch)")
+	demoPlatform := flag.String("demo-platform", "pbs", "with -demo: the Proxmox product to show first, pbs or pve (the page can switch)")
 	superio := flag.Bool("probe-superio", false, "also read the Super-I/O chip ID and the fan monitor once through /dev/port")
 	once := flag.Bool("probe-once", false, "print the hardware probe as JSON and exit")
 	monitor := flag.Bool("monitor", false, "read the IT8613E fan monitor live (read only) and show it on the page")
@@ -222,8 +224,13 @@ func main() {
 	var src server.Source
 	var ctrlDone chan struct{}
 	var ledShutdown func() // signals a shutdown on the power LED, when the LED control is there
+	var demoState *server.DemoState
 	if *demo {
-		src = server.Demo{Start: time.Now()}
+		var err error
+		if demoState, err = server.NewDemoState(*demoModel, *demoPlatform); err != nil {
+			log.Fatal(err)
+		}
+		src = server.Demo{Start: time.Now(), State: demoState}
 	} else {
 		r := sensors.System()
 		pr := probe(r, *superio)
@@ -292,7 +299,7 @@ func main() {
 	rec.Add(server.Sample(src, store.Get(), time.Now()))
 	var upd server.Updater
 	if *demo {
-		upd = server.NewDemoUpdater()
+		upd = server.NewDemoUpdaterFor(demoState)
 	} else if fl := src.Platform(); fl == "pbs" || fl == "pve" {
 		// Installing a package is for logged-in administrators only: without -auth the page can show the state but not switch.
 		upd = &update.Manager{Current: version, Enabled: *updateFlag == "on" && authCfg != nil, TTL: 30 * time.Minute, Client: update.Client{
@@ -325,7 +332,7 @@ func main() {
 			}
 		}()
 	}
-	srv := &http.Server{Addr: *listen, Handler: server.Handler(src, store, web.Files, server.Options{Demo: *demo, AllowedHosts: hosts, Auth: authCfg, History: rec, Version: version, Updater: upd, Notify: notifyFn})}
+	srv := &http.Server{Addr: *listen, Handler: server.Handler(src, store, web.Files, server.Options{Demo: *demo, DemoState: demoState, AllowedHosts: hosts, Auth: authCfg, History: rec, Version: version, Updater: upd, Notify: notifyFn})}
 	go func() {
 		<-ctx.Done()
 		sh, cancel := context.WithTimeout(context.Background(), 3*time.Second)

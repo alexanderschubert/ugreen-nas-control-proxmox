@@ -1142,6 +1142,33 @@ function bindEvents() {
 }
 
 // ---------- poll ----------
+// Demo only: choose the model and the Proxmox product the page pretends to run on.
+let demoPicker = false;
+async function buildDemoPicker() {
+  if (demoPicker) return;
+  demoPicker = true;
+  let c;
+  try { c = await (await fetch('api/demo/models')).json(); } catch (e) { demoPicker = false; return; }
+  if (!c || !c.models) { return; }
+  const series = [...new Set(c.models.map((m) => m.series))];
+  const box = document.createElement('div');
+  box.className = 'demo-pick';
+  box.innerHTML = `<label>Modell<select id="demo-model">${series.map((g) => `<optgroup label="${esc(g)}">${c.models.filter((m) => m.series === g).map((m) => `<option value="${esc(m.id)}">${esc(m.name)}</option>`).join('')}</optgroup>`).join('')}</select></label>
+    <label>Produkt<select id="demo-platform"><option value="pbs">Proxmox Backup Server</option><option value="pve">Proxmox VE</option></select></label>
+    <small>Beispieldaten aus dem Unraid-Plugin: so sähe die Seite auf diesem Modell aus.</small>`;
+  document.querySelector('.side-foot').prepend(box);
+  $('demo-model').value = c.model;
+  $('demo-platform').value = c.platform;
+  const apply = async () => {
+    const r = await fetch('api/demo/model', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model: $('demo-model').value, platform: $('demo-platform').value }) });
+    if (!r.ok) return;
+    for (const k of Object.keys(built)) built[k] = '';
+    poll();
+  };
+  $('demo-model').onchange = apply;
+  $('demo-platform').onchange = apply;
+}
+
 async function poll() {
   try {
     const s = await (await fetch('api/status')).json();
@@ -1156,6 +1183,7 @@ async function poll() {
     setFavicon(tag && tag[2]);
     $('online').textContent = 'Online'; $('online').className = 'unc-pill is-lg is-ok';
     $('demo').hidden = !s.demo;
+    if (s.demo) buildDemoPicker();
     if (!cfg) cfg = s.config;
     if (!dirty.fan && !dirty.led && !dirty.notify) cfg = s.config;
     if (view === 'history' && Date.now() - histAt > 30000) loadHistory();

@@ -209,7 +209,7 @@ footer .wrap { display:flex; gap:8px 20px; flex-wrap:wrap; }
     document.querySelectorAll('[data-i18n-aria]').forEach(function (e) { e.setAttribute('aria-label', t[e.dataset.i18nAria]); });
     document.querySelectorAll('[data-lang]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.lang === lang)); });
     document.querySelectorAll('[data-product]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.product === product)); });
-    var frame = $('#demo-frame'), src = 'demo/?product=' + product;
+    var frame = $('#demo-frame'), src = 'demo/?product=' + product + (q.get('model') ? '&model=' + encodeURIComponent(q.get('model')) : '');
     if (frame.getAttribute('src') !== src) frame.setAttribute('src', src);
     $('#demo-open').href = src;
     $('#demo-product').textContent = t['product_' + product];

@@ -64,6 +64,7 @@ func (o Options) updateHandlers(mux *http.ServeMux) {
 // DemoUpdater pretends: two invented releases and a switch with a download, a check, an installation and a restart that takes a
 // few seconds and changes the version, so the page can be tried.
 type DemoUpdater struct {
+	state   *DemoState // the product the demo shows; nil: Proxmox Backup Server
 	mu      sync.Mutex
 	current string
 	busy    string
@@ -74,15 +75,27 @@ type DemoUpdater struct {
 // NewDemoUpdater starts on the stable release 1.0.0.
 func NewDemoUpdater() *DemoUpdater { return &DemoUpdater{current: "1.0.0"} }
 
+// NewDemoUpdaterFor names the packages after the product the demo state shows.
+func NewDemoUpdaterFor(s *DemoState) *DemoUpdater { return &DemoUpdater{current: "1.0.0", state: s} }
+
+func (d *DemoUpdater) flavor() string {
+	if d.state == nil {
+		return "pbs"
+	}
+	_, p := d.state.Get()
+	return p
+}
+
 const demoSize = 2910000
 
 func (d *DemoUpdater) State(ctx context.Context) update.State {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	t := time.Now().Add(-26 * time.Hour)
-	st := update.State{Enabled: true, Version: d.current, Channel: update.ChannelOf(d.current), Flavor: "pbs", Repo: "ugreen-nas-control/ugreen-nas-control-proxmox", Busy: d.busy, Done: d.done, Target: d.target, Checked: time.Now().Unix(),
-		Stable: &update.Release{Channel: update.Stable, Version: "1.1.0", Tag: "pbs-v1.1.0", Name: "ugreen-nas-control-pbs_1.1.0_amd64.deb", Published: t, Size: demoSize},
-		Next:   &update.Release{Channel: update.Next, Version: "1.1.0+next.12", Tag: update.NextTag, Name: "ugreen-nas-control-pbs_1.1.0+next.12_amd64.deb", Published: time.Now().Add(-2 * time.Hour), Size: demoSize}}
+	fl := d.flavor()
+	st := update.State{Enabled: true, Version: d.current, Channel: update.ChannelOf(d.current), Flavor: fl, Repo: "ugreen-nas-control/ugreen-nas-control-proxmox", Busy: d.busy, Done: d.done, Target: d.target, Checked: time.Now().Unix(),
+		Stable: &update.Release{Channel: update.Stable, Version: "1.1.0", Tag: fl + "-v1.1.0", Name: "ugreen-nas-control-" + fl + "_1.1.0_amd64.deb", Published: t, Size: demoSize},
+		Next:   &update.Release{Channel: update.Next, Version: "1.1.0+next.12", Tag: update.NextTag, Name: "ugreen-nas-control-" + fl + "_1.1.0+next.12_amd64.deb", Published: time.Now().Add(-2 * time.Hour), Size: demoSize}}
 	if d.busy != "" {
 		st.Total = demoSize
 	}

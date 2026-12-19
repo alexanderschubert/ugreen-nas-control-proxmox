@@ -28,6 +28,7 @@ for f in status config update history; do
 	curl -fs "http://127.0.0.1:$port/api/$f" >"$out/api/$f.json"
 done
 curl -fs "http://127.0.0.1:$port/api/history?range=24h" >"$out/api/history-24h.json"
+cp internal/server/demomodels.json "$out/api/demo-models.json"
 
 cp site/demo-shim.js "$out/demo-shim.js"
 sed -i 's#<script src="app.js"></script>#<script src="demo-shim.js"></script>\n<script src="app.js"></script>#' "$out/index.html"

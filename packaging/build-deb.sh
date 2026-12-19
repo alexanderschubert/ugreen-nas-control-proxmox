@@ -43,7 +43,7 @@ echo /etc/default/ugreen-nas-control-proxmox > "$root/DEBIAN/conffiles"
   echo '# Take the page out of the web interface and the service out of the boot before the program goes away.'
   echo 'set -e'
   echo 'if [ "$1" = remove ] || [ "$1" = purge ]; then'
-  [ "$flavor" = pbs ] && echo '  /usr/bin/ugreen-nas-proxmox -gui-remove || true'
+  echo '  /usr/bin/ugreen-nas-proxmox -gui-remove || true'
   echo '  systemctl disable ugreen-nas-control-proxmox >/dev/null 2>&1 || true'
   echo 'fi'
 } > "$root/DEBIAN/prerm"

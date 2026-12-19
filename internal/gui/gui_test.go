@@ -15,6 +15,21 @@ func file(t *testing.T, content string) string {
 	return p
 }
 
+func TestBothBlocksAreMarked(t *testing.T) {
+	for _, p := range []string{"pbs", "pve"} {
+		tg, ok := TargetFor(p)
+		if !ok || !strings.Contains(tg.JS, Begin) || !strings.Contains(tg.JS, End) || tg.Script == "" {
+			t.Errorf("%s: %+v", p, tg)
+		}
+	}
+	if _, ok := TargetFor("other"); ok {
+		t.Error("an unknown product has no web interface")
+	}
+	if strings.Contains(PVEJS(), "pbsDashboard") || strings.Contains(PVEJS(), "navigationtree") {
+		t.Error("the PVE block must not rely on the Backup Server's components")
+	}
+}
+
 func TestApplyRemoveRoundTrip(t *testing.T) {
 	orig := "Ext.define('A', {});\nExt.onReady(function(){});\n"
 	p := file(t, orig)

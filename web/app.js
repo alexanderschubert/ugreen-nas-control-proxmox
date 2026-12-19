@@ -23,7 +23,6 @@ const SPEED_SHOWN = { DXP2800: [1000, 2500] };
 const LED_DEFAULT = { power: '#ffffff', netdev: '#2f7fd1', disk1: '#2e9d4f', disk2: '#2e9d4f' };
 // Models whose rear and inside drawings are known.
 const PLATFORMS = { pbs: ['PBS', 'Proxmox Backup Server', 'PBS'], pve: ['PVE', 'Proxmox Virtual Environment', 'PVE'], proxmox: ['Proxmox', 'Proxmox VE und Backup Server', 'PX'] };
-const DRAWINGS = { DXP2800: { rear: (hw) => U.rear2800Html(hw, 'LAN 2.5G'), inside: (hw) => U.inside2800gtHtml(hw) } };
 
 let status = null, cfg = null, view = 'overview';
 const dirty = { fan: false, led: false, notify: false };
@@ -365,13 +364,16 @@ function updateCase(s) {
   const key = JSON.stringify(hw);
   if (built.case === key) return;
   built.case = key;
-  const draw = hw && DRAWINGS[hw.model];
   const bays = (hw && hw.bays) || [];
   $('drives').innerHTML = bays.length ? `<div class="unc-dcards">${bays.map((b) => b.present ? driveCard(b) : `<div class="unc-dcard empty"><div class="d-top"><b class="d-bay">${String(b.bay).padStart(2, '0')}</b>${U.pill({ text: 'leer' })}</div></div>`).join('')}</div>`
     : '<p class="unc-empty">Keine Laufwerke an SATA-Anschlüssen erkannt.</p>';
-  $('rear').innerHTML = draw ? draw.rear(hw) : '<p class="unc-empty">Für dieses Gerät gibt es keine Rückseitenansicht.</p>';
-  $('inside').innerHTML = draw ? draw.inside(hw) : '<p class="unc-empty">Für dieses Gerät gibt es keine Innenansicht.</p>';
-  $('insidenote').textContent = draw ? 'Die Wartungsklappe an der Unterseite. Die Nummerierung von RAM und M.2 ist angenommen; bei einer anderen Belegung bitte ein Issue öffnen.' : '';
+  // The drawings are the plugin's, one set per model. Its fallback is the DXP6800 drawing, so that family is listed by name and any other model it does not know gets none.
+  const known = hw && hw.bays && (/^DXP6800/.test(hw.model || '') || U.CASE_MODELS.some(([re]) => re.test(hw.model || '')));
+  const inside = known ? U.insideInfo(hw) : null;
+  $('rear').innerHTML = known ? U.rearHtml(hw) : '<p class="unc-empty">Für dieses Gerät gibt es keine Rückseitenansicht.</p>';
+  $('inside').innerHTML = !known ? '<p class="unc-empty">Für dieses Gerät gibt es keine Innenansicht.</p>' : inside ? inside.html : '<p class="unc-empty">Dieses Modell hat keinen Innenraum zum Öffnen.</p>';
+  $('inside').classList.toggle('board-svg', Boolean(inside && inside.board));
+  $('insidenote').textContent = inside && inside.hint ? U.t(inside.hint) : '';
 }
 
 function driveCard(b) {

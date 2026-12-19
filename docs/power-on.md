@@ -4,7 +4,7 @@ What the box does when mains power returns after an outage: start, stay off, or 
 
 ## What the service does
 
-The Sensors page (card "Einschalten nach Stromausfall") and `/api/status` (`power_on`, only with `-monitor`) show `mode` (`on`, `off`, `last`, `unknown`), the two registers as read (`raw`), `settable` and the last error.
+The Settings page (card "Einschalten nach Stromausfall") and `/api/status` (`power_on`, only with `-monitor`) show `mode` (`on`, `off`, `last`, `unknown`), the two registers as read (`raw`), `settable` and the last error.
 
 Setting it is off by default (`power_on` in the config is empty: the board is left alone). With `on`, `off` or `last` the service compares the board with the wish at start and every 10 seconds, and writes only when they differ, because the BIOS sets the board back to stay off at every start. A write changes only `F2[5]`, `F4[5]` and `F4[6]` (F2 first, only the registers that change), then reads the mode back; a value that did not take is an error. A mode that reads as `unknown` is never written (this BIOS may encode the bits differently). Only the DXP2800 is released for writing, like the fan control. Stopping the service leaves the board as set: the mode is the choice the user made, not a temporary override; to stop writing choose "nicht ändern".
 

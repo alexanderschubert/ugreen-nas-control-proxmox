@@ -9,7 +9,7 @@ const VIEWS = [
   ['Cockpit', [['overview', 'Übersicht', 'home', 'Gehäuse, Kühlung und Temperaturen auf einen Blick.'], ['case', 'Gehäuse', 'box', 'Die Laufwerke im Einzelnen, die Rückseite und der Innenraum.'], ['sensors', 'Sensoren', 'thermo', 'Temperaturen, Platten und der Lüfterchip.']]],
   ['Lüfter', [['fans', 'Lüfter', 'curve', 'Modus und Kurve. Gespeichert wird mit „Speichern“ unten.'], ['history', 'Verlauf', 'activity', 'Was der Lüfter getan hat und welche Temperatur ihn gesteuert hat.'], ['safety', 'Sicherheit', 'shield', 'Grenzen, die immer vor den Kurven gelten (nicht im BIOS-Modus).']]],
   ['LEDs', [['leds', 'LED-Übersicht', 'bulb', 'Farben, Effekte und Laufwerksstatus der Front-LEDs.'], ['drives', 'Laufwerksstatus', 'drives', 'Welche Platte in welchem Schacht steckt und was die LED dazu zeigt.'], ['ledsys', 'Benachrichtigungen & Herunterfahren', 'bell', 'Das Signal der Power-LED beim Herunterfahren und Neustart.'], ['night', 'Nachtmodus', 'clock', 'Die LEDs zu festen Zeiten dimmen oder ausschalten.']]],
-  ['System', [['settings', 'Einstellungen', 'gear', 'Lüftersteuerung, Meldungen an Proxmox, Farbschema und Temperatureinheit.'], ['feedback', 'Feedback', 'chat', 'Sag, was auf deinem Gerät funktioniert, und schick die Daten in wenigen Klicks.'], ['about', 'Über', 'info', 'Was der Dienst erkannt hat.']]],
+  ['System', [['panel', 'Frontblende', 'panel', 'Die Tasten an der Front des Geräts.'], ['settings', 'Einstellungen', 'gear', 'Lüftersteuerung, Meldungen an Proxmox, Farbschema und Temperatureinheit.'], ['feedback', 'Feedback', 'chat', 'Sag, was auf deinem Gerät funktioniert, und schick die Daten in wenigen Klicks.'], ['about', 'Über', 'info', 'Was der Dienst erkannt hat.']]],
 ];
 const MODES = [['bios', 'BIOS', 'bios', 'Feste Werte, keine Regelung'], ['quiet', 'Leise', 'leaf', 'Zurückhaltend, ab 20 %'], ['standard', 'Standard', 'gauge', 'Ausgewogen, ab 25 %'],
   ['performance', 'Leistung', 'flame', 'Kühler, lauter, ab 35 %'], ['full', 'Volle Drehzahl', 'max', 'Immer 100 %'], ['custom', 'Eigene Kurve', 'pen', 'Deine eigenen Kurven']];
@@ -63,6 +63,7 @@ async function setFavicon(tag) {
 function buildNav() {
   $('nav').innerHTML = VIEWS.map(([group, items]) => `<div class="unc-nav-group">${group}</div>` +
     items.map(([id, title, i]) => `<button type="button" data-nav="${id}">${ico(i)}<span>${title}</span></button>`).join('')).join('');
+  $('nav').querySelector('[data-nav="panel"]').hidden = true; // shown once the model has button registers
   $('nav').onclick = (e) => { const b = e.target.closest('[data-nav]'); if (b) show(b.dataset.nav); };
 }
 
@@ -102,6 +103,7 @@ function buildViews() {
        <article class="unc-card unc-ov-cpu">${U.cardHead('Prozessor und Speicher', { ico: 'chip' })}<div id="cpuinfo" class="unc-ov-lines"></div><button type="button" class="led-link ov-more" data-nav-go="case">Innenraum</button></article>
        <article class="unc-card unc-ov-compute">${U.cardHead('Temperaturen', { ico: 'thermo' })}<div id="compute"></div></article>
        <article class="unc-card unc-ov-net">${U.cardHead('Netzwerk', { ico: 'net' })}<div id="netinfo"></div><button type="button" class="led-link ov-more" data-nav-go="case">Rückseite</button></article>
+              <article class="unc-card unc-ov-wd" id="c-wdt" hidden>${U.cardHead('Watchdog', { ico: 'shield' })}<div id="t-wdt"></div><p class="unc-muted" id="wdt-note"></p></article>
      </div></section>`,
     `<section class="unc-view" data-view="case">
        ${card('Laufwerke', 'drives', '<div id="drives"></div>', U.btn({ label: 'Schacht-LEDs und Identifizieren', ico: 'drives', small: true, attrs: 'data-nav-go="drives"' }))}
@@ -116,9 +118,6 @@ function buildViews() {
        <article class="unc-card">${U.cardHead('Netzwerk', { ico: 'net' })}<div class="sn-list" id="sn-net"></div></article>
        <article class="unc-card">${U.cardHead('Arbeitsspeicher', { ico: 'ram' })}<div class="sn-list sn-two" id="sn-ram"></div><p class="unc-note">Die Speichermodule haben keinen Temperatursensor, es gibt also nichts zu lesen.</p></article>
        <article class="unc-card">${U.cardHead('Lüfterchip IT8613E', { ico: 'fan' })}<div class="unc-table-wrap"><table class="unc-table" id="t-mon"><thead><tr><th>Anschluss</th><th>U/min</th><th>Leistung</th><th>Modus</th><th>Hinweis</th></tr></thead><tbody></tbody></table></div><p class="unc-muted" id="mon-note"></p><div id="t-temps"></div></article>
-       <article class="unc-card" id="c-wdt" hidden>${U.cardHead('Watchdog', { ico: 'shield' })}<div id="t-wdt"></div><p class="unc-muted" id="wdt-note"></p></article>
-       <article class="unc-card" id="c-pwr" hidden>${U.cardHead('Einschalten nach Stromausfall', { ico: 'power' })}<div id="t-pwr"></div><div class="unc-form" id="pwr-set" hidden><label for="pwr-sel">Beim Start des Dienstes setzen</label><select id="pwr-sel"><option value="">nicht ändern</option><option value="on">einschalten</option><option value="off">ausgeschaltet bleiben</option><option value="last">Zustand vor dem Ausfall</option></select>${U.btn({ label: 'Übernehmen', ico: 'check', small: true, attrs: 'id="pwr-apply"' })}</div><p class="unc-muted" id="pwr-msg"></p><p class="unc-muted" id="pwr-note"></p></article>
-       <article class="unc-card" id="c-pnl" hidden>${U.cardHead('Frontpanel', { ico: 'power' })}<div id="t-pnl"></div><p class="unc-muted" id="pnl-note"></p></article>
      </section>`,
     `<section class="unc-view" data-view="fans">
        <article class="unc-card" id="fan-main">
@@ -233,11 +232,15 @@ function buildViews() {
          </div>
          <div class="ctl-row">${U.btn({ label: 'Speichern', ico: 'check', tone: 'primary', attrs: 'id="save-night"' })}<span id="msg-night" role="status"></span></div></article>
      </section>`,
+    `<section class="unc-view" data-view="panel">
+              <article class="unc-card" id="c-pnl">${U.cardHead('Frontblende', { ico: 'power' })}<div id="t-pnl"></div><p class="unc-muted" id="pnl-note"></p></article>
+     </section>`,
     `<section class="unc-view" data-view="settings">
        <article class="unc-card">${U.cardHead('Lüftersteuerung', { ico: 'fan' })}
          ${U.switchRow({ id: 'ctl-on', title: 'Lüftersteuerung dieses Dienstes einschalten', hint: '', hintId: 'ctl-state' })}
          <p class="unc-note">Ausschalten, wenn ein anderes Programm die Lüfter steuert. Dann fasst dieser Dienst den Lüfter-Chip nicht an, und die Lüfter bekommen die Automatik des Chips zurück. Die Kurve stellst du unter Lüfter ein.</p>
          <p class="unc-note" id="ctl-na" hidden>Für dieses Gerät gibt es keine Lüftersteuerung. Sie setzt eine bestätigte Verdrahtung voraus.</p></article>
+              <article class="unc-card" id="c-pwr" hidden>${U.cardHead('Einschalten nach Stromausfall', { ico: 'power' })}<div id="t-pwr"></div><div class="unc-form" id="pwr-set" hidden><label for="pwr-sel">Beim Start des Dienstes setzen</label><select id="pwr-sel"><option value="">nicht ändern</option><option value="on">einschalten</option><option value="off">ausgeschaltet bleiben</option><option value="last">Zustand vor dem Ausfall</option></select>${U.btn({ label: 'Übernehmen', ico: 'check', small: true, attrs: 'id="pwr-apply"' })}</div><p class="unc-muted" id="pwr-msg"></p><p class="unc-muted" id="pwr-note"></p></article>
        <article class="unc-card">${U.cardHead('Meldungen an Proxmox', { ico: 'bell' })}
          <p class="unc-muted">Der Dienst kann Proxmox etwas melden, zum Beispiel wenn ein Lüfter steht. Er schickt dazu eine Mail an root; Proxmox macht daraus eine Benachrichtigung vom Typ <b>system-mail</b> und leitet sie über deine Matcher und Ziele weiter (Mail, Gotify, Webhook). Der Betreff beginnt mit „UGREEN NAS Control:“, daran kannst du einen Matcher festmachen.</p>
          ${U.switchRow({ id: 'nt-on', title: 'Meldungen an Proxmox senden', hint: 'Setzt voraus, dass Proxmox Mails und Benachrichtigungen verschicken kann (Postfix mit Relay oder ein Ziel unter Benachrichtigungen).' })}
@@ -483,8 +486,9 @@ function renderWatchdog(w) {
 }
 
 function renderPanel(p) {
-  $('c-pnl').hidden = !p;
-  if (!p) return;
+  const nb = document.querySelector('.unc-nav [data-nav="panel"]');
+  if (nb) nb.hidden = !p;
+  if (!p) { $('t-pnl').innerHTML = ''; $('pnl-note').textContent = 'Für dieses Modell sind keine Tastenregister bekannt.'; return; }
   const st = (v) => (v == null ? 'nicht lesbar' : v ? 'gedrückt' : 'losgelassen');
   let h = `<div class="kv"><span>Power-Taste</span><b>${st(p.power)}</b></div>`;
   h += p.no_reset ? '<div class="kv"><span>Reset-Taste</span><b>keine</b></div>' : `<div class="kv"><span>Reset-Taste</span><b>${st(p.reset)}</b></div>`;

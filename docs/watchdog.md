@@ -6,7 +6,7 @@ The IT8613E has a hardware watchdog (logical device 7 of the Super-I/O). If the 
 
 The service only reads. It never writes a watchdog register and does not feed the timer. A non-zero write to the value registers would also start a stopped timer, so feeding needs its own step, tested on a device first.
 
-The page (Hardware, card "Watchdog") and `/api/status` (`watchdog`, only with `-monitor`) show:
+The Overview page (card "Watchdog") and `/api/status` (`watchdog`, only with `-monitor`) show:
 
 | State | Meaning |
 | --- | --- |

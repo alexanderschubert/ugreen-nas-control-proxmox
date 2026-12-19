@@ -541,6 +541,9 @@ func startLEDs(ctx context.Context, r sensors.Reader, rl real, names []string, s
 	}()
 	signal := func() {
 		if !systemGoingDown() {
+			if c := store.Get().LED; c.Enabled && c.Shutdown.Enabled {
+				log.Printf("stopping: the system is not shutting down (no systemctl job for shutdown or reboot), so the power LED gets no signal")
+			}
 			return
 		}
 		if err := mgr.SignalShutdown(ledSettings(store.Get()), in); err != nil {

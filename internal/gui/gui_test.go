@@ -25,8 +25,11 @@ func TestBothBlocksAreMarked(t *testing.T) {
 	if _, ok := TargetFor("other"); ok {
 		t.Error("an unknown product has no web interface")
 	}
-	if !strings.Contains(PVEJS(), "b.rendered && b.isVisible()") || !strings.Contains(PVEJS(), "hb.rendered && hb.isVisible()") {
+	if !strings.Contains(PVEJS(), "b.rendered && b.isVisible() && b.getWidth() > 0") || !strings.Contains(PVEJS(), "hb.rendered && hb.isVisible()") {
 		t.Error("the VE block must use only buttons that are drawn, and keep a header button only once it is drawn (seen on VE 9.3.1: a button in a part that is not drawn)")
+	}
+	if i := strings.Index(PVEJS(), "addCornerButton();\n            log("); i < 0 {
+		t.Error("the corner button must be added outside the try of the header button, so that a failure there cannot hide it")
 	}
 	if strings.Contains(PVEJS(), "pbsDashboard") || strings.Contains(PVEJS(), "navigationtree") {
 		t.Error("the PVE block must not rely on the Backup Server's components")

@@ -43,8 +43,9 @@
         var north = Ext.ComponentQuery.query('container[region=north]')[0];
         if (!north) { return false; }
         if (north.down('#ugreenNasControlButton')) { return true; }
-        // Only a button that is drawn and visible can show where the header's buttons are: the interface also holds buttons that are never drawn.
-        var first = north.query('button').filter(function (b) { return b.rendered && b.isVisible(); })[0];
+        // Only a button that is drawn, visible and has a width shows where the header's buttons are: the interface also holds buttons that are
+        // never seen. On VE 9.3.1 "UI neu laden" comes first, counts as drawn and visible and has no width; the first real one is "Dokumentation".
+        var first = north.query('button').filter(function (b) { return b.rendered && b.isVisible() && b.getWidth() > 0; })[0];
         if (!first) { return false; }
         var owner = first ? first.ownerCt : north;
         if (!owner || !owner.insert) { return false; }
@@ -82,26 +83,37 @@
         document.body.appendChild(b);
     }
 
-    // The header exists once the login is done. If it takes no button within 20 seconds, the small button at the bottom left is the way in.
-    // The header button counts only once it is drawn: a button put into a part of the interface that is not drawn is taken out again.
+    // The header exists once the login is done. The header button counts only once it is drawn; one that is not drawn is taken out again.
+    // If there is no drawn header button within 20 seconds, the small button at the bottom left is the way in, whatever went wrong before.
     var tries = 0;
+    function log(msg, e) { if (window.console) { console.info('ugreen-nas-control-proxmox: ' + msg, e || ''); } }
     var timer = setInterval(function () {
+        tries++;
+        var drawn = false;
         try {
-            if (typeof Ext === 'undefined' || !Ext.ComponentQuery) { return; }
-            tries++;
-            addStyle();
-            var hb = Ext.ComponentQuery.query('#ugreenNasControlButton')[0];
-            if (hb && hb.rendered && hb.isVisible()) { clearInterval(timer); return; }
-            if (hb && tries > 6) { hb.destroy(); hb = null; }
-            if (!hb) { addHeaderButton(); }
-            if (tries > 40) {
-                var late = Ext.ComponentQuery.query('#ugreenNasControlButton')[0];
-                if (late && !(late.rendered && late.isVisible())) { late.destroy(); }
-                addCornerButton();
-                clearInterval(timer);
+            if (typeof Ext !== 'undefined' && Ext.ComponentQuery) {
+                addStyle();
+                var hb = Ext.ComponentQuery.query('#ugreenNasControlButton')[0];
+                drawn = !!(hb && hb.rendered && hb.isVisible());
+                if (!drawn && hb && tries > 6) { hb.destroy(); hb = null; }
+                if (!drawn && !hb) { addHeaderButton(); }
+                if (tries === 8) {
+                    var north = Ext.ComponentQuery.query('container[region=north]');
+                    log('header: ' + north.length + ' north container(s), ' + (north[0] ? north[0].query('button').length : 0) + ' button(s), button drawn: ' + drawn);
+                }
             }
         } catch (e) {
-            if (window.console) { console.warn('ugreen-nas-control-proxmox:', e); }
+            log('header button failed', e);
+        }
+        if (drawn) { clearInterval(timer); return; }
+        if (tries > 40) {
+            clearInterval(timer);
+            try {
+                var late = Ext.ComponentQuery.query('#ugreenNasControlButton')[0];
+                if (late) { late.destroy(); }
+            } catch (e) { /* the corner button does not need it */ }
+            addCornerButton();
+            log('no header button could be drawn; the button at the bottom left is the way in');
         }
     }, 500);
 })();

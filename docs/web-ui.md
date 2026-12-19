@@ -35,6 +35,7 @@ Run it again to take a newer design.
 `/sys/firmware/dmi/entries`, needs root). A bay is the disk on the ATA port of the same number (bay 2 is ata2, an empty bay 1 does not move it up) and the SSDs the order of their device names; both are
 assumptions until a device test confirms them. The rear and inside drawings are the plugin's, one set per model (`scripts/vendor-plugin-ui.sh` takes them from the plugin). Every drawing
 reads the same `hardware` data; only the DXP2800 has been compared with a real device. A model the plugin does not draw shows a note instead.
+The plugin has no front for a box without bays, so `web/case-extra.js` draws the one of the DXP480T Plus (after a photo of the front: a door over the M.2 slots with the model name, and the power button whose ring is the power LED); the overview, the LED page and the dashboard tile use it, with the power LED painted like the others.
 
 ## Not done
 

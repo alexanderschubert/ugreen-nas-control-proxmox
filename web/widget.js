@@ -32,6 +32,9 @@ function paint(s) {
   const hw = s.hardware;
   const key = JSON.stringify(hw);
   front.hidden = !hw || !hw.bays.length;
+  // Four bays or more: the case gets a row of its own (wider with six or more), see widget.html.
+  const n = hw ? hw.bays.length : 0;
+  if (n >= 4) $('#w').dataset.many = n >= 6 ? 'wide' : 'mid'; else delete $('#w').dataset.many;
   if (!front.hidden && front.dataset.h !== key) { front.dataset.h = key; front.innerHTML = U.frontHtml(hw); }
   paintLeds(s);
 

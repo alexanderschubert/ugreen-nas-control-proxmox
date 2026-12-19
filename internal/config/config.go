@@ -8,10 +8,12 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
 	"sync"
 
 	"github.com/ugreen-nas-control/ugreen-nas-control-proxmox/internal/curve"
 	"github.com/ugreen-nas-control/ugreen-nas-control-proxmox/internal/led"
+	"github.com/ugreen-nas-control/ugreen-nas-control-proxmox/internal/mqtt"
 	"github.com/ugreen-nas-control/ugreen-nas-control-proxmox/internal/notify"
 )
 
@@ -29,6 +31,80 @@ type Config struct {
 	LED     LED  `json:"led"`
 	// Notify sends messages to Proxmox (a mail to root, which its notification system picks up).
 	Notify notify.Settings `json:"notify"`
+	// MQTT publishes the state to a broker, for displays and Home Assistant.
+	MQTT MQTT `json:"mqtt"`
+}
+
+// MQTT is the setting of the publisher. The password lives only in the file: the page never gets it back (Public), and a save without a
+// password keeps the one that is stored.
+type MQTT struct {
+	Enabled  bool   `json:"enabled"`
+	Host     string `json:"host"`
+	Port     int    `json:"port"`
+	TLS      bool   `json:"tls"`
+	User     string `json:"user"`
+	Pass     string `json:"pass,omitempty"`
+	PassSet  bool   `json:"pass_set,omitempty"` // set by Public for the page; ignored when it comes back
+	Name     string `json:"name"`               // in the topics; empty takes the host name
+	Interval int    `json:"interval"`           // seconds between two states
+}
+
+var mqttName = regexp.MustCompile(`^[A-Za-z0-9_-]{1,40}$`)
+
+// Validate checks the MQTT settings. A host is only needed while the publisher is on.
+func (m MQTT) Validate() error {
+	if m.Port < 1 || m.Port > 65535 {
+		return errors.New("mqtt: port 1..65535")
+	}
+	if m.Interval < 2 || m.Interval > 60 {
+		return errors.New("mqtt: interval 2..60 seconds")
+	}
+	if m.Name != "" && !mqttName.MatchString(m.Name) {
+		return errors.New("mqtt: the name has letters, digits, _ and -, at most 40")
+	}
+	if m.Enabled && (m.Host == "" || len(m.Host) > 253 || strings.ContainsAny(m.Host, " /\\@\"'")) {
+		return errors.New("mqtt: the broker is a host name or an IP address")
+	}
+	for _, v := range []string{m.User, m.Pass} {
+		if len(v) > 255 || strings.ContainsRune(v, 0) {
+			return errors.New("mqtt: user name and password at most 255 characters, no NUL")
+		}
+	}
+	return nil
+}
+
+// Settings are the connection settings of the publisher; an empty name becomes the host name of this machine (up to the first dot).
+func (m MQTT) Settings() mqtt.Settings {
+	name := m.Name
+	if name == "" {
+		name, _ = os.Hostname()
+		if i := strings.IndexByte(name, '.'); i >= 0 {
+			name = name[:i]
+		}
+		name = mqttNameChars.ReplaceAllString(name, "-")
+		if name == "" {
+			name = "nas"
+		}
+	}
+	return mqtt.Settings{Host: m.Host, Port: m.Port, TLS: m.TLS, User: m.User, Pass: m.Pass, Name: name, Interval: m.Interval}
+}
+
+var mqttNameChars = regexp.MustCompile(`[^A-Za-z0-9_-]`)
+
+// Public is the config for the page: without the MQTT password, with a flag that says there is one.
+func (c Config) Public() Config {
+	c.MQTT.PassSet = c.MQTT.Pass != ""
+	c.MQTT.Pass = ""
+	return c
+}
+
+// KeepSecrets takes the secrets that the page does not send from the stored config: an empty MQTT password means "unchanged".
+func (c Config) KeepSecrets(stored Config) Config {
+	if c.MQTT.Pass == "" {
+		c.MQTT.Pass = stored.MQTT.Pass
+	}
+	c.MQTT.PassSet = false
+	return c
 }
 
 // LED is the setting of the front LEDs. Off means the page writes nothing and the LEDs keep their last state.
@@ -96,6 +172,7 @@ func (c Config) LEDSettings() led.Settings {
 func Default() Config {
 	return Config{
 		Notify: notify.Settings{Stall: true, Emergency: true},
+		MQTT:   MQTT{Port: 1883, Interval: 5},
 		Mode:   "standard",
 		MinPct: 20,
 		Points: append([]curve.Point(nil), curve.Presets["standard"]...),
@@ -123,6 +200,9 @@ func (c Config) Validate() error {
 		return errors.New("limits out of range (cpu 70..100, disk 40..65)")
 	}
 	if err := c.LED.Validate(); err != nil {
+		return err
+	}
+	if err := c.MQTT.Validate(); err != nil {
 		return err
 	}
 	return curve.Validate(c.Points)
@@ -189,7 +269,7 @@ func (s *Store) Set(c Config) error {
 		}
 		b, _ := json.MarshalIndent(c, "", "  ")
 		tmp := s.path + ".tmp"
-		if err := os.WriteFile(tmp, b, 0o644); err != nil {
+		if err := os.WriteFile(tmp, b, 0o600); err != nil { // the file can hold the password of the MQTT broker
 			return err
 		}
 		if err := os.Rename(tmp, s.path); err != nil {

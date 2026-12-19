@@ -68,14 +68,16 @@ systemctl restart ugreen-nas-control-proxmox
 
 Reload the web interface (Ctrl+F5): "UGREEN NAS Control" is in the tree, the header and the dashboard. The service serves HTTPS on port 8444 with the server's certificate. `ugreen-nas-proxmox -gui-remove` takes everything out again.
 
-**Proxmox VE** (not tested on a device yet, no entry in the web interface yet):
+**Proxmox VE** (the service runs on a DXP2800; the entry in the web interface is a header button, not confirmed yet):
 
 ```bash
 apt install ./ugreen-nas-control-pve_<version>_amd64.deb
 systemctl enable --now ugreen-nas-control-proxmox
+ugreen-nas-proxmox -gui-install
+systemctl restart ugreen-nas-control-proxmox
 ```
 
-The page is on `https://<host>:8444` behind the Proxmox login.
+The page is on `https://<host>:8444` behind the Proxmox login. `-gui-install` adds a button "UGREEN NAS Control" to the header of the web interface (reload with Ctrl+F5); `-gui-remove` takes it out again.
 
 Update: on the About page of the service ("Aktualisierung und Kanal"), or install the new package by hand; settings are kept. The test channel (latest head of `next`, not for production) is the prerelease `next-channel`. [Branches and releases →](docs/releasing.md)
 

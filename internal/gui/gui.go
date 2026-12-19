@@ -21,11 +21,38 @@ const (
 //go:embed pbs.js
 var pbsJS string
 
-// PBS is the script of the Proxmox Backup Server web interface.
-const PBS = "/usr/share/javascript/proxmox-backup/js/proxmox-backup-gui.js"
+//go:embed pve.js
+var pveJS string
+
+// PBS is the script of the Proxmox Backup Server web interface, PVE the one of Proxmox VE.
+const (
+	PBS = "/usr/share/javascript/proxmox-backup/js/proxmox-backup-gui.js"
+	PVE = "/usr/share/pve-manager/js/pvemanagerlib.js"
+)
 
 // JS is the block for the Backup Server interface.
 func JS() string { return pbsJS }
+
+// PVEJS is the block for the Proxmox VE interface: a button in the header (or at the bottom left), no tree entry or dashboard tile.
+func PVEJS() string { return pveJS }
+
+// Target is one web interface that can carry the block.
+type Target struct {
+	Product string // pbs or pve
+	Script  string
+	JS      string
+}
+
+// TargetFor is the web interface of a product ("pbs" or "pve"), or false.
+func TargetFor(product string) (Target, bool) {
+	switch product {
+	case "pbs":
+		return Target{"pbs", PBS, pbsJS}, true
+	case "pve":
+		return Target{"pve", PVE, pveJS}, true
+	}
+	return Target{}, false
+}
 
 // Strip removes the block, if there is one.
 func Strip(src string) string {

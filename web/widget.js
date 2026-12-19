@@ -44,11 +44,12 @@ function paint(s) {
   const front = $('[data-front]');
   const hw = s.hardware;
   const key = JSON.stringify(hw);
-  front.hidden = !hw || !hw.bays.length;
-  // Four bays or more: the case gets a row of its own (wider with six or more), see widget.html.
+  const drawing = window.UncExtra.front(hw);
+  front.hidden = !drawing;
+  // Four bays or more (or a flat box without bays): the case gets a row of its own (wider with six or more), see widget.html.
   const n = hw ? hw.bays.length : 0;
-  if (n >= 4) $('#w').dataset.many = n >= 6 ? 'wide' : 'mid'; else delete $('#w').dataset.many;
-  if (!front.hidden && front.dataset.h !== key) { front.dataset.h = key; front.innerHTML = U.frontHtml(hw); fitFront(front, hw.bays.length); }
+  if (n >= 4 || (drawing && !n)) $('#w').dataset.many = n >= 6 ? 'wide' : 'mid'; else delete $('#w').dataset.many;
+  if (!front.hidden && front.dataset.h !== key) { front.dataset.h = key; front.innerHTML = drawing; fitFront(front, n); }
   paintLeds(s);
 
   const mon = s.monitor && s.monitor.fans ? s.monitor.fans.filter((f) => f.confirmed && (f.rpm > 0 || f.header === 3)) : [];
@@ -75,7 +76,7 @@ function paint(s) {
 
   const link = (nav, ico, text, sub) => `<a class="unc-pill" href="#" data-nav="${nav}"><span class="unc-ico">${U.icon(ico)}</span><span>${text}</span>${sub ? `<small>${sub}</small>` : ''}</a>`;
   $('[data-links]').innerHTML = [link('overview', 'home', 'Übersicht'), s.control ? link('fans', 'curve', 'Lüfter', s.control.active ? 'Dienst regelt' : 'Chip-Automatik') : '',
-    hw && hw.bays.length ? link('case', 'box', 'Gehäuse') : '', s.led ? link('leds', 'bulb', 'LEDs', s.led.enabled ? 'Dienst steuert' : 'aus') : '', nightUntil(s) ? link('night', 'clock', 'Nachtmodus', 'bis ' + nightUntil(s)) : ''].join('');
+    hw && (hw.bays.length || drawing) ? link('case', 'box', 'Gehäuse') : '', s.led ? link('leds', 'bulb', 'LEDs', s.led.enabled ? 'Dienst steuert' : 'aus') : '', nightUntil(s) ? link('night', 'clock', 'Nachtmodus', 'bis ' + nightUntil(s)) : ''].join('');
   const alert = $('[data-alert]');
   alert.hidden = !(s.control && s.control.error);
   alert.textContent = s.control && s.control.error ? 'Lüftersteuerung: ' + s.control.error : '';

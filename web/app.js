@@ -313,10 +313,11 @@ function fanTiles(s) {
 function updateOverview(s) {
   const hw = s.hardware;
   const key = JSON.stringify(hw);
-  if (hw && hw.bays.length && built.hero !== key) {
+  const front = window.UncExtra.front(hw);
+  if (front && built.hero !== key) {
     built.hero = key;
-    $('hero').innerHTML = U.frontHtml(hw);
-  } else if (!hw || !hw.bays.length) {
+    $('hero').innerHTML = front;
+  } else if (!front) {
     $('hero').innerHTML = '<p class="unc-empty">Für dieses Gerät gibt es keine Gehäuseansicht.</p>';
     built.hero = '';
   }
@@ -610,9 +611,9 @@ function paintPreview() {
   if (!status || !cfg) return;
   const hw = status.hardware;
   const el = $('led-hero');
-  if (hw && hw.bays.length) {
+  if (window.UncExtra.front(hw)) {
     const key = JSON.stringify(hw);
-    if (built.ledhero !== key) { built.ledhero = key; el.innerHTML = U.frontHtml(hw); }
+    if (built.ledhero !== key) { built.ledhero = key; el.innerHTML = window.UncExtra.front(hw); }
     paintLedsOn(el, previewLooks());
   } else { el.innerHTML = '<p class="unc-empty">Für dieses Gerät gibt es keine Gehäuseansicht.</p>'; built.ledhero = ''; }
   const note = $('led-night-note'), n = cfg.led.night;

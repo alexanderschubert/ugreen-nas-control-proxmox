@@ -3,7 +3,7 @@ package web
 import "testing"
 
 func TestEmbeddedFiles(t *testing.T) {
-	for _, f := range []string{"index.html", "app.js", "style.css", "logo.svg", "widget.html", "widget.js", "vendor/plugin.css", "vendor/plugin-ui.js"} {
+	for _, f := range []string{"index.html", "app.js", "case-extra.js", "style.css", "logo.svg", "widget.html", "widget.js", "vendor/plugin.css", "vendor/plugin-ui.js"} {
 		if b, err := Files.ReadFile(f); err != nil || len(b) < 100 {
 			t.Errorf("%s must be embedded: %v", f, err)
 		}

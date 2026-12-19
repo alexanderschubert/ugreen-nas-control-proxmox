@@ -14,6 +14,7 @@ One line per file.
 | [web-ui.md](web-ui.md) | the web page: design from the Unraid plugin, pages, vendored files, data for the drawings |
 | [mqtt.md](mqtt.md) | MQTT: Zustand an einen Broker senden, Einstellungen, Themen, was noch fehlt |
 | [watchdog.md](watchdog.md) | the IT8613E hardware watchdog: what the page shows, states, what is not done |
+| [power-on.md](power-on.md) | power on after AC loss: what the page shows, registers, what is not done |
 | [notifications.md](notifications.md) | messages to Proxmox as a mail to root: events, requirements, what is not confirmed |
 | [gui.md](gui.md) | the page inside the Backup Server web interface: entry, login, removal |
 | [architecture.md](architecture.md) | how the parts talk, decisions |

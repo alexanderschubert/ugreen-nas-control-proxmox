@@ -129,6 +129,18 @@ func Handler(src Source, store *config.Store, static fs.FS, o Options) http.Hand
 		}
 		write(w, http.StatusOK, store.Get().Public())
 	})
+	mux.HandleFunc("POST /api/fan-profile/check", func(w http.ResponseWriter, r *http.Request) {
+		r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
+		p, err := config.ParseProfile(r.Body)
+		if err == nil {
+			_, err = p.Apply(store.Get()) // the same checks as a save; nothing is stored
+		}
+		if err != nil {
+			write(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+		write(w, http.StatusOK, map[string]bool{"ok": true})
+	})
 	mux.HandleFunc("POST /api/mqtt/test", func(w http.ResponseWriter, r *http.Request) {
 		if o.Demo {
 			write(w, http.StatusBadRequest, map[string]string{"error": "In der Demo gibt es keinen Broker zum Testen."})

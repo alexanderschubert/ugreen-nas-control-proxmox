@@ -211,3 +211,30 @@ func TestConfigPasswordStaysOnTheServer(t *testing.T) {
 		t.Errorf("the demo has no broker to test: %d %v", code, m)
 	}
 }
+
+func TestFanProfileCheck(t *testing.T) {
+	store, _ := config.Open("")
+	ts := httptest.NewServer(Handler(Demo{Start: time.Now()}, store, fstest.MapFS{"index.html": {Data: []byte("x")}}, Options{Demo: true}))
+	defer ts.Close()
+	before := store.Get()
+	good := config.ProfileOf(before)
+	good.Mode, good.Deadband = "quiet", 3
+	b, _ := json.Marshal(good)
+	if code, _ := post(t, ts.URL+"/api/fan-profile/check", string(b)); code != 200 {
+		t.Errorf("a good profile: %d", code)
+	}
+	if after := store.Get(); after.Mode != before.Mode || after.Deadband != before.Deadband {
+		t.Error("a check stores nothing")
+	}
+	bad := good
+	bad.Limits.CPU = 10
+	b, _ = json.Marshal(bad)
+	if code, m := post(t, ts.URL+"/api/fan-profile/check", string(b)); code != http.StatusBadRequest || !strings.Contains(m["error"].(string), "limits") {
+		t.Errorf("a limit out of range: %d %v", code, m)
+	}
+	for _, in := range []string{"nonsense", `{"kind":"x"}`, `{"schema":1,"kind":"ugreen-nas-control-proxmox-fan-profile","mode":"standard","control":true}`} {
+		if code, _ := post(t, ts.URL+"/api/fan-profile/check", in); code != http.StatusBadRequest {
+			t.Errorf("%q: %d", in, code)
+		}
+	}
+}

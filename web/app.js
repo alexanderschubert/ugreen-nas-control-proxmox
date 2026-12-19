@@ -511,7 +511,7 @@ function renderPanel(p) {
   if (nb) nb.hidden = !p;
   if (!p) { $('t-pnl').innerHTML = ''; $('pnl-note').textContent = 'Für dieses Modell sind keine Tastenregister bekannt.'; return; }
   const st = (v) => (v == null ? 'nicht lesbar' : v ? 'gedrückt' : 'losgelassen');
-  let h = `<div class="kv"><span>Power-Taste</span><b>${st(p.power)}</b></div>`;
+  let h = `<div class="kv"><span>Power-Taste</span><b>${p.power_acpi ? 'ACPI-Taste, nicht über die Register lesbar' : st(p.power)}</b></div>`;
   h += p.no_reset ? '<div class="kv"><span>Reset-Taste</span><b>keine</b></div>' : `<div class="kv"><span>Reset-Taste</span><b>${st(p.reset)}</b></div>`;
   if (p.raw) h += `<div class="kv"><span>Register</span><b><code>${esc(p.raw)}</code></b></div>`;
   $('t-pnl').innerHTML = h;

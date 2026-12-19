@@ -89,7 +89,11 @@ func renderDiag(d diagData) string {
 		line("- Power on after power loss: %s %s", d.PowerOn.Mode, d.PowerOn.Raw)
 	}
 	if d.Panel != nil {
-		line("- Front panel: power=%s reset=%s %s", held(d.Panel.Power), held(d.Panel.Reset), d.Panel.Raw)
+		power := held(d.Panel.Power)
+		if d.Panel.PowerACPI {
+			power = "acpi-button"
+		}
+		line("- Front panel: power=%s reset=%s %s", power, held(d.Panel.Reset), d.Panel.Raw)
 	}
 	if d.Probe.SuperIO.Monitor != nil {
 		j, _ := json.Marshal(d.Probe.SuperIO.Monitor)

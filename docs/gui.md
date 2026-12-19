@@ -54,4 +54,4 @@ This restores the script, removes the apt hook and puts the service back on `127
 
 The VE package already starts the service with HTTPS (certificate of the node, `/etc/pve/local/pve-ssl.pem`) and the login `-auth pve`, so `-gui-install` writes the same arguments again. `-gui-remove` takes the block out and puts the package default back (not localhost). Removing the package does it too.
 
-Status: **not yet confirmed in the Proxmox VE web interface.** Reports of what you see belong in a model report, with the browser console.
+Status: **confirmed on Proxmox VE 9.3.1** (DXP2800): the button sits next to "Dokumentation" and opens the page in a window. The header of VE is one container whose first button, "UI neu laden", counts as drawn and visible but has no width, so the block takes the first button that is drawn, visible and has a width as its reference. The block writes what it found to the browser console (`ugreen-nas-control-proxmox: …`). Reports of what you see belong in a model report, with that console output.

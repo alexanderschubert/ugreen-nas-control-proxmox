@@ -1,3 +1,25 @@
+## 1.3.0 - 2026-12-19
+
+### Features
+- Case: the rear and inside drawings of the Unraid plugin are there for every model it knows (DH, DX, DXP, iDX), not only for the DXP2800; only the DXP2800 has been compared with a real device.
+- Demo: the demo mode (`-demo`) and the demo page on the site know every model of the Unraid plugin; a list in the sidebar switches the model and the product (PBS or PVE), and the case page draws that model.
+- Diagnostics: `ugreen-nas-proxmox -diag` prints one anonymised, read-only block with the model, BIOS, kernel, loaded modules and chip readings for a bug report.
+- Fans: a deadband keeps the fan from following small changes of the curve, and quiet hours cap the fan speed in a window of the day (days selectable, over midnight possible); the emergency limits always override both, and both are off by default.
+- Fans: the fan settings (mode, curve, lowest speed, limits, deadband, quiet hours) can be exported to a file and imported again with a preview of what changes; a profile never switches the fan control on.
+- Case: the DXP480T Plus, which has no bays, gets a front view of its own (the door over the M.2 slots and the power button) on the overview, the LED page and the dashboard tile.
+- LEDs: in status mode the bay LEDs show a ZFS scrub (cyan, breathing), a resilver (orange, breathing), a faulted pool member or a failing SMART test (red, blinking) and SMART warnings (amber, breathing), and the power LED breathes while a backup, sync or verify job runs and blinks red when the last run of a job failed; each state can be switched off, and the demo has a state list to try them.
+- MQTT: the service can send the state of the NAS (model, temperatures, fans, bays with SMART and ZFS, SSDs, network, jobs and alarms) to an MQTT broker for Home Assistant or a display; it is off by default, set up on the Settings page with a connection test, and only reads.
+- Front panel: the Sensors page shows whether the power and reset button are held, for the models whose button registers UGREEN's driver lists. The service only reads them.
+- Power on after AC loss: the Sensors page shows what the IT8613E does when mains power returns (start, stay off, last state) and, on the DXP2800, can set it. Setting is off by default, and the service writes the choice again after the BIOS reset it.
+- Watchdog: the Sensors page shows whether the BIOS has armed the IT8613E watchdog, which resets the box when nothing feeds it. The service only reads it.
+
+### Fixes
+- Dashboard tile: the cases of eight bays are drawn as high as those of six bays, so they come out wider instead of flatter.
+- Dashboard tile: a case with four or more bays gets a row of its own and is drawn wider, with the fan and the temperatures below it, instead of being squeezed into a narrow column.
+
+### Docs
+- The README links to the live demo of the page on GitHub Pages.
+
 ## 1.2.2 - 2026-12-13
 
 ### Fixes

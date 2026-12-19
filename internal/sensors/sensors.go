@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -110,6 +111,31 @@ type Disk struct {
 	// Smart is "" for a drive that is fine or was not read (asleep), "warn" for sectors that were reallocated, are pending or cannot be
 	// corrected (or an NVMe drive with media errors) and "fail" when the drive says it is failing.
 	Smart string `json:"smart,omitempty"`
+}
+
+// Key names the drive in the settings: its serial number, else its device name. A device name can change between boots,
+// a serial number does not.
+func (d Disk) Key() string {
+	if d.Serial != "" {
+		return d.Serial
+	}
+	return d.Dev
+}
+
+// HottestDisk is the highest temperature of the drives that count: a key in skip leaves a drive out. nil when no counted
+// drive reports one.
+func HottestDisk(disks []Disk, skip []string) *float64 {
+	var hot *float64
+	for _, d := range disks {
+		if d.TempC == nil || slices.Contains(skip, d.Key()) {
+			continue
+		}
+		if hot == nil || *d.TempC > *hot {
+			t := *d.TempC
+			hot = &t
+		}
+	}
+	return hot
 }
 
 // Disks lists physical disks with lsblk and asks smartctl for the temperature without waking a sleeping drive

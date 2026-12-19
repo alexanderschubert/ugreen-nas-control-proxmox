@@ -295,7 +295,7 @@ func main() {
 					} else if err != regstate.ErrNothing {
 						log.Printf("could not restore the earlier fan state: %v", err)
 					}
-					rl.ctrl = control.New(chip, h, 25, controlPath, liveInputs{r: r, disks: rl.disks}, log.Printf)
+					rl.ctrl = control.New(chip, h, 25, controlPath, liveInputs{r: r, disks: rl.disks, skip: func() []string { return store.Get().ExcludeDisks }}, log.Printf)
 					ctrlDone = make(chan struct{})
 					go func() {
 						defer close(ctrlDone)

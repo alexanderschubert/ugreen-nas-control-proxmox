@@ -7,6 +7,7 @@ Der Dienst regelt einen Lüfteranschluss des IT8613E nach der Kurve der Seite. E
 - **Hoch sofort, runter langsam:** Mehr Leistung gilt sofort, weniger höchstens 2 % pro Takt, damit der Lüfter nicht pendelt.
 - **Untergrenze:** nie unter 25 % (Modellgrenze des DXP2800 im Unraid-Projekt) und nie unter „Niedrigste Drehzahl“ der Seite.
 - **Notfall:** CPU nicht lesbar, CPU- oder Platten-Grenze erreicht ergibt 100 %.
+- **Laufwerke ausschließen:** Seite „Sicherheit“, Karte „Laufwerke ausschließen“ (`exclude_disks` in der Konfiguration, Schlüssel ist die Seriennummer, sonst der Gerätename). Ein ausgeschlossenes Laufwerk zählt weder für die Kurve noch für die Platten-Grenze; angezeigt wird seine Temperatur weiter, und die LED- und MQTT-Anzeigen sind nicht betroffen. Gehört nicht zum Profil. Standard: keines. Werden alle Laufwerke ausgeschlossen, gilt die Platten-Temperatur als nicht vorhanden (nur die CPU zählt).
 - **Stillstand:** Meldet der Lüfter bei mindestens 20 % acht Takte lang 0 U/min, gibt der Regler ihn an die Automatik des Chips zurück und versucht es nach 5 Minuten wieder.
 - **Rückgabe:** Der Zustand des Anschlusses vor der Übernahme liegt im Speicher und in `/run/ugreen-nas-control-proxmox.control.json`. Er wird beim Ausschalten, beim Modus „BIOS“, bei einem Fehler und beim Beenden des Dienstes zurückgeschrieben und gegengelesen. Bleibt etwas liegen (Absturz), räumt der Dienst beim nächsten Start und `ExecStopPost` der Unit auf; von Hand: `ugreen-nas-proxmox -fan-restore`.
 

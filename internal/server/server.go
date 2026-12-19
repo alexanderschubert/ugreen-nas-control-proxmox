@@ -223,13 +223,7 @@ func Handler(src Source, store *config.Store, static fs.FS, o Options) http.Hand
 func snapshot(src Source, c config.Config, demo bool) Status {
 	cpu := src.CPUTemp()
 	disks := src.Disks()
-	var hot *float64
-	for _, d := range disks {
-		if d.TempC != nil && (hot == nil || *d.TempC > *hot) {
-			t := *d.TempC
-			hot = &t
-		}
-	}
+	hot := sensors.HottestDisk(disks, c.ExcludeDisks)
 	fd := FanDecision{Mode: c.Mode}
 	if pts := c.Curve(); pts != nil {
 		d := curve.Target(pts, curve.Input{CPU: cpu, DiskMax: hot}, c.Limits, c.MinPct)

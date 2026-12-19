@@ -30,6 +30,9 @@ type Config struct {
 	Control bool `json:"control"`
 	// Deadband (percent, 0 is off) keeps the fan from following small changes of the target.
 	Deadband int `json:"deadband"`
+	// ExcludeDisks are drives (Disk.Key) that count neither for the fans nor for the emergency limit, for example an
+	// external SSD that runs warm by itself.
+	ExcludeDisks []string `json:"exclude_disks"`
 	// Quiet caps the speed in a window of the day.
 	Quiet curve.Quiet `json:"quiet"`
 	// PowerOn is what the box does after a power loss: "" leaves the board alone, otherwise on, off or last. The BIOS
@@ -218,6 +221,14 @@ func (c Config) Validate() error {
 	}
 	if err := c.Quiet.Validate(); err != nil {
 		return err
+	}
+	if len(c.ExcludeDisks) > 64 {
+		return errors.New("exclude_disks: at most 64 drives")
+	}
+	for _, k := range c.ExcludeDisks {
+		if k == "" || len(k) > 128 {
+			return errors.New("exclude_disks: a drive key must be 1..128 characters")
+		}
 	}
 	switch c.PowerOn {
 	case "", "on", "off", "last":

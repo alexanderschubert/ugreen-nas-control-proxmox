@@ -161,6 +161,9 @@ function buildViews() {
          <div class="safe-row"><span class="safe-ico">${ico('chip')}</span><div class="safe-info"><strong>CPU</strong><small class="unc-muted" id="safe-cpu-now"></small><span id="safe-cpu-bar"></span></div>${range('limcpu', 70, 100, 90, '°C')}</div>
          <div class="safe-row"><span class="safe-ico">${ico('drives')}</span><div class="safe-info"><strong>Festplatten</strong><small class="unc-muted" id="safe-disk-now"></small><span id="safe-disk-bar"></span></div>${range('limdisk', 40, 65, 55, '°C')}</div>
          <p class="unc-note">Eine CPU-Temperatur, die nicht gelesen werden kann, setzt ebenfalls alle Lüfter auf 100 %.</p></article>
+       <article class="unc-card">${U.cardHead('Laufwerke ausschließen', { ico: 'drives' })}
+         <p class="unc-muted">Angehakte Laufwerke zählen weder für die Gehäuselüfter noch für die Notfall-Grenzen, zum Beispiel eine externe SSD, die von sich aus warm läuft. Ihre Temperatur wird weiter angezeigt.</p>
+         <div class="excl-grid" id="excl-list"></div></article>
        <article class="unc-card">${U.cardHead('Lüfter steht', { ico: 'alert' })}
          <p class="unc-muted">Meldet der Lüfter, dem der Dienst eine Drehzahl vorgibt, 0 U/min, gibt der Dienst den Lüfterkopf an die Automatik des Chips zurück und zeigt die Warnung in der Lüftersteuerung.</p>
          ${U.switchRow({ id: 'st-notify', title: 'Proxmox-Benachrichtigung senden', hint: 'Ein angesteuerter Lüfter meldet 16 Sekunden lang 0 U/min. Höchstens eine Meldung alle 10 Minuten.', hintId: 'st-notify-hint' })}
@@ -463,6 +466,7 @@ function updateSensors(s) {
   renderWatchdog(s.watchdog);
   renderPowerOn(s.power_on);
   syncStallNotify();
+  renderExclude(s.disks || []);
   renderPanel(s.panel);
   const temps = (m && m.temps) || [];
   $('t-temps').innerHTML = temps.length ? '<h3>Chip-Eingänge</h3>' + temps.map((t, i) => `<div class="kv"><span>Eingang ${i + 1}</span><b>${t == null ? '–' : tDeg(t)}</b></div>`).join('') : '';
@@ -506,6 +510,14 @@ function syncStallNotify() {
   const n = status.config.notify || {}, sw = $('st-notify');
   if (document.activeElement !== sw) sw.checked = !!n.enabled && n.stall !== false;
   $('st-notify-hint').textContent = n.enabled && n.stall !== false ? 'Ein angesteuerter Lüfter meldet 16 Sekunden lang 0 U/min. Höchstens eine Meldung alle 10 Minuten.' : 'Aus. Die Meldungen an Proxmox sind unter Einstellungen einzurichten und zu testen.';
+}
+
+const exclList = () => { cfg.exclude_disks = cfg.exclude_disks || []; return cfg.exclude_disks; };
+const diskKey = (d) => d.serial || d.dev;
+function renderExclude(disks) {
+  const box = $('excl-list'), ex = exclList();
+  const html = disks.map((d) => `<button type="button" class="excl-item${ex.includes(diskKey(d)) ? ' on' : ''}" data-key="${esc(diskKey(d))}" aria-pressed="${ex.includes(diskKey(d))}">${ico('drives')}<span><b>${esc(d.dev)}</b><small>${esc([d.model, d.size].filter(Boolean).join(' · '))}</small></span><em>${d.standby ? 'Standby' : d.temp_c == null ? '–' : tDeg(d.temp_c)}</em></button>`).join('') || '<p class="unc-empty">Keine Laufwerke erkannt.</p>';
+  if (box.dataset.html !== html) { box.dataset.html = html; box.innerHTML = html; }
 }
 
 const PWR_NAME = { on: 'einschalten', off: 'ausgeschaltet bleiben', last: 'Zustand vor dem Ausfall', unknown: 'unbekannt' };
@@ -1199,6 +1211,12 @@ function bindEvents() {
   });
   document.addEventListener('click', (e) => { const g = e.target.closest('[data-nav-go]'); if (g) show(g.dataset.navGo); });
   $('discard-fan').onclick = () => { cfg = JSON.parse(JSON.stringify(status.config)); dirty.fan = false; built.fan = ''; $('save-msg').textContent = 'Ungespeicherte Änderungen'; buildFanForm(); };
+  $('excl-list').onclick = (e) => {
+    const b = e.target.closest('[data-key]'); if (!b) return;
+    const ex = exclList(), k = b.dataset.key, i = ex.indexOf(k);
+    if (i < 0) ex.push(k); else ex.splice(i, 1);
+    dirty.fan = true; updateSaveBar(); renderExclude(status.disks || []);
+  };
   $('st-notify').onchange = async (e) => {
     const on = e.target.checked, n = { ...(status.config.notify || {}) };
     if (on) { n.enabled = true; n.stall = true; } else n.stall = false;

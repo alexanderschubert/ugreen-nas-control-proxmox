@@ -226,3 +226,16 @@ button.night-pill { cursor: pointer; font: inherit; }
 .prof-diff td { padding: 3px 12px 3px 0; vertical-align: top; }
 .prof-diff td:first-child { color: var(--unc-muted); }
 .unc-card[hidden] { display: none; }
+.excl-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px; margin-top: 10px; }
+.unc .excl-item { display: flex; width: 100%; box-sizing: border-box; min-height: 48px; justify-content: flex-start; align-items: center; gap: 10px; text-align: left; padding: 8px 12px; border: 1px solid var(--unc-border); border-radius: 8px; background: var(--unc-card-2); color: inherit; cursor: pointer; font: inherit; }
+.unc .excl-item span { display: flex; flex-direction: column; min-width: 0; flex: 1 1 auto; }
+.unc .excl-item small { color: var(--unc-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.unc .excl-item em { font-style: normal; color: var(--unc-muted); }
+.unc .excl-item.on { border-color: var(--unc-accent, #2f7cf6); background: rgba(47, 124, 246, .12); }
+.unc .excl-item.on::after { content: "ausgeschlossen"; font-size: 11px; color: var(--unc-accent, #2f7cf6); }
+.unc .excl-item > span { align-items: flex-start; text-align: left; }
+.unc .excl-item > .unc-ico { flex: none; }
+.unc .excl-item.on::after { flex: none; }
+.unc-note:empty { display: none; }
+.unc .excl-item > em { flex: none; white-space: nowrap; }
+.unc .excl-grid { grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); }

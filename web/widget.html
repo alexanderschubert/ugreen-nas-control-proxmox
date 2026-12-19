@@ -22,7 +22,7 @@ a.unc-hero, a.unc-hero *, a.unc-pill, a.unc-pill * { text-decoration: none !impo
 @media (min-width: 640px) {
   .unc.unc-dash[data-many] { grid-template-columns: minmax(0, 1fr); row-gap: 16px; align-items: start; }
   .unc.unc-dash[data-many] > [data-front] { max-width: 520px; }
-  .unc.unc-dash[data-many="wide"] > [data-front] { max-width: 680px; }
+  .unc.unc-dash[data-many="wide"] > [data-front] { max-width: 680px; } /* widget.js sets the width that gives every case of six bays or more the same height */
   .unc.unc-dash[data-many] .side { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 22px; align-items: center; }
   .unc.unc-dash[data-many] .side > [data-alert], .unc.unc-dash[data-many] .side > [data-nvme], .unc.unc-dash[data-many] .side > [data-links] { grid-column: 1 / -1; }
 }

@@ -10,6 +10,13 @@ Der Dienst regelt einen Lüfteranschluss des IT8613E nach der Kurve der Seite. E
 - **Stillstand:** Meldet der Lüfter bei mindestens 20 % acht Takte lang 0 U/min, gibt der Regler ihn an die Automatik des Chips zurück und versucht es nach 5 Minuten wieder.
 - **Rückgabe:** Der Zustand des Anschlusses vor der Übernahme liegt im Speicher und in `/run/ugreen-nas-control-proxmox.control.json`. Er wird beim Ausschalten, beim Modus „BIOS“, bei einem Fehler und beim Beenden des Dienstes zurückgeschrieben und gegengelesen. Bleibt etwas liegen (Absturz), räumt der Dienst beim nächsten Start und `ExecStopPost` der Unit auf; von Hand: `ugreen-nas-proxmox -fan-restore`.
 
+## Totband und Ruhezeit
+
+Beides ist standardmäßig aus und kommt aus dem Unraid-Plugin (MIT, `schedule.go`, `shape.go`). Die Reihenfolge je Takt: Kurve, Untergrenze, **Totband**, **Ruhezeit**, Glättung nach unten, Notfall. Ein Notfall (CPU nicht lesbar, CPU- oder Platten-Grenze erreicht) geht an beiden vorbei und läuft mit 100 %.
+
+- **Totband** (Seite „Lüfter“, 0 bis 10 %): Ein neuer Zielwert gilt erst, wenn er sich vom zuletzt übernommenen um mindestens so viele Prozent unterscheidet. 100 % hält das Totband nie zurück. Der Zustand beginnt neu, wenn der Dienst den Lüfter übernimmt oder zurückgibt.
+- **Ruhezeit** (derselbe Bereich): ein Zeitfenster am Tag (Beginn und Ende als `HH:MM`, über Mitternacht möglich, Wochentage wählbar), in dem der Lüfter höchstens mit einer eingestellten Drehzahl läuft (20 bis 90 %). Die Zeit ist die Ortszeit des Rechners; ein Fenster über Mitternacht gehört dem Tag, an dem es beginnt (23:00 bis 07:00 nur freitags: Samstag 03:00 ist ruhig, Freitag 03:00 nicht). Die Grenze liegt nie unter der Untergrenze des Dienstes (25 %) und nie unter „Niedrigste Drehzahl“. Das Fenster gilt auch, solange der Lüfter noch herunterläuft: erst die Grenze, dann der Ablauf von höchstens 2 % je Takt. Die Seite zeigt „Ruhezeit läuft: höchstens N %“, die Status-API `control.quiet` und `control.quiet_pct`.
+
 ## Einschalten
 
 Standardmäßig **aus**. Auf der Seite im Bereich „Lüfter“ den Haken „Lüftersteuerung dieses Dienstes einschalten“ setzen und bestätigen.
@@ -19,5 +26,5 @@ Modus „BIOS“ lässt die Lüfter bei der Automatik des Chips, auch bei gesetz
 
 ## Was noch fehlt
 
-Ruhezeiten, mehrere Anschlüsse, getrennte Kurven für CPU- und Gehäuselüfter und eine eigene Temperaturquelle je Gruppe (Original: `internal/fan/inputs*.go`).
+Mehrere Anschlüsse, getrennte Kurven für CPU- und Gehäuselüfter und eine eigene Temperaturquelle je Gruppe (Original: `internal/fan/inputs*.go`).
 Siehe [porting-plan.md](porting-plan.md).

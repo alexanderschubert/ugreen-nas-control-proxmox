@@ -28,7 +28,11 @@ type Config struct {
 	Limits curve.Limits  `json:"limits"`
 	// Control switches the fan controller on. Off means the chip's own automatic mode drives the fans.
 	Control bool `json:"control"`
-	LED     LED  `json:"led"`
+	// Deadband (percent, 0 is off) keeps the fan from following small changes of the target.
+	Deadband int `json:"deadband"`
+	// Quiet caps the speed in a window of the day.
+	Quiet curve.Quiet `json:"quiet"`
+	LED   LED         `json:"led"`
 	// Notify sends messages to Proxmox (a mail to root, which its notification system picks up).
 	Notify notify.Settings `json:"notify"`
 	// MQTT publishes the state to a broker, for displays and Home Assistant.
@@ -175,6 +179,7 @@ func Default() Config {
 		MQTT:   MQTT{Port: 1883, Interval: 5},
 		Mode:   "standard",
 		MinPct: 20,
+		Quiet:  curve.Quiet{From: "23:00", To: "07:00", Pct: 40},
 		Points: append([]curve.Point(nil), curve.Presets["standard"]...),
 		Limits: curve.Limits{CPU: 90, Disk: 55},
 		LED: LED{Mode: "status", Brightness: 80, Night: led.Night{From: 23, To: 7, Brightness: 10}, Shutdown: led.Shutdown{Color: "#ff8c00", Effect: "blink"}, States: led.States{ZFS: true, SMART: true, Jobs: true},
@@ -203,6 +208,12 @@ func (c Config) Validate() error {
 		return err
 	}
 	if err := c.MQTT.Validate(); err != nil {
+		return err
+	}
+	if c.Deadband < 0 || c.Deadband > 10 {
+		return errors.New("deadband must be 0..10")
+	}
+	if err := c.Quiet.Validate(); err != nil {
 		return err
 	}
 	return curve.Validate(c.Points)

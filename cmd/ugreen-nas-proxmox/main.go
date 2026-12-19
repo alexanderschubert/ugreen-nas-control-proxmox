@@ -264,7 +264,7 @@ func main() {
 						defer close(ctrlDone)
 						rl.ctrl.Run(ctx, func() control.Settings {
 							c := store.Get()
-							return control.Settings{Enabled: c.Control, Mode: c.Mode, MinPct: c.MinPct, Curve: c.Curve(), Limits: c.Limits}
+							return control.Settings{Enabled: c.Control, Mode: c.Mode, MinPct: c.MinPct, Curve: c.Curve(), Limits: c.Limits, Deadband: c.Deadband, Quiet: c.Quiet}
 						}, 2*time.Second)
 					}()
 					log.Printf("fan control available for %s (header %d); it is %s", rl.Model(), n, map[bool]string{true: "ON", false: "off"}[store.Get().Control])

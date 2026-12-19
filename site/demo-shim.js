@@ -115,6 +115,17 @@
     return out;
   }
 
+  function quietActive(q, t) {
+    var mins = function (x) { var m = /^(\d\d):(\d\d)$/.exec(x || ''); return m ? (+m[1]) * 60 + (+m[2]) : -1; };
+    var from = mins(q.from), to = mins(q.to);
+    if (!q.enabled || from < 0 || to < 0 || from === to) return false;
+    var day = (t.getDay() + 6) % 7, m = t.getHours() * 60 + t.getMinutes();
+    var on = function (d) { return !q.days || q.days.length !== 7 || q.days[d]; };
+    if (from < to) return on(day) && m >= from && m < to;
+    if (m >= from) return on(day);
+    return m < to && on((day + 6) % 7);
+  }
+
   function status() {
     return Promise.all([load('status'), state(), current(), currentConfig()]).then(function (r) {
       var s = clone(r[0]), m = r[2];
@@ -129,6 +140,8 @@
       // The LEDs of the model: one per present bay, the power LED and the network LED; none on a model without LED control.
       if (m.led === 'none') s.led = null;
       else if (s.led) s.led.looks = ledLooks(m, s.hardware, r[3]);
+      // The quiet window, as the controller reports it.
+      if (s.control && r[3].quiet && quietActive(r[3].quiet, new Date())) { s.control.quiet = true; s.control.quiet_pct = r[3].quiet.pct; }
       if (s.cpu_c != null) s.cpu_c = Math.round(wave(52, 8, 20));
       (s.fans || []).forEach(function (f) { f.rpm = Math.round(wave(1180, 80, 15)); });
       if (s.info) {

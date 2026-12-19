@@ -42,6 +42,10 @@ type Settings struct {
 	MinPct  float64
 	Curve   []curve.Point // nil for BIOS mode
 	Limits  curve.Limits
+	// Deadband holds the speed while the target moves by less than this many percent (0: off).
+	Deadband int
+	// Quiet caps the speed in a window of the day (never below the floor or the lowest speed, never for an emergency).
+	Quiet curve.Quiet
 }
 
 // Status is what the page shows.
@@ -52,7 +56,10 @@ type Status struct {
 	AppliedPct *int   `json:"applied_pct,omitempty"`
 	Reason     string `json:"reason,omitempty"`
 	Stalled    bool   `json:"stalled"`
-	Error      string `json:"error,omitempty"`
+	// Quiet says that a quiet window covers now; QuietPct is its cap.
+	Quiet    bool   `json:"quiet,omitempty"`
+	QuietPct *int   `json:"quiet_pct,omitempty"`
+	Error    string `json:"error,omitempty"`
 }
 
 // Controller drives one header.
@@ -70,6 +77,7 @@ type Controller struct {
 	saved    regstate.Saved
 	current  int // duty percent last written, -1 before the first write
 	zero     int
+	held     int // the target the deadband took last, -1 for none
 	blocked  time.Time
 	st       Status
 	lastMode string
@@ -80,7 +88,7 @@ func New(chip regstate.Regs, h sensors.Header, floor int, statePath string, in I
 	if logf == nil {
 		logf = func(string, ...any) {}
 	}
-	return &Controller{chip: chip, h: h, floor: floor, statePath: statePath, in: in, logf: logf, now: time.Now, current: -1}
+	return &Controller{chip: chip, h: h, floor: floor, statePath: statePath, in: in, logf: logf, now: time.Now, current: -1, held: -1}
 }
 
 // Status is a copy of the last tick's result.
@@ -134,6 +142,20 @@ func (c *Controller) Step(s Settings) {
 	if target > 100 {
 		target = 100
 	}
+	// After the curve: the deadband, then the cap of the quiet window. An emergency passes both untouched.
+	c.st.Quiet, c.st.QuietPct = false, nil
+	if d.Emergency {
+		c.held = -1
+	} else {
+		target, c.held = curve.Deadband(c.held, target, s.Deadband)
+		if s.Quiet.Active(c.now()) {
+			capPct := max(s.Quiet.Pct, c.floor, int(math.Ceil(s.MinPct)))
+			c.st.Quiet, c.st.QuietPct = true, ip(capPct)
+			if target > capPct {
+				target = capPct
+			}
+		}
+	}
 	applied := Smooth(c.current, target)
 	if applied != c.current {
 		if err := c.chip.Write(c.h.Duty, pctToDuty(applied)); err != nil {
@@ -181,7 +203,7 @@ func (c *Controller) takeover() error {
 	if err := regstate.Write(c.statePath, c.saved); err != nil {
 		return fmt.Errorf("cannot keep the restore file, nothing was written: %w", err)
 	}
-	c.active, c.current, c.zero = true, -1, 0
+	c.active, c.current, c.zero, c.held = true, -1, 0, -1
 	if ctrl&sensors.AutoBit != 0 {
 		if err := c.chip.Write(c.h.Ctrl, ctrl&^sensors.AutoBit); err != nil {
 			return err
@@ -211,8 +233,8 @@ func (c *Controller) releaseLocked(why string) {
 		_ = removeFile(c.statePath)
 		c.logf("fan header %d handed back (%s)", c.h.N, why)
 	}
-	c.active, c.current, c.zero = false, -1, 0
-	c.st.Active, c.st.TargetPct, c.st.AppliedPct = false, nil, nil
+	c.active, c.current, c.zero, c.held = false, -1, 0, -1
+	c.st.Active, c.st.TargetPct, c.st.AppliedPct, c.st.Quiet, c.st.QuietPct = false, nil, nil, false, nil
 	c.st.Reason = why
 	if why != "the fan stalled" {
 		c.st.Stalled = false

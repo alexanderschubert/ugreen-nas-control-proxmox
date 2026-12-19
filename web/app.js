@@ -118,6 +118,7 @@ function buildViews() {
        <article class="unc-card">${U.cardHead('Lüfterchip IT8613E', { ico: 'fan' })}<div class="unc-table-wrap"><table class="unc-table" id="t-mon"><thead><tr><th>Anschluss</th><th>U/min</th><th>Leistung</th><th>Modus</th><th>Hinweis</th></tr></thead><tbody></tbody></table></div><p class="unc-muted" id="mon-note"></p><div id="t-temps"></div></article>
        <article class="unc-card" id="c-wdt" hidden>${U.cardHead('Watchdog', { ico: 'shield' })}<div id="t-wdt"></div><p class="unc-muted" id="wdt-note"></p></article>
        <article class="unc-card" id="c-pwr" hidden>${U.cardHead('Einschalten nach Stromausfall', { ico: 'power' })}<div id="t-pwr"></div><div class="unc-form" id="pwr-set" hidden><label for="pwr-sel">Beim Start des Dienstes setzen</label><select id="pwr-sel"><option value="">nicht ändern</option><option value="on">einschalten</option><option value="off">ausgeschaltet bleiben</option><option value="last">Zustand vor dem Ausfall</option></select>${U.btn({ label: 'Übernehmen', ico: 'check', small: true, attrs: 'id="pwr-apply"' })}</div><p class="unc-muted" id="pwr-msg"></p><p class="unc-muted" id="pwr-note"></p></article>
+       <article class="unc-card" id="c-pnl" hidden>${U.cardHead('Frontpanel', { ico: 'power' })}<div id="t-pnl"></div><p class="unc-muted" id="pnl-note"></p></article>
      </section>`,
     `<section class="unc-view" data-view="fans">
        <article class="unc-card" id="fan-main">
@@ -456,6 +457,7 @@ function updateSensors(s) {
   $('mon-note').textContent = m ? (m.error || '') : 'Der Lüfterchip wird nur gelesen, wenn der Dienst mit -monitor läuft.';
   renderWatchdog(s.watchdog);
   renderPowerOn(s.power_on);
+  renderPanel(s.panel);
   const temps = (m && m.temps) || [];
   $('t-temps').innerHTML = temps.length ? '<h3>Chip-Eingänge</h3>' + temps.map((t, i) => `<div class="kv"><span>Eingang ${i + 1}</span><b>${t == null ? '–' : tDeg(t)}</b></div>`).join('') : '';
 }
@@ -478,6 +480,17 @@ function renderWatchdog(w) {
   if (w.raw) h += row('Register', `<code>${esc(w.raw)}</code>`);
   $('t-wdt').innerHTML = h;
   $('wdt-note').textContent = w.error || WDT_TEXT[w.state] || '';
+}
+
+function renderPanel(p) {
+  $('c-pnl').hidden = !p;
+  if (!p) return;
+  const st = (v) => (v == null ? 'nicht lesbar' : v ? 'gedrückt' : 'losgelassen');
+  let h = `<div class="kv"><span>Power-Taste</span><b>${st(p.power)}</b></div>`;
+  h += p.no_reset ? '<div class="kv"><span>Reset-Taste</span><b>keine</b></div>' : `<div class="kv"><span>Reset-Taste</span><b>${st(p.reset)}</b></div>`;
+  if (p.raw) h += `<div class="kv"><span>Register</span><b><code>${esc(p.raw)}</code></b></div>`;
+  $('t-pnl').innerHTML = h;
+  $('pnl-note').textContent = p.error ? p.error + ' (Der Kernel kann den Zugriff auf /dev/mem sperren.)' : 'Der Dienst liest die Tasten nur und reagiert nicht auf sie.';
 }
 
 const PWR_NAME = { on: 'einschalten', off: 'ausgeschaltet bleiben', last: 'Zustand vor dem Ausfall', unknown: 'unbekannt' };

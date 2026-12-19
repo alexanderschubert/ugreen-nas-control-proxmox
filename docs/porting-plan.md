@@ -32,7 +32,7 @@ Verglichen mit dem Unraid-Plugin (Seitenleiste „Cockpit, Lüfter, LEDs, System
 | LED-Zustände für Proxmox | ◐ | ZFS (Scrub, Resilver, Ausfall), SMART und Aufgaben (Power-LED) sind da, siehe [leds.md](leds.md); es fehlen Aktivität je Schacht und ein Zustand für Pools mit Fehlerzählern | eigene Quelle statt `disks.ini` |
 | MQTT | ◐ | Zustand an einen Broker ist da, siehe [mqtt.md](mqtt.md); es fehlen die Befehle über `cmd` (Neustart, Herunterfahren), Netzwerkraten, Speicherplatz der Pools | `internal/mqtt` |
 | Einschalten nach Stromausfall | ◐ | Anzeige und Setzen (mit Neuschreiben nach dem BIOS-Reset, nur DXP2800) sind da, siehe [power-on.md](power-on.md); es fehlen die Freigabe weiterer Modelle und die Chips außer dem IT8613E | `internal/fan/acloss*.go` |
-| Frontpanel | ○ | Tasten lesen, Power-Taste fährt herunter, Signalton | `internal/panel` |
+| Frontpanel | ◐ | Tasten lesen ist da, siehe [panel.md](panel.md); es fehlen die Power-Taste, die herunterfährt, und der Signalton | `internal/panel` |
 | Sprachen | ○ | sieben Sprachen; die Oberfläche ist nur deutsch | `web/src/features/nas/i18n` |
 | Befehlszeile | ○ | `ugreen-nas-ctl` und die Diagnose (`diag`) | `internal/nasctl` |
 | Meldungen | ◐ | Mail an root bei Lüfterstillstand und Notfall; Power-LED bei offenen Meldungen fehlt | eigene Quelle |
@@ -47,7 +47,7 @@ Jeder Punkt ein PR (oder mehrere), nach den Regeln des Repos: Schreibzugriff sta
 2. **MQTT**: der Zustand geht an den Broker (nur lesend); die Befehle über `cmd` folgen später und bleiben standardmäßig aus.
 3. **Lüfter**: Feinheiten ohne Hardware (Zeitplan, Profile, Hysterese), dann Eingangsquellen und Köpfe, dann Probe-Assistent und weitere Modelle.
 4. **Watchdog**: erst den Zustand anzeigen (da), dann füttern.
-5. **Einschalten nach Stromausfall** (da, siehe [power-on.md](power-on.md)) und **Frontpanel**.
+5. **Einschalten nach Stromausfall** (da, siehe [power-on.md](power-on.md)) und **Frontpanel** (Tasten lesen da, siehe [panel.md](panel.md)).
 6. **Sprachen** und **Befehlszeile**.
 
 Für die Übernahme gilt weiter: Der Code des Originals (MIT) kommt mit Herkunft in der Commit-Nachricht; der verifizierte Pfad des DXP2800 darf dabei nicht brechen, jeder Schritt läuft mit den Tests des Originals.

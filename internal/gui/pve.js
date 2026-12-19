@@ -43,7 +43,9 @@
         var north = Ext.ComponentQuery.query('container[region=north]')[0];
         if (!north) { return false; }
         if (north.down('#ugreenNasControlButton')) { return true; }
-        var first = north.down('button');
+        // Only a button that is drawn and visible can show where the header's buttons are: the interface also holds buttons that are never drawn.
+        var first = north.query('button').filter(function (b) { return b.rendered && b.isVisible(); })[0];
+        if (!first) { return false; }
         var owner = first ? first.ownerCt : north;
         if (!owner || !owner.insert) { return false; }
         var at = first ? owner.items.indexOf(first) : owner.items.length;
@@ -81,14 +83,23 @@
     }
 
     // The header exists once the login is done. If it takes no button within 20 seconds, the small button at the bottom left is the way in.
+    // The header button counts only once it is drawn: a button put into a part of the interface that is not drawn is taken out again.
     var tries = 0;
     var timer = setInterval(function () {
         try {
             if (typeof Ext === 'undefined' || !Ext.ComponentQuery) { return; }
             tries++;
             addStyle();
-            if (addHeaderButton()) { clearInterval(timer); return; }
-            if (tries > 40) { addCornerButton(); clearInterval(timer); }
+            var hb = Ext.ComponentQuery.query('#ugreenNasControlButton')[0];
+            if (hb && hb.rendered && hb.isVisible()) { clearInterval(timer); return; }
+            if (hb && tries > 6) { hb.destroy(); hb = null; }
+            if (!hb) { addHeaderButton(); }
+            if (tries > 40) {
+                var late = Ext.ComponentQuery.query('#ugreenNasControlButton')[0];
+                if (late && !(late.rendered && late.isVisible())) { late.destroy(); }
+                addCornerButton();
+                clearInterval(timer);
+            }
         } catch (e) {
             if (window.console) { console.warn('ugreen-nas-control-proxmox:', e); }
         }

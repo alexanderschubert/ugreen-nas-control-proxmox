@@ -11,12 +11,14 @@
     }
 
     // The symbol of the menu entry and the header button is the logo of the page (the interface's icon font does not know every
-    // Font Awesome glyph, a missing one shows as a filled square). It is loaded from the page's own address.
+    // Font Awesome glyph, a missing one shows as a filled square). Proxmox VE only lets a page load images from its own address and from data: URLs,
+    // so the logo is part of this block as a data: URL (put in by ugreen-nas-proxmox) and not loaded from port 8444.
+    var LOGO = '__UGREEN_LOGO_DATA_URL__';
     function addStyle() {
         if (document.getElementById('ugreen-nas-control-style')) { return; }
         var st = document.createElement('style');
         st.id = 'ugreen-nas-control-style';
-        st.textContent = '.ugreen-nas-icon{background:url(' + src() + 'logo.svg) no-repeat center / 15px 15px !important;}' +
+        st.textContent = '.ugreen-nas-icon{background:url("' + LOGO + '") no-repeat center / 15px 15px !important;}' +
             '.ugreen-nas-icon:before{content:none !important;}';
         document.head.appendChild(st);
     }

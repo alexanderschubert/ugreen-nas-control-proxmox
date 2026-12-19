@@ -1,18 +1,30 @@
 // The service page without a service: answers the page's api/ calls from the files next to it (made by scripts/build-site.sh from the
 // demo mode of the service) and keeps what the visitor changes in memory only. Nothing is sent anywhere.
-// ?product=pbs|pve picks the Proxmox product the page shows (default pbs).
+// ?product=pbs|pve picks the Proxmox product the page shows (default pbs), ?model=<id> the UGREEN model (default dxp2800); the page can
+// change both itself (api/demo/model), like the demo mode of the service does.
 (function () {
   'use strict';
   var params = new URLSearchParams(location.search);
-  var product = params.get('product') === 'pve' ? 'pve' : 'pbs';
   var realFetch = window.fetch.bind(window);
   var files = {};
   var started = Date.now();
+  var product = 'pbs', model = 'dxp2800';
   var cfg = null, upd = null, timers = [];
-  // The page reloads once after an update; what the visitor changed survives that (and only that: the tab's session).
-  var KEY = 'unc-demo-' + product;
-  try { var kept = JSON.parse(sessionStorage.getItem(KEY) || '{}'); cfg = kept.cfg || null; upd = kept.upd || null; } catch (e) {}
-  function keep() { try { sessionStorage.setItem(KEY, JSON.stringify({ cfg: cfg, upd: upd })); } catch (e) {} }
+  // The page reloads once after an update, and a visitor reloads the page: what was chosen and changed survives that (and only that:
+  // the tab's session).
+  var KEY = 'unc-demo';
+  try {
+    var kept = JSON.parse(sessionStorage.getItem(KEY) || '{}');
+    cfg = kept.cfg || null; upd = kept.upd || null; product = kept.product || product; model = kept.model || model;
+  } catch (e) {}
+  if (params.get('product') === 'pve' || params.get('product') === 'pbs') product = params.get('product');
+  if (params.get('model')) model = params.get('model');
+  // The address says where to start; a reload then keeps what the visitor chose since.
+  if (params.has('product') || params.has('model')) {
+    params.delete('product'); params.delete('model');
+    try { window.history.replaceState(null, '', location.pathname + (params.toString() ? '?' + params : '') + location.hash); } catch (e) {}
+  }
+  function keep() { try { sessionStorage.setItem(KEY, JSON.stringify({ cfg: cfg, upd: upd, product: product, model: model })); } catch (e) {} }
   if (upd && upd.busy) { upd.busy = ''; upd.done = 0; upd.total = 0; upd.target = ''; }
 
   function load(name) {
@@ -23,15 +35,50 @@
   function reply(body, code) {
     return new Response(JSON.stringify(body), { status: code || 200, headers: { 'Content-Type': 'application/json' } });
   }
-  function swap(s) { return typeof s === 'string' ? s.replace(/pbs/g, product) : s; }
+  function swap(s) { return typeof s === 'string' ? s.replace(/pbs|pve/g, product) : s; }
   function wave(base, amp, period) { return base + amp * Math.sin((Date.now() - started) / 1000 / period); }
 
+  function current() {
+    return load('demo-models').then(function (all) {
+      return all.find(function (m) { return m.id === model; }) || all.find(function (m) { return m.id === 'dxp2800'; });
+    });
+  }
+
+  // The sample hardware of the model with the details the pages show, as internal/server/demo.go does.
+  function hardware(m) {
+    var hw = clone(m.hardware);
+    hw.cpu = m.cpu || '';
+    hw.cpu_chip = 'coretemp'; hw.board_c = 29; hw.gpu_c = 51; hw.gpu_chip = 'i915';
+    hw.bays = hw.bays || []; hw.net = hw.net || []; hw.nvme = hw.nvme || []; hw.memory = hw.memory || [];
+    hw.bays.forEach(function (b) {
+      if (b.present) { b.ata_port = b.bay; b.serial = 'ZW6' + (24 + b.bay) + 'X9Y'; }
+    });
+    hw.net.forEach(function (p) {
+      if (p.link) { p.temp_c = 67; p.temps = [{ label: 'PHY', c: 67 }, { label: 'MAC', c: 66 }]; }
+    });
+    hw.nvme.forEach(function (n) {
+      if (n.temp != null) n.readings = [{ label: 'Composite', c: n.temp }];
+    });
+    return hw;
+  }
+
   function status() {
-    return Promise.all([load('status'), state()]).then(function (r) {
-      var s = clone(r[0]);
+    return Promise.all([load('status'), state(), current()]).then(function (r) {
+      var s = clone(r[0]), m = r[2];
       s.time = new Date().toISOString();
       s.platform = product;
       s.version = upd.version;
+      s.model = m.dmi;
+      s.hardware = hardware(m);
+      s.disks = s.hardware.bays.filter(function (b) { return b.present; }).map(function (b) {
+        return { dev: b.device, model: b.model, serial: b.serial, size: (b.size_bytes / Math.pow(2, 40)).toFixed(1) + 'T', size_bytes: b.size_bytes, hdd: b.hdd, temp_c: b.temp, standby: b.standby };
+      });
+      // The LEDs of the model: one per present bay, the power LED and the network LED; none on a model without LED control.
+      if (m.led === 'none') s.led = null;
+      else if (s.led) {
+        s.led.looks = { power: '#ffffff static', netdev: '#2f7fd1 static' };
+        if (m.led === 'bays') s.hardware.bays.forEach(function (b) { if (b.present) s.led.looks['disk' + b.bay] = (b.standby ? '#e0a000' : '#2e9d4f') + ' static'; });
+      }
       if (s.cpu_c != null) s.cpu_c = Math.round(wave(52, 8, 20));
       (s.fans || []).forEach(function (f) { f.rpm = Math.round(wave(1180, 80, 15)); });
       if (s.info) {
@@ -57,11 +104,11 @@
     return load('update').then(function (u) {
       if (!upd) {
         upd = clone(u);
-        upd.flavor = product;
-        ['stable', 'next'].forEach(function (k) { if (upd[k]) { upd[k].tag = swap(upd[k].tag); upd[k].name = swap(upd[k].name); } });
+        ['stable', 'next'].forEach(function (k) { if (upd[k]) { upd[k].name = swap(upd[k].name); if (upd[k].tag !== 'next-channel') upd[k].tag = swap(upd[k].tag); } });
         upd.checked_at = Math.floor(Date.now() / 1000);
         recompute();
       }
+      upd.flavor = product;
       return upd;
     });
   }
@@ -81,16 +128,36 @@
     }, 3200 + 1200 * steps.length));
   }
 
+  function choices() {
+    return load('demo-models').then(function (all) {
+      return {
+        models: all.map(function (m) { return { id: m.id, name: m.name, series: m.series, status: m.status }; }),
+        model: model, platform: product
+      };
+    });
+  }
+
   function route(method, path, body) {
     var q = path.split('?'), name = q[0].replace(/^\/?api\//, '');
     if (method === 'GET') {
-      if (name === 'status') return status().then(reply);
+      if (name === 'status') return status().then(function (s) { return reply(s); });
       if (name === 'config') return (cfg ? Promise.resolve(cfg) : load('config').then(function (c) { cfg = clone(c); return cfg; })).then(function (c) { return reply(c); });
-      if (name === 'history') return history(new URLSearchParams(q[1] || '').get('range')).then(reply);
+      if (name === 'history') return history(new URLSearchParams(q[1] || '').get('range')).then(function (h) { return reply(h); });
       if (name === 'update') return state().then(function (u) { return reply(u); });
+      if (name === 'demo/models') return choices().then(function (c) { return reply(c); });
     } else {
       if (name === 'config') { cfg = body; keep(); return Promise.resolve(reply(cfg)); }
       if (name === 'led/identify' || name === 'led/shutdown-test' || name === 'notify/test') return Promise.resolve(reply({ ok: true }));
+      if (name === 'demo/model') {
+        return load('demo-models').then(function (all) {
+          if (body.model && !all.some(function (m) { return m.id === body.model; })) return reply({ error: 'unknown model "' + body.model + '"' }, 400);
+          if (body.platform && body.platform !== 'pbs' && body.platform !== 'pve') return reply({ error: 'product must be pbs or pve' }, 400);
+          if (body.model) model = body.model;
+          if (body.platform && body.platform !== product) { product = body.platform; upd = null; }
+          keep();
+          return choices().then(function (c) { return reply(c); });
+        });
+      }
       if (name === 'update') {
         return state().then(function () {
           if (body.action === 'switch' && !upd.busy) install(body.channel);

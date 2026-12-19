@@ -161,6 +161,9 @@ function buildViews() {
          <div class="safe-row"><span class="safe-ico">${ico('chip')}</span><div class="safe-info"><strong>CPU</strong><small class="unc-muted" id="safe-cpu-now"></small><span id="safe-cpu-bar"></span></div>${range('limcpu', 70, 100, 90, '°C')}</div>
          <div class="safe-row"><span class="safe-ico">${ico('drives')}</span><div class="safe-info"><strong>Festplatten</strong><small class="unc-muted" id="safe-disk-now"></small><span id="safe-disk-bar"></span></div>${range('limdisk', 40, 65, 55, '°C')}</div>
          <p class="unc-note">Eine CPU-Temperatur, die nicht gelesen werden kann, setzt ebenfalls alle Lüfter auf 100 %.</p></article>
+       <article class="unc-card">${U.cardHead('NVMe-Abzug', { ico: 'm2' })}
+         <p class="unc-muted">NVMe-Laufwerke laufen wärmer als Festplatten, darum zählen sie um diesen Betrag kühler.</p>
+         <div class="nv-row"><div class="nv-calc" id="nv-calc"></div>${range('nvoff', 0, 30, 15, '°C')}</div></article>
        <article class="unc-card">${U.cardHead('Laufwerke ausschließen', { ico: 'drives' })}
          <p class="unc-muted">Angehakte Laufwerke zählen weder für die Gehäuselüfter noch für die Notfall-Grenzen, zum Beispiel eine externe SSD, die von sich aus warm läuft. Ihre Temperatur wird weiter angezeigt.</p>
          <div class="excl-grid" id="excl-list"></div></article>
@@ -467,6 +470,7 @@ function updateSensors(s) {
   renderPowerOn(s.power_on);
   syncStallNotify();
   renderExclude(s.disks || []);
+  renderNvme(s.disks || [], (s.hardware && s.hardware.nvme) || []);
   renderPanel(s.panel);
   const temps = (m && m.temps) || [];
   $('t-temps').innerHTML = temps.length ? '<h3>Chip-Eingänge</h3>' + temps.map((t, i) => `<div class="kv"><span>Eingang ${i + 1}</span><b>${t == null ? '–' : tDeg(t)}</b></div>`).join('') : '';
@@ -510,6 +514,18 @@ function syncStallNotify() {
   const n = status.config.notify || {}, sw = $('st-notify');
   if (document.activeElement !== sw) sw.checked = !!n.enabled && n.stall !== false;
   $('st-notify-hint').textContent = n.enabled && n.stall !== false ? 'Ein angesteuerter Lüfter meldet 16 Sekunden lang 0 U/min. Höchstens eine Meldung alle 10 Minuten.' : 'Aus. Die Meldungen an Proxmox sind unter Einstellungen einzurichten und zu testen.';
+}
+
+// nvme 45 °C − offset 15 °C = 30 °C for the case curve: the hottest counted NVMe and what it contributes next to the hottest hard disk.
+function renderNvme(disks, hwNvme) {
+  const off = cfg.nvme_offset == null ? 15 : cfg.nvme_offset, ex = exclList();
+  const hot = (list) => list.filter((d) => d.temp_c != null && !ex.includes(diskKey(d))).reduce((m, d) => Math.max(m, d.temp_c), -Infinity);
+  const fromDisks = disks.filter((d) => /^nvme/.test(d.dev)).map((d) => ({ ...d, dev: d.dev }));
+  const nv = hot(fromDisks.length ? fromDisks : hwNvme.map((n) => ({ dev: n.id, temp_c: n.temp }))), hd = hot(disks.filter((d) => !/^nvme/.test(d.dev)));
+  const box = $('nv-calc');
+  if (!isFinite(nv)) { box.innerHTML = '<span class="unc-muted">Keine NVMe-SSD mit Temperatur.</span>'; return; }
+  const eff = nv - off, drives = eff > hd;
+  box.innerHTML = `<span><small>nvme</small><b>${tDeg(nv)}</b></span><i>−</i><span><small>NVMe-Abzug</small><b>${tDeg(off)}</b></span><i>=</i><span><small>Gehäusekurve</small><b class="unc-t-hot">${tDeg(eff)}</b></span>${drives ? '<em>steuert Gehäuselüfter</em>' : ''}`;
 }
 
 const exclList = () => { cfg.exclude_disks = cfg.exclude_disks || []; return cfg.exclude_disks; };
@@ -608,7 +624,7 @@ function buildFanForm() {
   $('q-on').checked = !!q.enabled; $('q-from').value = q.from || '23:00'; $('q-to').value = q.to || '07:00';
   document.querySelectorAll('[data-qday]').forEach((b) => b.setAttribute('aria-pressed', String(days()[+b.dataset.qday])));
   $('q-box').style.opacity = q.enabled ? '' : '.55';
-  for (const [id, set, val] of [['deadband', (v) => { cfg.deadband = v; }, cfg.deadband], ['qpct', (v) => { qc().pct = v; }, q.pct || 40]]) { const r = $(id); r.value = val; bindRange(r, 'fan', set); }
+  for (const [id, set, val] of [['deadband', (v) => { cfg.deadband = v; }, cfg.deadband], ['nvoff', (v) => { cfg.nvme_offset = v; renderNvme(status.disks || [], (status.hardware && status.hardware.nvme) || []); }, cfg.nvme_offset == null ? 15 : cfg.nvme_offset], ['qpct', (v) => { qc().pct = v; }, q.pct || 40]]) { const r = $(id); r.value = val; bindRange(r, 'fan', set); }
   $('q-on').onchange = (e) => { qc().enabled = e.target.checked; $('q-box').style.opacity = e.target.checked ? '' : '.55'; setDirty(); };
   $('q-from').onchange = (e) => { qc().from = e.target.value; setDirty(); };
   $('q-to').onchange = (e) => { qc().to = e.target.value; setDirty(); };

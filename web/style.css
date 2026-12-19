@@ -239,3 +239,12 @@ button.night-pill { cursor: pointer; font: inherit; }
 .unc-note:empty { display: none; }
 .unc .excl-item > em { flex: none; white-space: nowrap; }
 .unc .excl-grid { grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); }
+.nv-row { display: flex; align-items: center; gap: 24px; flex-wrap: wrap; }
+.nv-row .ctl-row { flex: 1 1 260px; }
+.nv-calc { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.nv-calc span { display: flex; flex-direction: column; }
+.nv-calc small { color: var(--unc-muted); font-size: 11px; }
+.nv-calc b { font-size: 18px; }
+.nv-calc i { font-style: normal; color: var(--unc-muted); }
+.nv-calc em { font-style: normal; font-size: 12px; color: var(--unc-accent); border: 1px solid var(--unc-accent); border-radius: 99px; padding: 2px 10px; }
+.nv-calc .unc-t-hot { color: var(--unc-accent); }

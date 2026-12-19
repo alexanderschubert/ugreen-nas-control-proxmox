@@ -33,6 +33,9 @@ type Config struct {
 	// ExcludeDisks are drives (Disk.Key) that count neither for the fans nor for the emergency limit, for example an
 	// external SSD that runs warm by itself.
 	ExcludeDisks []string `json:"exclude_disks"`
+	// NVMeOffset (degrees, 0..30) is subtracted from an NVMe SSD's temperature before it counts for the fans and the disk
+	// limit: an SSD runs warmer than a hard disk.
+	NVMeOffset int `json:"nvme_offset"`
 	// Quiet caps the speed in a window of the day.
 	Quiet curve.Quiet `json:"quiet"`
 	// PowerOn is what the box does after a power loss: "" leaves the board alone, otherwise on, off or last. The BIOS
@@ -181,13 +184,14 @@ func (c Config) LEDSettings() led.Settings {
 // Default is standard mode with the safety limits of the main project's UI.
 func Default() Config {
 	return Config{
-		Notify: notify.Settings{Stall: true, Emergency: true},
-		MQTT:   MQTT{Port: 1883, Interval: 5},
-		Mode:   "standard",
-		MinPct: 20,
-		Quiet:  curve.Quiet{From: "23:00", To: "07:00", Pct: 40},
-		Points: append([]curve.Point(nil), curve.Presets["standard"]...),
-		Limits: curve.Limits{CPU: 90, Disk: 55},
+		Notify:     notify.Settings{Stall: true, Emergency: true},
+		NVMeOffset: 15,
+		MQTT:       MQTT{Port: 1883, Interval: 5},
+		Mode:       "standard",
+		MinPct:     20,
+		Quiet:      curve.Quiet{From: "23:00", To: "07:00", Pct: 40},
+		Points:     append([]curve.Point(nil), curve.Presets["standard"]...),
+		Limits:     curve.Limits{CPU: 90, Disk: 55},
 		LED: LED{Mode: "status", Brightness: 80, Night: led.Night{From: 23, To: 7, Brightness: 10}, Shutdown: led.Shutdown{Color: "#ff8c00", Effect: "blink"}, States: led.States{ZFS: true, SMART: true, Jobs: true},
 			Manual: map[string]led.ManualLook{
 				"power": {Color: "#ffffff", Effect: "static"}, "netdev": {Color: "#2f7fd1", Effect: "static"},
@@ -221,6 +225,9 @@ func (c Config) Validate() error {
 	}
 	if err := c.Quiet.Validate(); err != nil {
 		return err
+	}
+	if c.NVMeOffset < 0 || c.NVMeOffset > 30 {
+		return errors.New("nvme_offset must be 0..30")
 	}
 	if len(c.ExcludeDisks) > 64 {
 		return errors.New("exclude_disks: at most 64 drives")

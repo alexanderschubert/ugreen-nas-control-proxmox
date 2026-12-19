@@ -52,15 +52,16 @@ func (d *diskCache) Get() []sensors.Disk {
 type liveInputs struct {
 	r     sensors.Reader
 	disks *diskCache
-	skip  func() []string // drives the settings leave out
+	skip  func() ([]string, int) // drives the settings leave out, and the NVMe offset
 }
 
 func (l liveInputs) CPU() *float64 { return l.r.CPUTemp() }
 
 func (l liveInputs) DiskMax() *float64 {
 	var skip []string
+	var off int
 	if l.skip != nil {
-		skip = l.skip()
+		skip, off = l.skip()
 	}
-	return sensors.HottestDisk(l.disks.Get(), skip)
+	return sensors.HottestDisk(l.disks.Get(), skip, off)
 }

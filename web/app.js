@@ -216,7 +216,7 @@ function buildViews() {
        <article class="unc-card">${U.cardHead('Statusanzeige', { ico: 'bulb' })}
          <p class="unc-muted">Im Statusmodus zeigt die LED eines Schachts:</p>
          <div class="legend" id="bay-legend"></div>
-         <p class="unc-muted">Warnschwellen: gelb ab ${tDeg(45)}, rot ab der Platten-Grenze (<span id="bay-limit">55</span>, unter Lüfter einstellbar). Optionen wie SMART-Warnungen oder Blinken bei Plattenaktivität gibt es noch nicht.</p></article>
+         <p class="unc-muted">Warnschwellen: gelb ab ${tDeg(45)}, rot ab der Platten-Grenze (<span id="bay-limit">55</span>, unter Lüfter einstellbar). Ein Blinken bei Plattenaktivität gibt es noch nicht. Die einzelnen Zustände lassen sich auf der LED-Übersicht abschalten.</p></article>
      </section>`,
     `<section class="unc-view" data-view="ledsys">
          <article class="unc-card">${U.cardHead('Herunterfahren und Neustart', { ico: 'power' })}
@@ -226,7 +226,7 @@ function buildViews() {
            <div class="led-row"><span class="led-name">Darstellung</span><select id="sd-effect" aria-label="Darstellung des Signals"><option value="blink">Blinken</option><option value="breath">Atmen</option></select></div>
            <div class="ctl-row">${U.btn({ label: 'Testen (6 Sekunden)', ico: 'bulb', attrs: 'id="sd-test"' })}${U.btn({ label: 'Speichern', ico: 'check', tone: 'primary', attrs: 'id="save-sd"' })}<span id="msg-sd" role="status"></span></div></article>
        <article class="unc-card">${U.cardHead('Benachrichtigungen', { ico: 'bell' })}
-         <p class="unc-muted">Die Power-LED soll bei offenen Meldungen von Proxmox blinken. Das gibt es noch nicht.</p></article>
+         <p class="unc-muted">Die Power-LED zeigt schon laufende und fehlgeschlagene Aufträge (Zustände von Proxmox auf der LED-Übersicht). Ein Blinken bei offenen Meldungen von Proxmox gibt es noch nicht.</p></article>
      </section>`,
     `<section class="unc-view" data-view="night">
        <article class="unc-card">${U.cardHead('Nachtmodus', { ico: 'clock' })}

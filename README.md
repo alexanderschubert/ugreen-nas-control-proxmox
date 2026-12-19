@@ -68,7 +68,7 @@ systemctl restart ugreen-nas-control-proxmox
 
 Reload the web interface (Ctrl+F5): "UGREEN NAS Control" is in the tree, the header and the dashboard. The service serves HTTPS on port 8444 with the server's certificate. `ugreen-nas-proxmox -gui-remove` takes everything out again.
 
-**Proxmox VE** (the service runs on a DXP2800; the entry in the web interface is a header button, not confirmed yet):
+**Proxmox VE** (the service runs on a DXP2800; the entry in the web interface is a header button, seen on VE 9.3.1):
 
 ```bash
 apt install ./ugreen-nas-control-pve_<version>_amd64.deb

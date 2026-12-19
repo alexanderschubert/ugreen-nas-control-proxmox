@@ -11,7 +11,7 @@ pbs) product="Proxmox Backup Server"; dep=proxmox-backup-server; other=pve
 	hint="Start: systemctl enable --now ugreen-nas-control-proxmox, then ugreen-nas-proxmox -gui-install (entry in the web interface) and systemctl restart ugreen-nas-control-proxmox" ;;
 pve) product="Proxmox VE"; dep=pve-manager; other=pbs
 	args='-listen 0.0.0.0:8444 -config /etc/ugreen-nas-control/config.json -monitor -tls-cert /etc/pve/local/pve-ssl.pem -tls-key /etc/pve/local/pve-ssl.key -auth pve'
-	hint="Start: systemctl enable --now ugreen-nas-control-proxmox; the page is on https://<host>:8444 with the Proxmox login (no entry in the web interface yet)" ;;
+	hint="Start: systemctl enable --now ugreen-nas-control-proxmox; the page is on https://<host>:8444 with the Proxmox login; ugreen-nas-proxmox -gui-install adds a button to the web interface header, then systemctl restart ugreen-nas-control-proxmox" ;;
 *) echo "flavor must be pbs or pve"; exit 2 ;;
 esac
 pkg=ugreen-nas-control-$flavor

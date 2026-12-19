@@ -22,6 +22,7 @@ import (
 	"github.com/ugreen-nas-control/ugreen-nas-control-proxmox/internal/history"
 	"github.com/ugreen-nas-control/ugreen-nas-control-proxmox/internal/hw"
 	"github.com/ugreen-nas-control/ugreen-nas-control-proxmox/internal/led"
+	"github.com/ugreen-nas-control/ugreen-nas-control-proxmox/internal/mqtt"
 	"github.com/ugreen-nas-control/ugreen-nas-control-proxmox/internal/notify"
 	"github.com/ugreen-nas-control/ugreen-nas-control-proxmox/internal/regstate"
 	"github.com/ugreen-nas-control/ugreen-nas-control-proxmox/internal/sensors"
@@ -57,6 +58,7 @@ type real struct {
 	probe sensors.Probe
 	chip  *sensors.Chip
 	disks *diskCache
+	extra *poolJobCache // ZFS pools and Proxmox tasks, for the LEDs and MQTT
 	ctrl  *control.Controller
 	leds  *led.Manager
 	mem   []sensors.Dimm
@@ -222,6 +224,7 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP)
 	defer stop()
 	var src server.Source
+	var extra *poolJobCache // nil in the demo
 	var ctrlDone chan struct{}
 	var ledShutdown func() // signals a shutdown on the power LED, when the LED control is there
 	var demoState *server.DemoState
@@ -239,6 +242,9 @@ func main() {
 		}
 		rl := real{Reader: r, probe: pr, disks: &diskCache{r: r}, mem: r.Memory()}
 		rl.disks.Start(ctx, 15*time.Second)
+		rl.extra = &poolJobCache{platform: r.Platform(), run: runTool}
+		rl.extra.Start(ctx, 30*time.Second)
+		extra = rl.extra
 		if *monitor && !*once { // a probe run never takes the fan over
 			chip, _, err := openChip()
 			if err != nil {
@@ -332,7 +338,15 @@ func main() {
 			}
 		}()
 	}
-	srv := &http.Server{Addr: *listen, Handler: server.Handler(src, store, web.Files, server.Options{Demo: *demo, DemoState: demoState, AllowedHosts: hosts, Auth: authCfg, History: rec, Version: version, Updater: upd, Notify: notifyFn})}
+	var pub *mqtt.Publisher
+	if !*demo && !*once {
+		pub = &mqtt.Publisher{
+			Get:   func() (bool, mqtt.Settings) { m := store.Get().MQTT; return m.Enabled, m.Settings() },
+			State: func() any { return buildMQTTState(src, store.Get(), version, extra, time.Now()) },
+		}
+		go pub.Run(ctx)
+	}
+	srv := &http.Server{Addr: *listen, Handler: server.Handler(src, store, web.Files, server.Options{Demo: *demo, DemoState: demoState, MQTT: pub, AllowedHosts: hosts, Auth: authCfg, History: rec, Version: version, Updater: upd, Notify: notifyFn})}
 	go func() {
 		<-ctx.Done()
 		sh, cancel := context.WithTimeout(context.Background(), 3*time.Second)
@@ -474,9 +488,7 @@ func startLEDs(ctx context.Context, r sensors.Reader, rl real, names []string, s
 	}
 	idxFirst := led.IdxFirstFor(r.Model(), r.SystemVersion())
 	mgr := led.NewManager(led.NewController(bus, idxFirst), names, func() (func(), error) { return hw.Lock(ledLockPath) })
-	extra := &poolJobCache{platform: r.Platform(), run: runTool}
-	extra.Start(ctx, 30*time.Second)
-	in := ledInputs{r: r, disks: rl.disks, extra: extra, n: 2}
+	in := ledInputs{r: r, disks: rl.disks, extra: rl.extra, n: 2}
 	go func() {
 		// the bus stays open until the process ends: the shutdown signal is written after this loop
 		t := time.NewTicker(3 * time.Second)

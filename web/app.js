@@ -25,7 +25,7 @@ const LED_DEFAULT = { power: '#ffffff', netdev: '#2f7fd1', disk1: '#2e9d4f', dis
 const PLATFORMS = { pbs: ['PBS', 'Proxmox Backup Server', 'PBS'], pve: ['PVE', 'Proxmox Virtual Environment', 'PVE'], proxmox: ['Proxmox', 'Proxmox VE und Backup Server', 'PX'] };
 
 let status = null, cfg = null, view = 'overview';
-const dirty = { fan: false, led: false, notify: false };
+const dirty = { fan: false, led: false, notify: false, mqtt: false };
 const built = {};
 
 const shortCpu = (n) => String(n || '').replace(/\((R|TM)\)/gi, '').replace(/\bCPU\b/g, '').replace(/@\s*[\d.]+\s*GHz/i, '').replace(/\s+/g, ' ').trim();
@@ -225,6 +225,21 @@ function buildViews() {
          ${U.switchRow({ id: 'nt-stall', title: 'Wenn ein Lüfter steht', hint: 'Ein angesteuerter Lüfter meldet 0 U/min. Höchstens eine Meldung alle 10 Minuten.' })}
          ${U.switchRow({ id: 'nt-emg', title: 'Wenn eine Notfall-Grenze erreicht ist', hint: 'Die Lüfter laufen mit voller Drehzahl, weil die CPU oder eine Platte die Grenze erreicht hat oder die CPU-Temperatur nicht lesbar ist.' })}
          <div class="ctl-row">${U.btn({ label: 'Testnachricht senden', ico: 'bell', attrs: 'id="nt-test"' })}${U.btn({ label: 'Speichern', ico: 'check', tone: 'primary', attrs: 'id="nt-save"' })}<span id="msg-nt" role="status"></span></div></article>
+       <article class="unc-card">${U.cardHead('MQTT', { ico: 'bell' })}
+         <p class="unc-muted">Schickt den Zustand des NAS an einen MQTT-Broker, zum Beispiel für Home Assistant oder eine Anzeige. Der Dienst liest nur: Er schreibt nichts an die Hardware und nimmt keine Befehle an. Der Broker bekommt Modell, Temperaturen, Lüfter, Schächte (mit SMART und ZFS), SSDs, Netzwerk, Aufträge und Warnungen unter <code>ugreen-nas/&lt;Name&gt;/state</code>, alle paar Sekunden, und unter <code>availability</code> ob der Dienst läuft.</p>
+         ${U.switchRow({ id: 'mq-on', title: 'Zustand an einen MQTT-Broker senden', hint: '' })}
+         <div class="unc-form" id="mq-form">
+           <label for="mq-host">Broker</label><input id="mq-host" type="text" autocomplete="off" placeholder="mqtt.lan oder 192.168.1.10" maxlength="253">
+           <label for="mq-port">Port</label><input id="mq-port" type="number" min="1" max="65535">
+           <label for="mq-user">Benutzer</label><input id="mq-user" type="text" autocomplete="off" maxlength="255">
+           <label for="mq-pass">Passwort</label><input id="mq-pass" type="password" autocomplete="new-password" maxlength="255">
+           <label for="mq-name">Name in den Themen</label><input id="mq-name" type="text" autocomplete="off" maxlength="40" placeholder="Rechnername">
+           <label for="mq-int">Abstand (Sekunden)</label><input id="mq-int" type="number" min="2" max="60">
+         </div>
+         ${U.switchRow({ id: 'mq-tls', title: 'Verschlüsselt verbinden (TLS)', hint: 'Prüft das Zertifikat des Brokers und seinen Namen gegen die CA-Zertifikate dieses Rechners. Ein selbst signiertes Zertifikat wird abgelehnt.' })}
+         <p class="unc-note" id="mq-pass-note" hidden>Ein Passwort ist gespeichert. Das Feld leer lassen, um es zu behalten; das Passwort wird nie wieder angezeigt und liegt in der Datei <code>/etc/ugreen-nas-control/config.json</code>.</p>
+         <p class="unc-note" id="mq-state" role="status"></p>
+         <div class="ctl-row">${U.btn({ label: 'Verbindung testen', ico: 'check', attrs: 'id="mq-test"' })}${U.btn({ label: 'Speichern', ico: 'check', tone: 'primary', attrs: 'id="mq-save"' })}<span id="msg-mq" role="status"></span></div></article>
        <article class="unc-card">${U.cardHead('Oberfläche', { ico: 'gear' })}
          <div class="unc-form">
            <label for="set-theme">Farbschema</label>
@@ -559,6 +574,29 @@ function buildNotifyForm() {
   for (const id of ['nt-stall', 'nt-emg']) $(id).closest('.unc-switch-row').style.opacity = n.enabled ? '' : '.55';
 }
 
+// MQTT: the broker settings, saved with their own button; the password is never sent back by the service
+const mqttCfg = () => { const m = cfg.mqtt = cfg.mqtt || {}; m.port = m.port || 1883; m.interval = m.interval || 5; return m; };
+function buildMqttForm() {
+  const m = mqttCfg();
+  $('mq-on').checked = !!m.enabled; $('mq-tls').checked = !!m.tls;
+  $('mq-host').value = m.host || ''; $('mq-port').value = m.port; $('mq-user').value = m.user || ''; $('mq-name').value = m.name || ''; $('mq-int').value = m.interval;
+  $('mq-pass').value = '';
+  $('mq-pass').placeholder = m.pass_set ? 'unverändert' : '';
+  $('mq-pass-note').hidden = !m.pass_set;
+}
+const MQTT_STATE = { off: 'Aus', connecting: 'Verbindet …', connected: 'Verbunden', failed: 'Nicht verbunden' };
+function updateMqttState(s) {
+  const el = $('mq-state');
+  if (!s.mqtt) { el.textContent = s.demo ? 'In der Demo läuft kein Veröffentlicher.' : ''; return; }
+  el.textContent = 'Stand: ' + (MQTT_STATE[s.mqtt.state] || s.mqtt.state) + (s.mqtt.reason ? ': ' + s.mqtt.reason : '');
+}
+function readMqttForm() {
+  const m = mqttCfg();
+  m.enabled = $('mq-on').checked; m.tls = $('mq-tls').checked; m.host = $('mq-host').value.trim(); m.port = Number($('mq-port').value) || 0;
+  m.user = $('mq-user').value; m.name = $('mq-name').value.trim(); m.interval = Number($('mq-int').value) || 0;
+  return m;
+}
+
 function buildLedForm() {
   const l = cfg.led, manual = l.mode === 'manual';
   $('led-mode').value = l.mode;
@@ -641,6 +679,7 @@ function updateLeds(s) {
   const now = $('led-speed-now'), mbit = linkSpeed();
   now.hidden = !speedCfg().enabled;
   now.textContent = mbit ? `Aktuelle Verbindung: ${speedName(mbit)}.` : 'Die Verbindungsgeschwindigkeit ist gerade nicht lesbar.';
+  if (!dirty.mqtt && built.mqtt !== JSON.stringify(cfg.mqtt)) { built.mqtt = JSON.stringify(cfg.mqtt); buildMqttForm(); }
   if (!dirty.notify && built.notify !== JSON.stringify(cfg.notify)) { built.notify = JSON.stringify(cfg.notify); buildNotifyForm(); }
   if (!dirty.led && built.led !== JSON.stringify(cfg.led)) { built.led = JSON.stringify(cfg.led); buildLedForm(); }
   else paintPreview();
@@ -1151,6 +1190,19 @@ function bindEvents() {
     msg.textContent = r.ok ? 'Die Mail an root wurde an Postfix übergeben. Ob sie ankommt, siehst du bei deinem Ziel unter Benachrichtigungen in Proxmox.' : (await r.json()).error || 'Fehler';
   };
   $('save-sd').onclick = saveLed('msg-sd');
+  for (const id of ['mq-on', 'mq-tls', 'mq-host', 'mq-port', 'mq-user', 'mq-pass', 'mq-name', 'mq-int']) $(id).addEventListener('input', () => { dirty.mqtt = true; });
+  $('mq-save').onclick = async () => {
+    const m = readMqttForm(); m.pass = $('mq-pass').value; // empty: the service keeps the stored one
+    const r = await post(cfg);
+    if (r.ok) { cfg = r.body; dirty.mqtt = false; built.mqtt = ''; $('msg-mq').textContent = 'Gespeichert'; } else { m.pass = ''; $('msg-mq').textContent = r.body.error; }
+  };
+  $('mq-test').onclick = async () => {
+    const m = readMqttForm(), msg = $('msg-mq');
+    msg.textContent = 'Verbindet …';
+    const r = await fetch('api/mqtt/test', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...m, pass: $('mq-pass').value, enabled: true, pass_set: undefined }) });
+    const j = await r.json().catch(() => ({}));
+    msg.textContent = r.ok ? 'Der Broker hat die Verbindung angenommen.' : j.error || 'Fehler';
+  };
 }
 
 // ---------- poll ----------
@@ -1200,8 +1252,9 @@ async function poll() {
     $('demo').hidden = !s.demo;
     if (s.demo) buildDemoPicker();
     if (!cfg) cfg = s.config;
-    if (!dirty.fan && !dirty.led && !dirty.notify) cfg = s.config;
+    if (!dirty.fan && !dirty.led && !dirty.notify && !dirty.mqtt) cfg = s.config;
     if (view === 'history' && Date.now() - histAt > 30000) loadHistory();
+    updateMqttState(s);
     updateOverview(s); updateCase(s); updateSensors(s); updateFans(s); updateLeds(s); updateDrives(s); updateAbout(s);
   } catch (e) { $('online').textContent = 'Offline'; $('online').className = 'unc-pill is-lg is-bad'; }
 }

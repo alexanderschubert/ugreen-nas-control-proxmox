@@ -3,8 +3,10 @@ package server
 import (
 	"bytes"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -167,5 +169,45 @@ func TestDemoSwitchTakesAScenario(t *testing.T) {
 	}
 	if code, _ := post(t, ts.URL+"/api/demo/model", `{"scenario":"nope"}`); code != http.StatusBadRequest || state.Scenario() != "scrub" {
 		t.Errorf("an unknown scenario: answer %d, scenario %q", code, state.Scenario())
+	}
+}
+
+func TestConfigPasswordStaysOnTheServer(t *testing.T) {
+	store, _ := config.Open("")
+	c := store.Get()
+	c.MQTT = config.MQTT{Enabled: false, Host: "mqtt.lan", Port: 1883, User: "nas", Pass: "geheim", Interval: 5}
+	if err := store.Set(c); err != nil {
+		t.Fatal(err)
+	}
+	ts := httptest.NewServer(Handler(Demo{Start: time.Now()}, store, fstest.MapFS{"index.html": {Data: []byte("x")}}, Options{Demo: true}))
+	defer ts.Close()
+	get := func(path string) string {
+		resp, err := http.Get(ts.URL + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		b, _ := io.ReadAll(resp.Body)
+		return string(b)
+	}
+	for _, path := range []string{"/api/config", "/api/status"} {
+		if body := get(path); strings.Contains(body, "geheim") || !strings.Contains(body, `"pass_set":true`) {
+			t.Errorf("%s: the page must know that there is a password, not the password", path)
+		}
+	}
+	// The page saves what it got: no password. The stored one stays.
+	var got config.Config
+	json.Unmarshal([]byte(get("/api/config")), &got)
+	got.MQTT.Host = "other.lan"
+	b, _ := json.Marshal(got)
+	resp, err := http.Post(ts.URL+"/api/config", "application/json", bytes.NewReader(b))
+	if err != nil || resp.StatusCode != 200 {
+		t.Fatalf("save: %v %v", err, resp)
+	}
+	if s := store.Get().MQTT; s.Host != "other.lan" || s.Pass != "geheim" {
+		t.Errorf("host changed, password kept: %+v", s)
+	}
+	if code, m := post(t, ts.URL+"/api/mqtt/test", `{"host":"127.0.0.1","port":1,"interval":5,"name":"x"}`); code != http.StatusBadRequest || !strings.Contains(m["error"].(string), "Demo") {
+		t.Errorf("the demo has no broker to test: %d %v", code, m)
 	}
 }

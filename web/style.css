@@ -225,3 +225,4 @@ button.night-pill { cursor: pointer; font: inherit; }
 .prof-diff { border-collapse: collapse; margin: 6px 0 10px; font-size: 13px; }
 .prof-diff td { padding: 3px 12px 3px 0; vertical-align: top; }
 .prof-diff td:first-child { color: var(--unc-muted); }
+.unc-card[hidden] { display: none; }

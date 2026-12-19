@@ -57,6 +57,7 @@ type Status struct {
 	LEDs     sensors.LEDs      `json:"leds"`
 	Probe    sensors.Probe     `json:"probe"`
 	Monitor  *sensors.Monitor  `json:"monitor,omitempty"`
+	Watchdog *sensors.Watchdog `json:"watchdog,omitempty"`
 	Control  *control.Status   `json:"control,omitempty"`
 	LEDState *led.Status       `json:"led,omitempty"`
 	Hardware *sensors.Hardware `json:"hardware,omitempty"`
@@ -234,7 +235,7 @@ func snapshot(src Source, c config.Config, demo bool) Status {
 		fd.Reason = "BIOS mode: the plugin does not regulate"
 	}
 	return Status{Time: time.Now().Format(time.RFC3339), Demo: demo, Model: src.Model(), Platform: src.Platform(), CPUC: cpu, Disks: disks,
-		Fans: src.Fans(), LEDs: src.LEDs(), Probe: src.Probe(), Monitor: src.Monitor(), Control: src.Control(), LEDState: src.LED(), Hardware: src.Hardware(), Config: c.Public(), Fan: fd, Info: src.Info()}
+		Fans: src.Fans(), LEDs: src.LEDs(), Probe: src.Probe(), Monitor: src.Monitor(), Watchdog: watchdogOf(src), Control: src.Control(), LEDState: src.LED(), Hardware: src.Hardware(), Config: c.Public(), Fan: fd, Info: src.Info()}
 }
 
 func write(w http.ResponseWriter, code int, v any) {
@@ -281,4 +282,12 @@ func guard(h http.Handler, extra []string, behindProxmox bool) http.Handler {
 		}
 		h.ServeHTTP(w, r)
 	})
+}
+
+// watchdogOf asks the source for the watchdog state, where it can read one (the real machine with -monitor, the demo).
+func watchdogOf(src Source) *sensors.Watchdog {
+	if w, ok := src.(interface{ Watchdog() *sensors.Watchdog }); ok {
+		return w.Watchdog()
+	}
+	return nil
 }

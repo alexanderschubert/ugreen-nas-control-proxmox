@@ -116,6 +116,7 @@ function buildViews() {
        <article class="unc-card">${U.cardHead('Netzwerk', { ico: 'net' })}<div class="sn-list" id="sn-net"></div></article>
        <article class="unc-card">${U.cardHead('Arbeitsspeicher', { ico: 'ram' })}<div class="sn-list sn-two" id="sn-ram"></div><p class="unc-note">Die Speichermodule haben keinen Temperatursensor, es gibt also nichts zu lesen.</p></article>
        <article class="unc-card">${U.cardHead('Lüfterchip IT8613E', { ico: 'fan' })}<div class="unc-table-wrap"><table class="unc-table" id="t-mon"><thead><tr><th>Anschluss</th><th>U/min</th><th>Leistung</th><th>Modus</th><th>Hinweis</th></tr></thead><tbody></tbody></table></div><p class="unc-muted" id="mon-note"></p><div id="t-temps"></div></article>
+       <article class="unc-card" id="c-wdt" hidden>${U.cardHead('Watchdog', { ico: 'shield' })}<div id="t-wdt"></div><p class="unc-muted" id="wdt-note"></p></article>
      </section>`,
     `<section class="unc-view" data-view="fans">
        <article class="unc-card" id="fan-main">
@@ -452,8 +453,29 @@ function updateSensors(s) {
   const m = s.monitor;
   $('t-mon').tBodies[0].innerHTML = m && m.fans ? m.fans.map((f) => `<tr><td>${f.header}</td><td>${f.rpm || '–'}</td><td>${f.duty_pct == null ? '–' : f.duty_pct + ' %'}</td><td>${f.auto == null ? '–' : f.auto ? 'automatisch' : 'manuell'}</td><td>${f.note ? 'kein PWM-Ausgang bekannt' : f.confirmed ? (f.rpm ? 'Lüfter dreht' : 'kein Lüfter erkannt') : 'im Unraid-Plugin noch unbestätigt'}</td></tr>`).join('') : '';
   $('mon-note').textContent = m ? (m.error || '') : 'Der Lüfterchip wird nur gelesen, wenn der Dienst mit -monitor läuft.';
+  renderWatchdog(s.watchdog);
   const temps = (m && m.temps) || [];
   $('t-temps').innerHTML = temps.length ? '<h3>Chip-Eingänge</h3>' + temps.map((t, i) => `<div class="kv"><span>Eingang ${i + 1}</span><b>${t == null ? '–' : tDeg(t)}</b></div>`).join('') : '';
+}
+
+const WDT_TEXT = {
+  armed: 'Der Zeitgeber des BIOS läuft. Setzt ihn niemand zurück, startet das Gerät nach Ablauf neu. Dieser Dienst füttert ihn noch nicht: schalte ihn im BIOS aus, wenn das Gerät unerwartet neu startet.',
+  off: 'Der Zeitgeber ist aus. Es passiert nichts.',
+  not_counting: 'Der Wert ist ein Rest eines vom BIOS abgeschalteten Zeitgebers. Das Gerät wird davon nicht neu gestartet.',
+  yielded: 'Das Kernelmodul it87_wdt ist geladen und besitzt den Chip. Der Dienst liest nichts.',
+  unavailable: 'Der Chip ließ sich nicht lesen.',
+};
+const WDT_NAME = { armed: 'scharf', off: 'aus', not_counting: 'zählt nicht', yielded: 'Kernel', unavailable: 'nicht lesbar' };
+
+function renderWatchdog(w) {
+  $('c-wdt').hidden = !w;
+  if (!w) return;
+  const row = (k, v) => `<div class="kv"><span>${k}</span><b>${v}</b></div>`;
+  let h = row('Zustand', esc(WDT_NAME[w.state] || w.state));
+  if (w.value) h += row('Zeit', esc(w.value + (w.unit === 'minutes' ? ' min' : ' s')) + (w.unit === 'minutes' ? ' (' + w.seconds + ' s)' : ''));
+  if (w.raw) h += row('Register', `<code>${esc(w.raw)}</code>`);
+  $('t-wdt').innerHTML = h;
+  $('wdt-note').textContent = w.error || WDT_TEXT[w.state] || '';
 }
 
 const CH = { x0: 56, x1: 586, y0: 14, y1: 226, t0: 20, t1: 100 };

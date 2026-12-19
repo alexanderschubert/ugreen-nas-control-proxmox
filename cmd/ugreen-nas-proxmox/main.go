@@ -118,6 +118,14 @@ func (r real) Monitor() *sensors.Monitor {
 	return &m
 }
 
+func (r real) Watchdog() *sensors.Watchdog {
+	if r.chip == nil {
+		return nil
+	}
+	w := r.chip.Watchdog()
+	return &w
+}
+
 func fileLock() (func(), error) { return hw.Lock(lockPath) }
 
 func probe(r sensors.Reader, superio bool) sensors.Probe {

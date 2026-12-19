@@ -18,30 +18,36 @@ in Schritten übernommen. Welche Teile eng an Unraid hängen, zeigt die Spalte �
 | `web/src` (TypeScript, Bun) | Oberfläche | PHP-API (`api.php`) durch die Go-API ersetzen; Stack ist TypeScript auf Bun |
 | `plugin/` (`.plg`) | entfällt | `.deb` und systemd statt Unraid-Paket |
 
-Reihenfolge: (1) `hw` und `fan/ite*` übernehmen und die eigenen Kopien in `internal/sensors` ablösen, (2) die Probe statt `fantest`,
-(3) den Regler mit Kurven und Sicherheitsgrenzen, (4) LEDs, (5) die Oberfläche aus `web/src`.
-Jeder Schritt bleibt ein Commit und läuft mit den Tests des Originals.
+## Was vom Plugin noch fehlt
 
-## Seiten und Funktionen des Plugins: Stand in Proxmox
+Verglichen mit dem Unraid-Plugin (Seitenleiste „Cockpit, Lüfter, LEDs, System“ und seine Befehle). Die Hardware ist dieselbe; es ändern sich Betriebssystem, Plattenquelle, Meldungen und Oberfläche. ✓ vorhanden, ◐ teilweise, ○ fehlt.
 
-Verglichen mit der Oberfläche des Unraid-Plugins (Seitenleiste „Cockpit, Lüfter, LEDs, System“). ✓ vorhanden, ◐ teilweise, ○ fehlt. Stand: Version 1.1.0.
+| Bereich | Stand | Was in Proxmox fehlt | Original |
+|---|---|---|---|
+| Gehäuse und Modelle | ✓ | Zeichnungen und Beispieldaten aller Modelle da; Schreibzugriff (Lüfter, LEDs) nur für den DXP2800 freigegeben | `web/models`, `internal/nasctl/models.go` |
+| Lüfter | ◐ | Kurven je Lüfterkopf und je Eingang, Eingangsquellen (CPU, Platten, Chip), Zeitplan, Ruhezeiten, Hysterese und Glättung, Profile (Export, Import), Probe-Assistent für unbekannte Verdrahtung, weitere Modelle und Chips (EC des DXP4800 GT, iDX6011 Pro) | `internal/fan` |
+| Sicherheit | ◐ | NVMe-Versatz, Hysterese; zwei Notfall-Grenzen gibt es | `internal/fan` |
+| Watchdog | ○ | Füttern des Hardware-Watchdogs, Karte „Watchdog“; sicherheitsrelevant, wenn das BIOS ihn scharf stellt | `internal/fan/*watchdog*` |
+| LEDs | ◐ | Helligkeit je LED, Effekte Regenbogen und Temperatur samt Geschwindigkeit und Richtung, Netzwerk-LED nach Verkehr, Test-Knopf, weitere Controller (CS201x des DXP2800 GT, DXP480T Plus) | `internal/led` |
+| LED-Zustände für Proxmox | ○ | ZFS (Scrub, Resilver, degradiert), SMART-Warnungen, Fehlerfarbe und Aktivität je Schacht; Power-LED bei fehlgeschlagenen Aufgaben (PBS, PVE) | eigene Quelle statt `disks.ini` |
+| MQTT | ○ | Status an Home Assistant, nur lesen | `internal/mqtt` |
+| Einschalten nach Stromausfall | ○ | Einstellung und Schreiben des Registers | `internal/fan/acloss*.go` |
+| Frontpanel | ○ | Tasten lesen, Power-Taste fährt herunter, Signalton | `internal/panel` |
+| Sprachen | ○ | sieben Sprachen; die Oberfläche ist nur deutsch | `web/src/features/nas/i18n` |
+| Befehlszeile | ○ | `ugreen-nas-ctl` und die Diagnose (`diag`) | `internal/nasctl` |
+| Meldungen | ◐ | Mail an root bei Lüfterstillstand und Notfall; Power-LED bei offenen Meldungen fehlt | eigene Quelle |
 
-| Seite im Plugin | Stand | Was in Proxmox fehlt |
-|---|---|---|
-| Übersicht, Gehäuse | ✓ | weitere Modelle (nur DXP2800 gezeichnet), Zeichnungen pro Modell; Karte „Watchdog“ |
-| Sensoren | ✓ | |
-| Lüfter (Kurven) | ◐ | Kurven je Lüfterkopf und je Eingang, Eingangsquellen (CPU, Platten, Chipeingänge), Zeitplan, Feinabstimmung, Ruhezeiten, Profile (Export/Import), Lüfter-Probe mit Zuordnung unbekannter Verdrahtung |
-| Verlauf | ✓ | Verlauf je Lüfterkopf (jetzt der Gehäuselüfter) |
-| Sicherheit | ◐ | zwei Notfall-Grenzen gibt es; es fehlen NVMe-Versatz, Hysterese, Watchdog-Fütterung |
-| LED-Übersicht | ◐ | Farbe, Effekt Statisch/Atmen/Blinken/Aus, Netzwerk-LED nach Geschwindigkeit, Vorschau. Es fehlen: Helligkeit je LED, Effekte Regenbogen und Temperatur samt Geschwindigkeit und Richtung, Netzwerk-LED nur Link oder Verkehr, Test-Knopf |
-| Laufwerksstatus | ◐ | Tabelle, Identifizieren, Legende da; es fehlen SMART-Warnungen, Standby-Optionen, Anzeige bei Scrub/Resilver (ZFS), Fehlerfarbe, Blinken bei Aktivität |
-| Nachtmodus | ✓ | |
-| Herunterfahren und Neustart | ✓ | Signal der Power-LED, Testen; noch nicht auf dem Gerät bestätigt |
-| Hinweise | ◐ | Meldungen an Proxmox (Lüfter steht, Notfall) als Mail an root, siehe [notifications.md](notifications.md); fehlt: Power-LED bei offenen Meldungen (PBS-Aufgabenfehler) |
-| Frontpanel | ○ | Tasten und Signalton |
-| Einstellungen | ◐ | Lüftersteuerung, Farbschema, Einheit °C/°F da; es fehlen Sprache, Einschalten nach Stromausfall, MQTT |
-| Feedback | ✓ | |
-| Über | ✓ | Aktualisierung und Kanal (stable/next) sind dazugekommen |
-| Sprachen | ○ | sieben Sprachen, jetzt nur Deutsch |
-| MQTT | ○ | Status an Home Assistant, nur lesen |
-| Modelle | ◐ | nur DXP2800; andere Modelle lesen Werte, schreiben nichts |
+Die Teile im Original, die an Unraid hängen (Array, Parity, Docker, Plugin-Updates, `.plg`), entfallen.
+
+## Reihenfolge
+
+Jeder Punkt ein PR (oder mehrere), nach den Regeln des Repos: Schreibzugriff standardmäßig aus, mit Untergrenze, Zustand auf tmpfs, Rückgabe bei jedem Ende, Label `needs hardware test`, bis ein Gerät es bestätigt.
+
+1. **LED-Zustände für Proxmox** (ZFS, SMART, Aufgabenfehler): reine Software auf dem vorhandenen LED-Weg.
+2. **MQTT**: nur lesend, kein Hardware-Risiko.
+3. **Lüfter**: Feinheiten ohne Hardware (Zeitplan, Profile, Hysterese), dann Eingangsquellen und Köpfe, dann Probe-Assistent und weitere Modelle.
+4. **Watchdog** füttern.
+5. **Einschalten nach Stromausfall** und **Frontpanel**.
+6. **Sprachen** und **Befehlszeile**.
+
+Für die Übernahme gilt weiter: Der Code des Originals (MIT) kommt mit Herkunft in der Commit-Nachricht; der verifizierte Pfad des DXP2800 darf dabei nicht brechen, jeder Schritt läuft mit den Tests des Originals.
